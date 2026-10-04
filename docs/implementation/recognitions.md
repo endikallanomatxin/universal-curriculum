@@ -18,6 +18,13 @@ and many-to-one merges without percentages or partial-credit semantics.
 
 ## Progress
 
+Progress mutations acquire a shared lock on `curriculum_projection_state` at
+the start of their transaction, before changing direct or derived evidence.
+Publication holds the exclusive lock through recognition materialization and
+commit. A progress change therefore either finishes before publication reads
+its evidence or waits until the published recognitions are visible for pruning.
+Both completing and returning to pending follow this order.
+
 `unit_completions` stores at most one current direct completion per learner and
 unit, together with the accepted proposal against which it was last completed.
 Completing again updates that proposal; returning it to pending deletes the

@@ -101,12 +101,15 @@ func UnitCompletionStatuses(q curriculumExecutor, userID int64) (map[int64]model
 }
 
 func SetUnitCompleted(database *sql.DB, userID, unitID int64, completed bool) error {
+	tx, err := database.Begin()
+	if err != nil {
+		return fmt.Errorf("begin curriculum progress change: %w", err)
+	}
+	defer tx.Rollback()
+	if _, err := LockCurrentCurriculumProposalShared(tx); err != nil {
+		return err
+	}
 	if !completed {
-		tx, err := database.Begin()
-		if err != nil {
-			return fmt.Errorf("begin returning curriculum unit to pending: %w", err)
-		}
-		defer tx.Rollback()
 		if _, err := tx.Exec(`
 			DELETE FROM unit_completions
 			WHERE user_id = $1 AND unit_id = $2
@@ -127,7 +130,7 @@ func SetUnitCompleted(database *sql.DB, userID, unitID int64, completed bool) er
 		}
 		return nil
 	}
-	if _, err := database.Exec(`
+	if _, err := tx.Exec(`
 		INSERT INTO unit_completions (user_id, unit_id, curriculum_proposal_id)
 		SELECT $1, $2, state.proposal_id
 		FROM curriculum_projection_state state
@@ -138,6 +141,9 @@ func SetUnitCompleted(database *sql.DB, userID, unitID int64, completed bool) er
 		WHERE unit_completions.curriculum_proposal_id IS DISTINCT FROM EXCLUDED.curriculum_proposal_id
 	`, userID, unitID); err != nil {
 		return fmt.Errorf("set curriculum unit completed: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit curriculum progress change: %w", err)
 	}
 	return nil
 }

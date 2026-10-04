@@ -3,6 +3,8 @@
 - Keep this package focused on PostgreSQL persistence and retrieval.
 - Use parameterized SQL.
 - Preserve transaction boundaries established by services.
+- Coordinate progress mutations with publication using the projection lock
+  first; see `docs/implementation/recognitions.md`.
 - Let PostgreSQL enforce structural invariants with keys, constraints and
   foreign keys.
 - Avoid indexes already provided by `PRIMARY KEY` or `UNIQUE`.
