@@ -2,6 +2,7 @@ package services
 
 import (
 	"database/sql"
+	"errors"
 	"testing"
 	"time"
 
@@ -67,6 +68,91 @@ func stagedRecognitionPublication(t *testing.T, database *sql.DB, completed bool
 		t.Fatal(err)
 	}
 	return tx, authorID, sourceID, target.ID, proposal.ID
+}
+
+func TestLearningPathChangesCannotRestoreRetiredTargetsDuringPublication(t *testing.T) {
+	fixture := openPostgresIntegrationDatabase(t, "path_publication")
+	database := openConcurrentPostgresIntegrationDatabase(t, fixture)
+	userID, sourceID := publishIntegrationUnit(t, fixture)
+	path, err := CreateLearningPath(fixture, userID, "Existing goal", []int64{sourceID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	proposal, err := CreateCurriculumProposal(fixture, userID, "Replace source", "Migrate goals to a replacement.")
+	if err != nil {
+		t.Fatal(err)
+	}
+	target, err := CreateCurriculumUnit(fixture, userID, proposal.ID, "Replacement", "Learn the replacement concept.")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := AddCurriculumRecognition(fixture, userID, proposal.ID, []int64{sourceID}, []int64{target.ID}); err != nil {
+		t.Fatal(err)
+	}
+	if err := DeleteCurriculumUnit(fixture, userID, proposal.ID, sourceID); err != nil {
+		t.Fatal(err)
+	}
+	if err := SubmitCurriculumProposal(fixture, userID, proposal.ID); err != nil {
+		t.Fatal(err)
+	}
+	proposal, err = db.GetCurriculumProposal(fixture, proposal.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tx, err := fixture.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	if _, err := db.LockCurrentCurriculumProposal(tx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.LockCurriculumProposal(tx, proposal.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.AcceptSubmittedCurriculumProposal(tx, proposal.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.MaterializeCurriculumRecognitions(tx, proposal.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.MigrateLearningPathTargets(tx, proposal.ID); err != nil {
+		t.Fatal(err)
+	}
+	results := make(chan error, 2)
+	go func() {
+		_, err := CreateLearningPath(database, userID, "Late goal", []int64{sourceID})
+		results <- err
+	}()
+	go func() { results <- UpdateLearningPath(database, userID, path.ID, "Stale edit", []int64{sourceID}) }()
+	select {
+	case err := <-results:
+		t.Fatalf("path mutation finished before publication committed: %v", err)
+	case <-time.After(100 * time.Millisecond):
+	}
+	if err := db.ApplyCurriculumProposalToProjection(tx, proposal.ID, proposal.Changes); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		select {
+		case err := <-results:
+			if !errors.Is(err, ErrUnitNotFound) {
+				t.Fatalf("stale target mutation error = %v, want ErrUnitNotFound", err)
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatal("path mutation did not resume after publication")
+		}
+	}
+	paths, err := db.ListLearningPaths(fixture, userID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(paths) != 1 || paths[0].Name != "Existing goal" || len(paths[0].Units) != 1 || paths[0].Units[0].ID != target.ID {
+		t.Fatalf("migrated path was lost or overwritten: %#v", paths)
+	}
 }
 
 func TestProgressChangesWaitForPublication(t *testing.T) {

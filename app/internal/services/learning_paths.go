@@ -20,7 +20,7 @@ var (
 const MaximumLearningPathNameLength = 200
 
 func CreateLearningPath(database *sql.DB, userID int64, name string, unitIDs []int64) (*models.LearningPath, error) {
-	path, unitIDs, err := validatedLearningPath(database, userID, 0, name, unitIDs)
+	path, unitIDs, err := validatedLearningPath(userID, 0, name, unitIDs)
 	if err != nil {
 		return nil, err
 	}
@@ -29,6 +29,12 @@ func CreateLearningPath(database *sql.DB, userID int64, name string, unitIDs []i
 		return nil, fmt.Errorf("begin learning path creation: %w", err)
 	}
 	defer tx.Rollback()
+	if _, err := db.LockCurrentCurriculumProposalShared(tx); err != nil {
+		return nil, err
+	}
+	if err := validateLearningPathUnits(tx, unitIDs); err != nil {
+		return nil, err
+	}
 	if err := db.InsertLearningPath(tx, path); err != nil {
 		return nil, err
 	}
@@ -42,7 +48,7 @@ func CreateLearningPath(database *sql.DB, userID int64, name string, unitIDs []i
 }
 
 func UpdateLearningPath(database *sql.DB, userID, pathID int64, name string, unitIDs []int64) error {
-	path, unitIDs, err := validatedLearningPath(database, userID, pathID, name, unitIDs)
+	path, unitIDs, err := validatedLearningPath(userID, pathID, name, unitIDs)
 	if err != nil {
 		return err
 	}
@@ -51,6 +57,12 @@ func UpdateLearningPath(database *sql.DB, userID, pathID int64, name string, uni
 		return fmt.Errorf("begin learning path update: %w", err)
 	}
 	defer tx.Rollback()
+	if _, err := db.LockCurrentCurriculumProposalShared(tx); err != nil {
+		return err
+	}
+	if err := validateLearningPathUnits(tx, unitIDs); err != nil {
+		return err
+	}
 	ok, err := db.UpdateLearningPath(tx, path)
 	if err != nil {
 		return err
@@ -68,7 +80,6 @@ func UpdateLearningPath(database *sql.DB, userID, pathID int64, name string, uni
 }
 
 func validatedLearningPath(
-	database *sql.DB,
 	userID, pathID int64,
 	name string,
 	unitIDs []int64,
@@ -86,13 +97,6 @@ func validatedLearningPath(
 		if unitID <= 0 || seen[unitID] {
 			continue
 		}
-		unit, err := db.GetUnit(database, unitID)
-		if err != nil {
-			return nil, nil, err
-		}
-		if unit == nil {
-			return nil, nil, ErrUnitNotFound
-		}
 		seen[unitID] = true
 		validated = append(validated, unitID)
 	}
@@ -100,6 +104,19 @@ func validatedLearningPath(
 		return nil, nil, ErrLearningPathUnitsRequired
 	}
 	return &models.LearningPath{ID: pathID, UserID: userID, Name: name}, validated, nil
+}
+
+func validateLearningPathUnits(tx *sql.Tx, unitIDs []int64) error {
+	for _, unitID := range unitIDs {
+		unit, err := db.GetUnit(tx, unitID)
+		if err != nil {
+			return err
+		}
+		if unit == nil {
+			return ErrUnitNotFound
+		}
+	}
+	return nil
 }
 
 func CurriculumPathSubgraph(graph *models.CurriculumGraph, targetIDs []int64) *models.CurriculumGraph {

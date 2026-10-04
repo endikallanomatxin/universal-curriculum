@@ -26,3 +26,10 @@ splits, merges and overlapping rules their natural set semantics.
 Progress uses the same durable unit identity and also records the accepted
 proposal that was current when the completion was marked. Rebuilding or retiring
 the current projection does not erase that record.
+
+Creating or updating a path takes a shared lock on
+`curriculum_projection_state` before validating targets against the published
+units and writing the path, all in one transaction. Publication holds the
+exclusive lock while reading and migrating targets. A path change that starts
+first is included in the migration; one that waits for publication validates
+against the new curriculum and cannot reintroduce a retired target.
