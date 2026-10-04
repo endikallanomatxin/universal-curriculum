@@ -22,6 +22,9 @@ adding an internal dependency.
   not import commands. `cmd/migrate` does not depend on server.
 - Keep web, REST and MCP as sibling adapters; shared workflows belong in the
   domain. MCP details are in `docs/implementation/mcp.md`.
+- Validate mutable domain state inside the owning transaction after acquiring
+  its locks; use explicit read hydration contracts. See the canonical dependency
+  document for workflow and read constraints.
 - Database code uses raw PostgreSQL. Schema changes use Goose migrations.
 - Read `docs/specification.md` before changing product behaviour.
 

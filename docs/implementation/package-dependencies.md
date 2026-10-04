@@ -84,3 +84,15 @@ implemented invariants justify a separate boundary.
 
 Migrations moved with database infrastructure without changing their SQL.
 Templates/static files and their runtime paths remain under `app/web`.
+
+## Workflow and read contracts
+
+Handlers validate syntax and authorization. Owning workflows check mutable
+invariants inside their transaction, after acquiring the locks governing the
+mutation; avoid duplicating those checks as handler preflights. Reload committed
+state when the response needs it.
+
+Make read hydration explicit with summary/detail contracts where their needs
+differ. A loader must not silently change its shape based on the concrete
+executor, ignore related-data errors or issue one hydration query per list row.
+Prefer batch reads, and keep derived domain meaning in its authoritative owner.
