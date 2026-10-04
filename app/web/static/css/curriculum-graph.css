@@ -58,15 +58,18 @@
 
 .curriculum-graph {
   --curriculum-graph-width: 1.25rem;
+  --curriculum-label-min-width: 14rem;
   --curriculum-content-gap: 2px;
   --curriculum-boundary-gutter: 0px;
   --curriculum-lane-spacing: 14px;
   border-bottom: 1px solid color-mix(in srgb, var(--color-ink) 14%, transparent);
   border-top: 1px solid color-mix(in srgb, var(--color-ink) 14%, transparent);
   container: curriculum-graph / inline-size;
+  min-width: 0;
 }
 
 .curriculum-graph__layout {
+  min-width: 0;
   isolation: isolate;
   position: relative;
 }
@@ -194,6 +197,8 @@
 
 .curriculum-graph__item[class*="is-proposal-"] .curriculum-graph__name,
 .curriculum-graph__item[class*="is-proposal-"] .curriculum-graph__row[aria-current="page"] .curriculum-graph__name {
+  min-width: 0;
+  overflow-wrap: anywhere;
   color: currentColor;
 }
 
@@ -320,6 +325,8 @@
 }
 
 .curriculum-graph__row[aria-current="page"] .curriculum-graph__name {
+  min-width: 0;
+  overflow-wrap: anywhere;
   color: var(--color-ink-strong);
 }
 
@@ -359,6 +366,8 @@
 }
 
 .curriculum-graph__name {
+  min-width: 0;
+  overflow-wrap: anywhere;
   font-weight: 600;
   line-height: 1.3;
 }

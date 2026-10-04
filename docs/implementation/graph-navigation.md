@@ -135,3 +135,12 @@ neighbourhood while all affected units remain visible without bringing along
 their own neighbours. Returning to `Proposal overview` removes the focus from
 the URL and restores the initial context. A proposal without changes retains
 the entry-point view so its author can still navigate the curriculum.
+
+## Graph and label width
+
+The shared graph reserves 14rem for unit names, in addition to row padding and
+the document action. Lane spacing compresses to fit the remaining width; node circles retain their
+normal size. The layout must not introduce horizontal
+overflow. Exceptionally narrow panels use the space left after the node and boundary
+gutters for names when 14rem cannot fit; names wrap within that space. The renderer observes
+the graph viewport so resizing panes recalculates the geometry.

@@ -53,6 +53,8 @@
 - Preserve relevant focus, scroll, selection and editor state across swaps.
 - Keep the HTML `hidden` attribute authoritative over component layout rules;
   hidden controls and panels must never be revealed by a `display` declaration.
+- Graph geometry must fit the current pane while reserving readable label
+  space; compress lane spacing while preserving node size, without horizontal scroll.
 - Verify loading, empty, validation and error states, keyboard operation, and
   narrow-container behavior for changed interactions.
 
