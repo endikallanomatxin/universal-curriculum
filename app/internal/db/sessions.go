@@ -15,6 +15,7 @@ const (
 	SessionIdleTimeout            = 30 * 24 * time.Hour
 	SessionActivityUpdateInterval = 24 * time.Hour
 	SessionRotationInterval       = 7 * 24 * time.Hour
+	SessionRotationGracePeriod    = time.Minute
 )
 
 var (
@@ -63,13 +64,15 @@ func UseSession(database *sql.DB, token string) (result SessionUse, err error) {
 
 	now := time.Now()
 	oldHash := hashSessionToken(token)
+	var currentHash string
 	var expiresAt, lastActivityAt, rotatedAt time.Time
 	err = tx.QueryRow(`
-		SELECT user_id, csrf_token, expires_at, last_activity_at, rotated_at
+		SELECT user_id, csrf_token, expires_at, last_activity_at, rotated_at, token_hash
 		FROM sessions
 		WHERE token_hash = $1
+		   OR (previous_token_hash = $1 AND previous_token_expires_at > clock_timestamp())
 		FOR UPDATE
-	`, oldHash).Scan(&result.UserID, &result.CSRFToken, &expiresAt, &lastActivityAt, &rotatedAt)
+	`, oldHash).Scan(&result.UserID, &result.CSRFToken, &expiresAt, &lastActivityAt, &rotatedAt, &currentHash)
 	if errors.Is(err, sql.ErrNoRows) {
 		return SessionUse{}, ErrSessionNotFound
 	}
@@ -77,7 +80,7 @@ func UseSession(database *sql.DB, token string) (result SessionUse, err error) {
 		return result, fmt.Errorf("get session: %w", err)
 	}
 	if !now.Before(expiresAt) || now.Sub(lastActivityAt) >= SessionIdleTimeout {
-		if _, err = tx.Exec(`DELETE FROM sessions WHERE token_hash = $1`, oldHash); err != nil {
+		if _, err = tx.Exec(`DELETE FROM sessions WHERE token_hash = $1`, currentHash); err != nil {
 			return result, fmt.Errorf("delete expired session: %w", err)
 		}
 		if err = tx.Commit(); err != nil {
@@ -86,18 +89,22 @@ func UseSession(database *sql.DB, token string) (result SessionUse, err error) {
 		return SessionUse{}, ErrSessionExpired
 	}
 
-	if now.Sub(rotatedAt) >= SessionRotationInterval {
+	// In-flight requests may still carry the previous token. Authenticate them
+	// without setting a cookie that could overwrite the rotation response.
+	usingPreviousToken := currentHash != oldHash
+	if !usingPreviousToken && now.Sub(rotatedAt) >= SessionRotationInterval {
 		result.RotatedToken, err = randomToken()
 		if err != nil {
 			return result, err
 		}
 		_, err = tx.Exec(`
 			UPDATE sessions
-			SET token_hash = $2, expires_at = $3, last_activity_at = $4, rotated_at = $4
+			SET token_hash = $2, expires_at = $3, last_activity_at = $4, rotated_at = $4,
+			    previous_token_hash = $1, previous_token_expires_at = $5
 			WHERE token_hash = $1
-		`, oldHash, hashSessionToken(result.RotatedToken), now.Add(SessionIdleTimeout), now)
+		`, oldHash, hashSessionToken(result.RotatedToken), now.Add(SessionIdleTimeout), now, now.Add(SessionRotationGracePeriod))
 		result.RefreshCookie = true
-	} else if now.Sub(lastActivityAt) >= SessionActivityUpdateInterval {
+	} else if !usingPreviousToken && now.Sub(lastActivityAt) >= SessionActivityUpdateInterval {
 		_, err = tx.Exec(`
 			UPDATE sessions SET expires_at = $2, last_activity_at = $3 WHERE token_hash = $1
 		`, oldHash, now.Add(SessionIdleTimeout), now)
@@ -113,7 +120,11 @@ func UseSession(database *sql.DB, token string) (result SessionUse, err error) {
 }
 
 func DeleteSession(database *sql.DB, token string) error {
-	if _, err := database.Exec(`DELETE FROM sessions WHERE token_hash = $1`, hashSessionToken(token)); err != nil {
+	if _, err := database.Exec(`
+		DELETE FROM sessions
+		WHERE token_hash = $1
+		   OR (previous_token_hash = $1 AND previous_token_expires_at > clock_timestamp())
+	`, hashSessionToken(token)); err != nil {
 		return fmt.Errorf("delete session: %w", err)
 	}
 	return nil

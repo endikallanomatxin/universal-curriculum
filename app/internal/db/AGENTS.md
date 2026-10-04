@@ -14,6 +14,8 @@
 - Avoid indexes already provided by `PRIMARY KEY` or `UNIQUE`.
 - Wrap errors with enough context to identify the failed operation.
 - Store session, API and OAuth token secrets only as cryptographic hashes.
+- Session rotation must tolerate in-flight requests without replacing the new
+  cookie; see `docs/implementation/sessions.md`.
 - Use SQL mocks to protect meaningful arguments, hydration, error handling and
   critical filters or joins. Avoid copying a whole query into a test or testing
   a trivial one-statement wrapper unless that statement carries a real risk.

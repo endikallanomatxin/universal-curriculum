@@ -8,6 +8,7 @@ product specification.
 - [Experimental API](api.md)
 - [Graph navigation](graph-navigation.md)
 - [Learning paths](learning-paths.md)
+- [Browser sessions](sessions.md)
 - [Model Context Protocol](mcp.md)
 - [Pane layout and transitions](pane-layout-and-transitions.md)
 - [Unit content](unit-content.md)
