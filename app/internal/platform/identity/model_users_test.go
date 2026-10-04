@@ -13,6 +13,10 @@ func TestValidatePassword(t *testing.T) {
 		wantErr  error
 	}{
 		{name: "valid", password: "long-enough-password"},
+		{name: "unicode too short", password: strings.Repeat("é", MinimumPasswordLength-1), wantErr: ErrPasswordTooShort},
+		{name: "unicode minimum", password: strings.Repeat("é", MinimumPasswordLength)},
+		{name: "unicode byte limit", password: strings.Repeat("é", MaximumPasswordBytes/2)},
+		{name: "unicode over byte limit", password: strings.Repeat("é", MaximumPasswordBytes/2+1), wantErr: ErrPasswordTooLong},
 		{name: "too short", password: "short", wantErr: ErrPasswordTooShort},
 		{name: "too long", password: strings.Repeat("x", MaximumPasswordBytes+1), wantErr: ErrPasswordTooLong},
 	} {

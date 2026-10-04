@@ -5,6 +5,7 @@ import (
 	"net/mail"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 const (
@@ -127,7 +128,7 @@ func ValidateEmail(email string) error {
 }
 
 func ValidatePassword(password string) error {
-	if len(password) < MinimumPasswordLength {
+	if utf8.RuneCountInString(password) < MinimumPasswordLength {
 		return ErrPasswordTooShort
 	}
 	if len([]byte(password)) > MaximumPasswordBytes {

@@ -14,3 +14,7 @@ product specification.
 - [Pane layout and transitions](pane-layout-and-transitions.md)
 - [Unit content](unit-content.md)
 - [Web interactions](web-interactions.md)
+
+Local passwords require at least 10 Unicode code points and at most 72 UTF-8
+bytes, matching bcrypt's input limit. The minimum applies when setting a
+password; existing credentials remain usable at login.
