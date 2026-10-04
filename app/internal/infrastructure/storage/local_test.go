@@ -134,3 +134,20 @@ func TestLocalObjectStoreRemovesPartialWriteAndReturnsSavedBytes(t *testing.T) {
 		t.Fatalf("stored content=%q info=%+v error=%v", content, info, err)
 	}
 }
+
+func TestCancelledPutDoesNotCreateFilesystemEntries(t *testing.T) {
+	root := t.TempDir()
+	store := NewLocalObjectStore(root)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := store.Put(ctx, "new-directory/file.bin", strings.NewReader("payload")); !errors.Is(err, context.Canceled) {
+		t.Fatalf("Put() error = %v, want context.Canceled", err)
+	}
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 0 {
+		t.Fatalf("cancelled write created entries: %v", entries)
+	}
+}

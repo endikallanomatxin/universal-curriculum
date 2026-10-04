@@ -36,6 +36,9 @@ func NewLocalObjectStore(root string) *LocalObjectStore {
 }
 
 func (store *LocalObjectStore) Put(ctx context.Context, storageKey string, content io.Reader) (ObjectInfo, error) {
+	if err := ctx.Err(); err != nil {
+		return ObjectInfo{}, err
+	}
 	absolutePath, err := buildLocalObjectPath(store.root, storageKey)
 	if err != nil {
 		return ObjectInfo{}, err
