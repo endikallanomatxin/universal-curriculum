@@ -18,7 +18,9 @@
 - Prefer server-rendered HTML and use HTMX for fragment updates.
 - Return explicit HTTP errors without terminating the server.
 - Web handlers authenticate through the session middleware and require CSRF
-  tokens for state-changing requests. REST handlers follow
+  tokens for state-changing requests. Login also requires cross-origin
+  protection because it creates a session before a CSRF token is available.
+  REST handlers follow
   `docs/implementation/api.md`, authenticate only with personal bearer tokens
   and do not accept cookie sessions. MCP is documented in
   `docs/implementation/mcp.md`; the root server package owns its OAuth discovery,

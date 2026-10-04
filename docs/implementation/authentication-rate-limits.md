@@ -1,5 +1,12 @@
 # Authentication rate limits
 
+Browser login requests pass through Go's `http.CrossOriginProtection` before
+authentication or rate-limit recording. It rejects unsafe cross-origin requests
+using `Sec-Fetch-Site` or, when absent, comparing `Origin` with the request host.
+Same-origin requests and clients without either browser header remain supported.
+The login page remains accessible through cross-origin GET navigation. This
+protects session creation, which happens before session CSRF tokens exist.
+
 Public authentication mutations use one persistent PostgreSQL-backed rate
 limiter. Login, registration, password-reset requests and password-reset
 attempts have independent per-IP scopes so abuse of one workflow does not deny
