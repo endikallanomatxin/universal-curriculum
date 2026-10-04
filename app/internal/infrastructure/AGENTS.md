@@ -7,3 +7,5 @@
 - Mailer owns delivery; storage owns opaque byte-store keys and backend paths.
 - Keep configuration independent of domains. Concrete process dependencies
   are wired by cmd/server, never by a lower technical package.
+- Local byte-store I/O must use `os.Root` handles; lexical path validation alone
+  cannot confine symlinks or concurrent path changes.

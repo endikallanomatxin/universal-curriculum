@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -149,5 +150,52 @@ func TestCancelledPutDoesNotCreateFilesystemEntries(t *testing.T) {
 	}
 	if len(entries) != 0 {
 		t.Fatalf("cancelled write created entries: %v", entries)
+	}
+}
+
+func TestLocalObjectStoreConfinesSymlinks(t *testing.T) {
+	root, outside := t.TempDir(), t.TempDir()
+	if err := os.WriteFile(filepath.Join(outside, "secret"), []byte("outside"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(root, "escape")); err != nil {
+		t.Fatal(err)
+	}
+	store := NewLocalObjectStore(root)
+	if object, err := store.Get(context.Background(), "escape/secret"); err == nil {
+		object.Close()
+		t.Fatal("read escaped root")
+	}
+	if _, err := store.Put(context.Background(), "escape/new", strings.NewReader("payload")); err == nil {
+		t.Fatal("write escaped root")
+	}
+	if err := store.Delete(context.Background(), "escape/secret"); err == nil {
+		t.Fatal("delete escaped root")
+	}
+	content, err := os.ReadFile(filepath.Join(outside, "secret"))
+	if err != nil || string(content) != "outside" {
+		t.Fatalf("outside file changed: %q, %v", content, err)
+	}
+	if _, err := os.Stat(filepath.Join(outside, "new")); !os.IsNotExist(err) {
+		t.Fatalf("outside file created: %v", err)
+	}
+}
+func TestLocalObjectStoreRelativeRoot(t *testing.T) {
+	t.Chdir(t.TempDir())
+	store := NewLocalObjectStore(".")
+	if _, err := store.Put(context.Background(), "nested/lesson", strings.NewReader("payload")); err != nil {
+		t.Fatal(err)
+	}
+	object, err := store.Get(context.Background(), "nested/lesson")
+	if err != nil {
+		t.Fatal(err)
+	}
+	content, err := io.ReadAll(object)
+	closeErr := object.Close()
+	if err != nil || closeErr != nil || string(content) != "payload" {
+		t.Fatalf("read: %q, %v, %v", content, err, closeErr)
+	}
+	if err := store.Delete(context.Background(), "nested/lesson"); err != nil {
+		t.Fatal(err)
 	}
 }

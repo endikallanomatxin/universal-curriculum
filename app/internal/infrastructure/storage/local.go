@@ -7,7 +7,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"strings"
 )
 
 type ObjectInfo struct {
@@ -39,21 +38,26 @@ func (store *LocalObjectStore) Put(ctx context.Context, storageKey string, conte
 	if err := ctx.Err(); err != nil {
 		return ObjectInfo{}, err
 	}
-	absolutePath, err := buildLocalObjectPath(store.root, storageKey)
+	name, err := localObjectName(storageKey)
 	if err != nil {
 		return ObjectInfo{}, err
 	}
-	if err := os.MkdirAll(filepath.Dir(absolutePath), 0o755); err != nil {
+	root, err := openObjectRoot(store.root, true)
+	if err != nil {
+		return ObjectInfo{}, err
+	}
+	defer root.Close()
+	if err := root.MkdirAll(filepath.Dir(name), 0o755); err != nil {
 		return ObjectInfo{}, fmt.Errorf("create object directory: %w", err)
 	}
 
-	destination, err := os.OpenFile(absolutePath, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
+	destination, err := root.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
 	if err != nil {
 		return ObjectInfo{}, fmt.Errorf("create object: %w", err)
 	}
 	sizeBytes, err := writeLocalObject(ctx, destination, content)
 	if err != nil {
-		removeErr := os.Remove(absolutePath)
+		removeErr := root.Remove(name)
 		return ObjectInfo{}, fmt.Errorf("write object: %w", errors.Join(err, removeErr))
 	}
 	return ObjectInfo{StorageKey: storageKey, SizeBytes: sizeBytes}, nil
@@ -63,11 +67,16 @@ func (store *LocalObjectStore) Get(ctx context.Context, storageKey string) (*Sto
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	absolutePath, err := buildLocalObjectPath(store.root, storageKey)
+	name, err := localObjectName(storageKey)
 	if err != nil {
 		return nil, err
 	}
-	file, err := os.Open(absolutePath)
+	root, err := openObjectRoot(store.root, false)
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	file, err := root.Open(name)
 	if err != nil {
 		if os.IsNotExist(err) {
 			return nil, os.ErrNotExist
@@ -89,11 +98,19 @@ func (store *LocalObjectStore) Delete(ctx context.Context, storageKey string) er
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	absolutePath, err := buildLocalObjectPath(store.root, storageKey)
+	name, err := localObjectName(storageKey)
 	if err != nil {
 		return err
 	}
-	if err := os.Remove(absolutePath); err != nil && !os.IsNotExist(err) {
+	root, err := openObjectRoot(store.root, false)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	if err := root.Remove(name); err != nil && !os.IsNotExist(err) {
 		return fmt.Errorf("delete object: %w", err)
 	}
 	return nil
@@ -126,16 +143,21 @@ func copyWithContext(ctx context.Context, destination io.Writer, source io.Reade
 	}
 }
 
-func buildLocalObjectPath(root, storageKey string) (string, error) {
-	cleanRoot := filepath.Clean(root)
-	absolutePath := filepath.Clean(filepath.Join(cleanRoot, filepath.FromSlash(storageKey)))
-	if absolutePath == cleanRoot {
+func localObjectName(key string) (string, error) {
+	name := filepath.FromSlash(key)
+	if !filepath.IsLocal(name) || filepath.Clean(name) == "." {
 		return "", fmt.Errorf("invalid object storage key")
 	}
-	if !strings.HasPrefix(absolutePath, cleanRoot+string(filepath.Separator)) {
-		return "", fmt.Errorf("invalid object storage path")
+	return name, nil
+}
+
+func openObjectRoot(path string, create bool) (*os.Root, error) {
+	if create {
+		if err := os.MkdirAll(path, 0755); err != nil {
+			return nil, fmt.Errorf("create storage root: %w", err)
+		}
 	}
-	return absolutePath, nil
+	return os.OpenRoot(path)
 }
 
 func writeLocalObject(ctx context.Context, destination interface {
