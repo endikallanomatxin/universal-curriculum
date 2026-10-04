@@ -2,6 +2,8 @@
 
 - Keep this package focused on PostgreSQL persistence and retrieval.
 - Use parameterized SQL.
+- Read a published graph and its publication identity from one statement;
+  see `docs/implementation/curriculum-publishing.md`.
 - Preserve transaction boundaries established by services.
 - Coordinate progress mutations with publication using the projection lock
   first; see `docs/implementation/recognitions.md`.

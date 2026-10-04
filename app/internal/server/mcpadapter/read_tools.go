@@ -67,13 +67,9 @@ func (application *adapter) getAuthoringGuidance(
 func (application *adapter) getCurriculum(
 	_ context.Context, _ *mcp.CallToolRequest, _ emptyInput,
 ) (*mcp.CallToolResult, toolOutput[curriculumOverview], error) {
-	graph, err := db.GetCurriculumGraph(application.database)
+	graph, proposalID, err := db.GetCurriculumSnapshot(application.database)
 	if err != nil {
 		return internalFailure[curriculumOverview]("get curriculum", err)
-	}
-	proposalID, err := db.GetCurrentCurriculumProposalID(application.database)
-	if err != nil {
-		return internalFailure[curriculumOverview]("get curriculum proposal", err)
 	}
 	return ok(curriculumOverviewRepresentation(graph, proposalID))
 }

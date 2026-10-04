@@ -65,13 +65,9 @@ func readDocumentationResource(
 func (application *adapter) readCurriculumResource(
 	_ context.Context, request *mcp.ReadResourceRequest,
 ) (*mcp.ReadResourceResult, error) {
-	graph, err := db.GetCurriculumGraph(application.database)
+	graph, proposalID, err := db.GetCurriculumSnapshot(application.database)
 	if err != nil {
 		return nil, fmt.Errorf("load published curriculum: %w", err)
-	}
-	proposalID, err := db.GetCurrentCurriculumProposalID(application.database)
-	if err != nil {
-		return nil, fmt.Errorf("load curriculum publication: %w", err)
 	}
 	return jsonResource(request.Params.URI, curriculumOverviewRepresentation(graph, proposalID))
 }

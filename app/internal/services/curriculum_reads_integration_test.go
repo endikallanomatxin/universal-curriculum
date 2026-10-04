@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"testing"
 	"time"
@@ -9,6 +10,64 @@ import (
 	"universal-curriculum/internal/db"
 	"universal-curriculum/internal/models"
 )
+
+type publishingCurriculumReader struct {
+	*sql.DB
+	publish func() error
+}
+
+func (reader *publishingCurriculumReader) Query(query string, args ...any) (*sql.Rows, error) {
+	rows, err := reader.DB.Query(query, args...)
+	if err == nil && reader.publish != nil {
+		publish := reader.publish
+		reader.publish = nil
+		if err := publish(); err != nil {
+			rows.Close()
+			return nil, err
+		}
+	}
+	return rows, err
+}
+
+func TestCurriculumSnapshotRemainsCoherentAcrossPublication(t *testing.T) {
+	fixture := openPostgresIntegrationDatabase(t, "curriculum_snapshot")
+	database := openConcurrentPostgresIntegrationDatabase(t, fixture)
+	graph, publicationID, err := db.GetCurriculumSnapshot(database)
+	if err != nil || publicationID != nil || len(graph.Units) != 0 || len(graph.Dependencies) != 0 {
+		t.Fatalf("initial snapshot = %#v, publication = %v, err = %v", graph, publicationID, err)
+	}
+	authorID, sourceID := publishIntegrationUnit(t, fixture)
+	oldID, err := db.GetCurrentCurriculumProposalID(database)
+	if err != nil {
+		t.Fatal(err)
+	}
+	proposal, err := CreateCurriculumProposal(database, authorID, "Extend snapshot", "Add a dependent unit while a reader is active.")
+	if err != nil {
+		t.Fatal(err)
+	}
+	target, err := CreateCurriculumUnit(database, authorID, proposal.ID, "Dependent", "Learn after the source.")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := AddUnitDependency(database, authorID, proposal.ID, target.ID, sourceID); err != nil {
+		t.Fatal(err)
+	}
+	if err := SubmitCurriculumProposal(database, authorID, proposal.ID); err != nil {
+		t.Fatal(err)
+	}
+	reader := &publishingCurriculumReader{DB: database, publish: func() error {
+		_, err := AcceptCurriculumProposal(database, proposal.ID)
+		return err
+	}}
+	graph, publicationID, err = db.GetCurriculumSnapshot(reader)
+	if err != nil || !sameOptionalID(publicationID, oldID) || len(graph.Units) != 1 || len(graph.Dependencies) != 0 {
+		t.Fatalf("interrupted snapshot = %#v, publication = %v, err = %v", graph, publicationID, err)
+	}
+	graph, publicationID, err = db.GetCurriculumSnapshot(database)
+	if err != nil || publicationID == nil || *publicationID != proposal.ID || len(graph.Units) != 2 || !graph.HasDependency(target.ID, sourceID) {
+		t.Fatalf("published snapshot = %#v, publication = %v, err = %v", graph, publicationID, err)
+	}
+}
 
 func TestCurriculumProposalUnitResolvesFocusedHistoricalContent(t *testing.T) {
 	database := openPostgresIntegrationDatabase(t, "focused_unit_history")

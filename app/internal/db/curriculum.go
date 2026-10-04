@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"sort"
 	"strings"
 
 	"universal-curriculum/internal/models"
@@ -51,59 +52,85 @@ func GetCurriculumGraphWithContent(database curriculumExecutor) (*models.Curricu
 	return getCurriculumGraph(database, true)
 }
 
-func getCurriculumGraph(database curriculumExecutor, includeContent bool) (*models.CurriculumGraph, error) {
-	graph := &models.CurriculumGraph{}
-	query := `SELECT id, name FROM units ORDER BY lower(name), id`
-	if includeContent {
-		query = `SELECT id, name, content, created_at, updated_at FROM units ORDER BY lower(name), id`
-	}
-	rows, err := database.Query(query)
-	if err != nil {
-		return nil, fmt.Errorf("list curriculum units: %w", err)
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var unit models.Unit
-		var scanErr error
-		if includeContent {
-			scanErr = rows.Scan(&unit.ID, &unit.Name, &unit.Content, &unit.CreatedAt, &unit.UpdatedAt)
-		} else {
-			scanErr = rows.Scan(&unit.ID, &unit.Name)
-		}
-		if scanErr != nil {
-			return nil, fmt.Errorf("scan curriculum unit: %w", scanErr)
-		}
-		graph.Units = append(graph.Units, unit)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterate curriculum units: %w", err)
-	}
+// GetCurriculumSnapshot reads the publication identity and its graph in one
+// PostgreSQL statement, including when the published graph has no units.
+func GetCurriculumSnapshot(database curriculumExecutor) (*models.CurriculumGraph, *int64, error) {
+	return getCurriculumSnapshot(database, false)
+}
 
-	dependencyRows, err := database.Query(`
-		SELECT dependent.id, dependent.name, prerequisite.id, prerequisite.name
-		FROM unit_dependencies dependency
-		JOIN units dependent ON dependent.id = dependency.unit_id
-		JOIN units prerequisite ON prerequisite.id = dependency.prerequisite_id
-		ORDER BY lower(dependent.name), lower(prerequisite.name), dependent.id, prerequisite.id
+func getCurriculumGraph(database curriculumExecutor, includeContent bool) (*models.CurriculumGraph, error) {
+	graph, _, err := getCurriculumSnapshot(database, includeContent)
+	return graph, err
+}
+
+func getCurriculumSnapshot(database curriculumExecutor, includeContent bool) (*models.CurriculumGraph, *int64, error) {
+	contentColumns := "NULL::text, NULL::timestamptz, NULL::timestamptz"
+	if includeContent {
+		contentColumns = "unit.content, unit.created_at, unit.updated_at"
+	}
+	rows, err := database.Query(`
+		SELECT state.proposal_id, unit.id, unit.name, ` + contentColumns + `,
+		       prerequisite.id, prerequisite.name
+		FROM curriculum_projection_state state
+		LEFT JOIN units unit ON TRUE
+		LEFT JOIN unit_dependencies dependency ON dependency.unit_id = unit.id
+		LEFT JOIN units prerequisite ON prerequisite.id = dependency.prerequisite_id
+		WHERE state.singleton = TRUE
+		ORDER BY lower(unit.name), unit.id, lower(prerequisite.name), prerequisite.id
 	`)
 	if err != nil {
-		return nil, fmt.Errorf("list unit dependencies: %w", err)
+		return nil, nil, fmt.Errorf("read curriculum snapshot: %w", err)
 	}
-	defer dependencyRows.Close()
-	for dependencyRows.Next() {
-		var dependency models.UnitDependency
-		if err := dependencyRows.Scan(
-			&dependency.UnitID, &dependency.UnitName,
-			&dependency.PrerequisiteID, &dependency.PrerequisiteName,
-		); err != nil {
-			return nil, fmt.Errorf("scan unit dependency: %w", err)
+	defer rows.Close()
+	graph := &models.CurriculumGraph{}
+	var proposalID *int64
+	seen := make(map[int64]bool)
+	for rows.Next() {
+		var publication, unitID, prerequisiteID sql.NullInt64
+		var name, content, prerequisiteName sql.NullString
+		var createdAt, updatedAt sql.NullTime
+		if err := rows.Scan(&publication, &unitID, &name, &content, &createdAt, &updatedAt, &prerequisiteID, &prerequisiteName); err != nil {
+			return nil, nil, fmt.Errorf("scan curriculum snapshot: %w", err)
 		}
-		graph.Dependencies = append(graph.Dependencies, dependency)
+		if publication.Valid && proposalID == nil {
+			id := publication.Int64
+			proposalID = &id
+		}
+		if !unitID.Valid {
+			continue
+		}
+		if !seen[unitID.Int64] {
+			seen[unitID.Int64] = true
+			graph.Units = append(graph.Units, models.Unit{
+				ID: unitID.Int64, Name: name.String, Content: content.String,
+				CreatedAt: createdAt.Time, UpdatedAt: updatedAt.Time,
+			})
+		}
+		if prerequisiteID.Valid {
+			graph.Dependencies = append(graph.Dependencies, models.UnitDependency{
+				UnitID: unitID.Int64, UnitName: name.String,
+				PrerequisiteID: prerequisiteID.Int64, PrerequisiteName: prerequisiteName.String,
+			})
+		}
 	}
-	if err := dependencyRows.Err(); err != nil {
-		return nil, fmt.Errorf("iterate unit dependencies: %w", err)
+	if err := rows.Err(); err != nil {
+		return nil, nil, fmt.Errorf("iterate curriculum snapshot: %w", err)
 	}
-	return graph, nil
+	// Preserve the public dependency ordering when distinct units share a name.
+	sort.Slice(graph.Dependencies, func(i, j int) bool {
+		a, b := graph.Dependencies[i], graph.Dependencies[j]
+		if strings.ToLower(a.UnitName) != strings.ToLower(b.UnitName) {
+			return strings.ToLower(a.UnitName) < strings.ToLower(b.UnitName)
+		}
+		if strings.ToLower(a.PrerequisiteName) != strings.ToLower(b.PrerequisiteName) {
+			return strings.ToLower(a.PrerequisiteName) < strings.ToLower(b.PrerequisiteName)
+		}
+		if a.UnitID != b.UnitID {
+			return a.UnitID < b.UnitID
+		}
+		return a.PrerequisiteID < b.PrerequisiteID
+	})
+	return graph, proposalID, nil
 }
 
 func GetUnit(q curriculumExecutor, unitID int64) (*models.Unit, error) {

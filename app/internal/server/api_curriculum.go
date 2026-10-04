@@ -35,15 +35,9 @@ func (server *Server) apiGetCurriculum(writer http.ResponseWriter, request *http
 		writeAPIError(writer, http.StatusBadRequest, "invalid_query", err.Error(), nil)
 		return
 	}
-	graph, err := db.GetCurriculumGraph(server.Database)
+	graph, proposalID, err := db.GetCurriculumSnapshot(server.Database)
 	if err != nil {
 		log.Printf("API get curriculum: %v", err)
-		writeAPIInternalError(writer)
-		return
-	}
-	proposalID, err := db.GetCurrentCurriculumProposalID(server.Database)
-	if err != nil {
-		log.Printf("API get curriculum projection: %v", err)
 		writeAPIInternalError(writer)
 		return
 	}
