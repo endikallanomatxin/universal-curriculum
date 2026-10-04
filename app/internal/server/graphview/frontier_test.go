@@ -1,0 +1,40 @@
+package graphview
+
+import (
+	"testing"
+	"universal-curriculum/internal/domain/curriculum"
+)
+
+func TestLearningFrontierOnlyShowsReadyUnits(t *testing.T) {
+	graph := &curriculum.CurriculumGraph{Units: []curriculum.Unit{{ID: 1}, {ID: 2}, {ID: 3}, {ID: 4}}, Dependencies: []curriculum.UnitDependency{{UnitID: 3, PrerequisiteID: 1}, {UnitID: 3, PrerequisiteID: 2}, {UnitID: 4, PrerequisiteID: 3}}}
+	visible, boundaries, available, shown, pending := LearningFrontier(graph, map[int64]bool{1: true})
+	if available != 1 || shown != 1 || pending != 3 {
+		t.Fatalf("unexpected readiness: %d %d %d", available, shown, pending)
+	}
+	if len(visible.Units) != 1 || visible.Units[0].ID != 2 || len(boundaries) != 1 || boundaries[0].UnitID != 2 || boundaries[0].Direction != "dependents" || boundaries[0].Count != 1 {
+		t.Fatalf("unexpected frontier: %+v, %+v", visible, boundaries)
+	}
+	visible, boundaries, available, _, _ = LearningFrontier(graph, map[int64]bool{1: true, 2: true})
+	if available != 1 || len(visible.Units) != 1 || visible.Units[0].ID != 3 {
+		t.Fatalf("completed prerequisites did not unlock next unit: %v", visible.Units)
+	}
+	if len(boundaries) != 2 || boundaries[0].Direction != "prerequisites" || boundaries[0].Count != 2 || boundaries[1].Direction != "dependents" || boundaries[1].Count != 1 {
+		t.Fatalf("hidden relationship counts = %+v", boundaries)
+	}
+	visible, _, available, _, pending = LearningFrontier(graph, map[int64]bool{1: true, 2: true, 3: true, 4: true})
+	if len(visible.Units) != 0 || available != 0 || pending != 0 {
+		t.Fatal("completed path is not empty")
+	}
+}
+
+func TestLearningFrontierBoundsLargePaths(t *testing.T) {
+	graph := &curriculum.CurriculumGraph{}
+	for i := int64(1); i <= 20; i++ {
+		graph.Units = append(graph.Units, curriculum.Unit{ID: i}, curriculum.Unit{ID: i + 20})
+		graph.Dependencies = append(graph.Dependencies, curriculum.UnitDependency{UnitID: i + 20, PrerequisiteID: i})
+	}
+	visible, _, available, shown, pending := LearningFrontier(graph, nil)
+	if len(visible.Units) != 12 || available != 20 || shown != 12 || pending != 40 {
+		t.Fatalf("unbounded frontier: %d %d %d %d", len(visible.Units), available, shown, pending)
+	}
+}

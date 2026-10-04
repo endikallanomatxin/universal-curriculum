@@ -124,8 +124,10 @@ Immediate co-prerequisites of direct dependents are included when there are no
 more than three. Boundary arrows expose omitted relationships without loading
 the missing nodes.
 
-An unfocused full-curriculum view starts from graph entry points instead of
-rendering every unit at once.
+An unfocused full-curriculum view uses the same bounded learning frontier as
+personal paths, based on recorded progress. Without recorded progress its
+available units are entry points. `view=full` explicitly renders the complete
+curriculum; see `learning-paths.md`.
 
 An open proposal instead starts in a proposal overview. Every unit touched by
 one of its changes is included, including both dependency endpoints and every

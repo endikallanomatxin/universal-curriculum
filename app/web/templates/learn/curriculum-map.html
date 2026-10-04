@@ -21,28 +21,27 @@
                  aria-label="Close learning path"><span class="material-symbols-rounded" aria-hidden="true">close</span></a>
             </header>
 
-            <section class="curriculum-explorer" id="curriculum-explorer" aria-live="polite">
-              {{ if .Graph.Nodes }}
-                <nav class="learn-navigation" aria-label="Curriculum navigation">
-                  {{ if .FocusedUnit }}
-                    {{ if .SelectedPath }}
-                      <button class="secondary-button" type="button" hx-get="/learn?path={{ .SelectedPath.ID }}" hx-target="#curriculum-explorer" hx-select="#curriculum-explorer" hx-swap="outerHTML transition:true">
+            <section class="curriculum-explorer" id="curriculum-explorer" aria-live="polite" hx-get="{{ .RefreshGraphURL }}" hx-trigger="learning-progress-changed from:body" hx-target="this" hx-select="#curriculum-explorer" hx-swap="outerHTML">
+              <nav class="learn-navigation" aria-label="Curriculum navigation">
+                  <div class="learn-navigation__summary">
+                    <div class="learn-navigation__text">
+                    {{ if .FocusedUnit }}
+                      <a class="secondary-button" href="{{ .OverviewURL }}" {{ template "shell-link-attributes" .OverviewURL }}>Back to next steps</a>
+                    {{ else if .Frontier }}
+                      <p>{{ .ShownAvailableCount }} of {{ .AvailableCount }} available units · {{ .PendingCount }} pending</p>
+                      <p>You can start any of these units now.</p>
                     {{ else }}
-                      <button class="secondary-button" type="button" hx-get="/learn?path=all" hx-target="#curriculum-explorer" hx-select="#curriculum-explorer" hx-swap="outerHTML transition:true">
+                      <p>{{ if .ExploreAll }}All published curriculum units.{{ else }}All units leading to your targets.{{ end }}</p>
                     {{ end }}
-                      <span class="material-symbols-rounded" aria-hidden="true">zoom_out_map</span>
-                      Entire path
-                    </button>
-                  {{ else if or .SelectedPath .CombinePaths }}
-                    <p>Only units leading to the selected targets are shown.</p>
-                  {{ else }}
-                    <p>Choose an entry point to explore its neighbourhood.</p>
-                  {{ end }}
-                  {{ template "unit-navigation-search" .GraphSearch }}
-                </nav>
+                    </div>
+                    <a class="secondary-button" href="{{ .ToggleGraphURL }}" {{ template "shell-link-attributes" .ToggleGraphURL }}>{{ if .FullPath }}Show next steps{{ else if .ExploreAll }}View entire curriculum{{ else }}View entire path{{ end }}</a>
+                  </div>
+                {{ template "unit-navigation-search" .GraphSearch }}
+              </nav>
+              {{ if .Graph.Nodes }}
                 {{ template "curriculum-graph" .GraphView }}
               {{ else }}
-                <div class="empty-state"><span class="material-symbols-rounded" aria-hidden="true">route</span><h2>This path has no visible units</h2><p>Edit it and select at least one target.</p></div>
+                <div class="empty-state"><span class="material-symbols-rounded" aria-hidden="true">route</span>{{ if and .Frontier (eq .PendingCount 0) }}<h2>{{ if .ExploreAll }}Curriculum completed{{ else }}Path completed{{ end }}</h2><p>You have completed all units in this view. You can still inspect the complete graph.</p>{{ else }}<h2>This path has no visible units</h2><p>Edit it and select at least one target.</p>{{ end }}</div>
               {{ end }}
             </section>
           </div>

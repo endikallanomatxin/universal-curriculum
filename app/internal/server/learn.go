@@ -14,26 +14,34 @@ import (
 
 type learnPageData struct {
 	userPageData
-	Graph              *graphview.CurriculumGraphLayout
-	GraphView          curriculumGraphView
-	GraphSearch        unitNavigationSearchView
-	FocusedUnit        *curriculum.Unit
-	ContentUnit        *curriculum.Unit
-	Paths              []curriculum.LearningPath
-	SelectedPath       *curriculum.LearningPath
-	EditingPath        *curriculum.LearningPath
-	AllUnits           []curriculum.Unit
-	NavigableUnits     []curriculum.Unit
-	TargetUnitIDs      map[int64]bool
-	CompletedUnitIDs   map[int64]bool
-	CompletionStatuses map[int64]curriculum.UnitCompletionStatus
-	ContentCompletion  *unitCompletionView
-	PathSaveStatus     learningPathSaveStatusView
-	ExploreAll         bool
-	CombinePaths       bool
-	ShowGraph          bool
-	ShowPathEditor     bool
-	GraphURL           string
+	Graph               *graphview.CurriculumGraphLayout
+	GraphView           curriculumGraphView
+	GraphSearch         unitNavigationSearchView
+	FocusedUnit         *curriculum.Unit
+	ContentUnit         *curriculum.Unit
+	Paths               []curriculum.LearningPath
+	SelectedPath        *curriculum.LearningPath
+	EditingPath         *curriculum.LearningPath
+	AllUnits            []curriculum.Unit
+	NavigableUnits      []curriculum.Unit
+	TargetUnitIDs       map[int64]bool
+	CompletedUnitIDs    map[int64]bool
+	CompletionStatuses  map[int64]curriculum.UnitCompletionStatus
+	ContentCompletion   *unitCompletionView
+	PathSaveStatus      learningPathSaveStatusView
+	ExploreAll          bool
+	CombinePaths        bool
+	ShowGraph           bool
+	ShowPathEditor      bool
+	FullPath            bool
+	Frontier            bool
+	AvailableCount      int
+	ShownAvailableCount int
+	PendingCount        int
+	OverviewURL         string
+	ToggleGraphURL      string
+	RefreshGraphURL     string
+	GraphURL            string
 }
 
 type learningPathSaveStatusView struct {
@@ -144,6 +152,7 @@ func (server *Server) learn(writer http.ResponseWriter, request *http.Request) {
 		visibleGraph = curriculum.CurriculumPathSubgraph(published, targetIDs)
 		data.ShowGraph = true
 	}
+	data.FullPath = request.URL.Query().Get("view") == "full"
 	data.NavigableUnits = visibleGraph.Units
 
 	var focusID *int64
@@ -186,7 +195,7 @@ func (server *Server) learn(writer http.ResponseWriter, request *http.Request) {
 		}
 	}
 	var boundaries []graphview.CurriculumGraphBoundary
-	if focusID != nil || data.ExploreAll {
+	if focusID != nil {
 		visibleGraph, data.FocusedUnit, boundaries, err = graphview.CurriculumNeighborhood(visibleGraph, focusID)
 		if errors.Is(err, graphview.ErrCurriculumUnitNotFound) {
 			http.Error(writer, "Curriculum unit not found", http.StatusNotFound)
@@ -197,6 +206,10 @@ func (server *Server) learn(writer http.ResponseWriter, request *http.Request) {
 			http.Error(writer, "Unable to navigate curriculum", http.StatusInternalServerError)
 			return
 		}
+	}
+	if focusID == nil && !data.FullPath {
+		data.Frontier = true
+		visibleGraph, boundaries, data.AvailableCount, data.ShownAvailableCount, data.PendingCount = graphview.LearningFrontier(visibleGraph, data.CompletedUnitIDs)
 	}
 	layoutHints := curriculumLayoutHints(request)
 	layoutHints.AnchorID = focusID
@@ -213,13 +226,26 @@ func (server *Server) learn(writer http.ResponseWriter, request *http.Request) {
 	} else if data.SelectedPath != nil {
 		pathQuery = strconv.FormatInt(data.SelectedPath.ID, 10)
 	}
-	data.GraphURL = "/learn?path=" + pathQuery
+	data.OverviewURL = "/learn?path=" + pathQuery
+	data.ToggleGraphURL = data.OverviewURL
+	if !data.FullPath {
+		data.ToggleGraphURL += "&view=full"
+	}
+	data.GraphURL = data.OverviewURL
+	if data.FullPath {
+		data.GraphURL += "&view=full"
+	}
+	data.RefreshGraphURL = request.URL.RequestURI()
 	if focusID != nil {
 		data.GraphURL += "&unit=" + strconv.FormatInt(*focusID, 10)
 	}
 	unitURL := func(unitID int64) string {
 		value := strconv.FormatInt(unitID, 10)
-		return "/learn?path=" + pathQuery + "&unit=" + value
+		base := data.OverviewURL
+		if data.FullPath {
+			base += "&view=full"
+		}
+		return base + "&unit=" + value
 	}
 	navigateURL, contentURL := curriculumUnitURLs(unitURL, data.ContentUnit != nil)
 	data.GraphView = newCurriculumGraphView(
@@ -233,6 +259,7 @@ func (server *Server) learn(writer http.ResponseWriter, request *http.Request) {
 		navigateURL,
 		contentURL,
 	)
+
 	data.GraphSearch = newUnitNavigationSearchView(
 		"learn-graph-search-results",
 		"Find a unit in this graph",
@@ -302,6 +329,7 @@ func (server *Server) setUnitCompletion(writer http.ResponseWriter, request *htt
 	returnURL := safeRedirectPath(request.FormValue("return_to"), fallback)
 	completed := completionStatus.Completed()
 	if request.Header.Get("HX-Request") == "true" {
+		writer.Header().Set("HX-Trigger-After-Swap", "learning-progress-changed")
 		server.render(writer, "unit-completion-update", unitCompletionUpdateView{
 			Completion: unitCompletionView{
 				UnitID:     unitID,
