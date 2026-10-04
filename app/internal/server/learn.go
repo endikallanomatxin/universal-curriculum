@@ -289,18 +289,16 @@ func (server *Server) setUnitCompletion(writer http.ResponseWriter, request *htt
 		return
 	}
 	userID, _ := services.SessionUserID(request)
-	if err := db.SetUnitCompleted(server.Database, userID, unitID, completedValue == "true"); err != nil {
+	completionStatus, err := services.SetUnitProgress(server.Database, userID, unitID, completedValue == "true")
+	if errors.Is(err, services.ErrUnitNotFound) {
+		http.Error(writer, "Curriculum unit not found", http.StatusNotFound)
+		return
+	}
+	if err != nil {
 		log.Printf("set unit completion: %v", err)
 		http.Error(writer, "Unable to update progress", http.StatusInternalServerError)
 		return
 	}
-	statuses, err := db.UnitCompletionStatuses(server.Database, userID)
-	if err != nil {
-		log.Printf("reload unit completion: %v", err)
-		http.Error(writer, "Unable to update progress", http.StatusInternalServerError)
-		return
-	}
-	completionStatus := statuses[unitID]
 	fallback := "/learn?path=all&unit=" + strconv.FormatInt(unitID, 10) + "&content=" + strconv.FormatInt(unitID, 10)
 	returnURL := safeRedirectPath(request.FormValue("return_to"), fallback)
 	completed := completionStatus.Completed()

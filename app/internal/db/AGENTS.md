@@ -7,6 +7,8 @@
 - Preserve transaction boundaries established by services.
 - Coordinate progress mutations with publication using the projection lock
   first; see `docs/implementation/recognitions.md`.
+- Validate new direct completions against the published units after taking
+  that lock; a pre-transaction existence check cannot protect retirement races.
 - Reaffirming progress must preserve the original evidence used by historical
   recognitions; current content mastery and historical evidence are distinct.
 - Let PostgreSQL enforce structural invariants with keys, constraints and

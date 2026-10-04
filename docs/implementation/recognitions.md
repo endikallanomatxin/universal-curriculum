@@ -24,6 +24,10 @@ Publication holds the exclusive lock through recognition materialization and
 commit. A progress change therefore either finishes before publication reads
 its evidence or waits until the published recognitions are visible for pruning.
 Both completing and returning to pending follow this order.
+New direct completions validate that the unit remains published after acquiring
+the shared lock. If publication retired it while the request waited, the
+operation returns `unit_not_found` instead of silently succeeding without a
+write. Repeating a completion of a still-published unit remains idempotent.
 
 `unit_completions` stores at most one current direct completion per learner and
 unit, together with the accepted proposal against which it was last completed

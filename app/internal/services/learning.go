@@ -51,12 +51,17 @@ func LearningRecommendations(database *sql.DB, userID int64) ([]models.LearningR
 func SetUnitProgress(
 	database *sql.DB, userID, unitID int64, completed bool,
 ) (models.UnitCompletionStatus, error) {
-	unit, err := db.GetUnit(database, unitID)
-	if err != nil {
-		return models.UnitCompletionStatus{}, err
-	}
-	if unit == nil {
-		return models.UnitCompletionStatus{}, ErrUnitNotFound
+	// Completing validates the published unit inside the locked mutation.
+	// The browser/API pending operation keeps its existing current-unit scope;
+	// persistence can still remove historical evidence during recovery workflows.
+	if !completed {
+		unit, err := db.GetUnit(database, unitID)
+		if err != nil {
+			return models.UnitCompletionStatus{}, err
+		}
+		if unit == nil {
+			return models.UnitCompletionStatus{}, ErrUnitNotFound
+		}
 	}
 	if err := db.SetUnitCompleted(database, userID, unitID, completed); err != nil {
 		return models.UnitCompletionStatus{}, err

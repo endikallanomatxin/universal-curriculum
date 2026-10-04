@@ -2,10 +2,13 @@ package db
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 
 	"universal-curriculum/internal/models"
 )
+
+var ErrUnitNotFound = errors.New("curriculum unit not found")
 
 func CompletedUnitIDs(q curriculumExecutor, userID int64) (map[int64]bool, error) {
 	statuses, err := UnitCompletionStatuses(q, userID)
@@ -108,6 +111,15 @@ func SetUnitCompleted(database *sql.DB, userID, unitID int64, completed bool) er
 	defer tx.Rollback()
 	if _, err := LockCurrentCurriculumProposalShared(tx); err != nil {
 		return err
+	}
+	if completed {
+		var exists bool
+		if err := tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM units WHERE id = $1)`, unitID).Scan(&exists); err != nil {
+			return fmt.Errorf("validate completed curriculum unit: %w", err)
+		}
+		if !exists {
+			return ErrUnitNotFound
+		}
 	}
 	if !completed {
 		if _, err := tx.Exec(`

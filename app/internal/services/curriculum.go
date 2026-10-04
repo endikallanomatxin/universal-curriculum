@@ -12,7 +12,7 @@ import (
 )
 
 var (
-	ErrUnitNotFound               = errors.New("curriculum unit not found")
+	ErrUnitNotFound               = db.ErrUnitNotFound
 	ErrUnitNameRequired           = errors.New("unit name is required")
 	ErrUnitNameTooLong            = errors.New("unit name must not exceed 200 characters")
 	ErrUnitContentRequired        = errors.New("unit content is required")

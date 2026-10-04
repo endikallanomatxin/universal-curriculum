@@ -256,3 +256,68 @@ func TestReaffirmingCompletionPreservesHistoricalRecognitionEvidence(t *testing.
 	}
 	assertTarget(false)
 }
+
+func TestCompletingUnitRetiredDuringPublicationReturnsNotFound(t *testing.T) {
+	fixture := openPostgresIntegrationDatabase(t, "completion_retirement")
+	database := openConcurrentPostgresIntegrationDatabase(t, fixture)
+	userID, unitID := publishIntegrationUnit(t, fixture)
+	proposal, err := CreateCurriculumProposal(fixture, userID, "Retire unit", "Remove obsolete material.")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := DeleteCurriculumUnit(fixture, userID, proposal.ID, unitID); err != nil {
+		t.Fatal(err)
+	}
+	if err := SubmitCurriculumProposal(fixture, userID, proposal.ID); err != nil {
+		t.Fatal(err)
+	}
+	proposal, err = db.GetCurriculumProposal(fixture, proposal.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tx, err := fixture.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	if _, err := db.LockCurrentCurriculumProposal(tx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.LockCurriculumProposal(tx, proposal.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.AcceptSubmittedCurriculumProposal(tx, proposal.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.ApplyCurriculumProposalToProjection(tx, proposal.ID, proposal.Changes); err != nil {
+		t.Fatal(err)
+	}
+	result := make(chan error, 1)
+	go func() {
+		_, err := SetUnitProgress(database, userID, unitID, true)
+		result <- err
+	}()
+	select {
+	case err := <-result:
+		t.Fatalf("completion finished before publication: %v", err)
+	case <-time.After(100 * time.Millisecond):
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-result:
+		if !errors.Is(err, ErrUnitNotFound) {
+			t.Fatalf("completion of retired unit error = %v, want ErrUnitNotFound", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("completion did not resume after publication")
+	}
+	statuses, err := db.UnitCompletionStatuses(fixture, userID)
+	if err != nil || statuses[unitID].Completed() {
+		t.Fatalf("retired unit acquired completion: %#v, err = %v", statuses, err)
+	}
+	if _, err := SetUnitProgress(database, userID, unitID, true); !errors.Is(err, ErrUnitNotFound) {
+		t.Fatalf("already retired unit completion error = %v", err)
+	}
+}
