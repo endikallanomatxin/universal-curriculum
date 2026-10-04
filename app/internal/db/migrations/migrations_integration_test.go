@@ -78,6 +78,13 @@ func TestMigrationsRoundTrip(t *testing.T) {
 		_ = fixtureTx.Rollback()
 		t.Fatalf("create 0.2 proposal authors: %v", err)
 	}
+	var unitID int64
+	if err := fixtureTx.QueryRow(`INSERT INTO curriculum_proposal_changes (proposal_id, kind) VALUES ($1, 'create_unit') RETURNING id`, acceptedID).Scan(&unitID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fixtureTx.Exec(`INSERT INTO curriculum_unit_creations (change_id, name, content) VALUES ($1, 'Migration unit', 'Existing content')`, unitID); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := fixtureTx.Exec(`
 		UPDATE curriculum_proposals
 		SET status = 'accepted', accepted_at = '2026-08-02T11:00:00Z'
@@ -97,8 +104,15 @@ func TestMigrationsRoundTrip(t *testing.T) {
 	if err := fixtureTx.Commit(); err != nil {
 		t.Fatalf("commit 0.2 proposal fixtures: %v", err)
 	}
+	if _, err := database.Exec(`INSERT INTO unit_completions (user_id, unit_id, curriculum_proposal_id) VALUES ($1, $2, $3)`, userID, unitID, acceptedID); err != nil {
+		t.Fatal(err)
+	}
 	if err := goose.Up(database, "sql"); err != nil {
 		t.Fatalf("upgrade populated 0.2 schema: %v", err)
+	}
+	var firstProposalID int64
+	if err := database.QueryRow(`SELECT first_curriculum_proposal_id FROM unit_completions WHERE user_id = $1 AND unit_id = $2`, userID, unitID).Scan(&firstProposalID); err != nil || firstProposalID != acceptedID {
+		t.Fatalf("backfilled evidence = %d, want %d, err = %v", firstProposalID, acceptedID, err)
 	}
 	for _, test := range []struct {
 		id     int64

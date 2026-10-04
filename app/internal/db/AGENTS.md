@@ -5,6 +5,8 @@
 - Preserve transaction boundaries established by services.
 - Coordinate progress mutations with publication using the projection lock
   first; see `docs/implementation/recognitions.md`.
+- Reaffirming progress must preserve the original evidence used by historical
+  recognitions; current content mastery and historical evidence are distinct.
 - Let PostgreSQL enforce structural invariants with keys, constraints and
   foreign keys.
 - Avoid indexes already provided by `PRIMARY KEY` or `UNIQUE`.

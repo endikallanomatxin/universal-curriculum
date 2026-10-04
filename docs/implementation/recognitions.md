@@ -26,9 +26,14 @@ its evidence or waits until the published recognitions are visible for pruning.
 Both completing and returning to pending follow this order.
 
 `unit_completions` stores at most one current direct completion per learner and
-unit, together with the accepted proposal against which it was last completed.
-Completing again updates that proposal; returning it to pending deletes the
-direct row.
+unit, together with the accepted proposal against which it was last completed
+and `first_curriculum_proposal_id`, the original evidence for this uninterrupted
+completion. Completing again updates current mastery without replacing the
+original evidence used by recognition materialization, pruning and replay.
+Returning it to pending deletes both; completing afterwards starts new evidence
+and cannot activate earlier recognitions retroactively. Existing rows are
+backfilled from their recorded proposal; overwritten evidence from before this
+migration cannot be recovered from that row.
 
 `unit_completion_recognitions` stores derived evidence keyed by learner,
 target and recognition change. When a proposal is accepted, all of its rules

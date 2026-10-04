@@ -181,7 +181,7 @@ func PruneUserCurriculumRecognitions(q curriculumExecutor, userID int64) error {
 						FROM unit_completions direct
 						JOIN proposal_ancestry ancestry
 						  ON ancestry.descendant_id = recognition_change.proposal_id
-						 AND ancestry.ancestor_id = direct.curriculum_proposal_id
+						 AND ancestry.ancestor_id = direct.first_curriculum_proposal_id
 						WHERE direct.user_id = recognized.user_id
 						  AND direct.unit_id = source.unit_id
 					  )
@@ -241,7 +241,7 @@ func materializeCurriculumRecognitions(q curriculumExecutor, proposalID int64, u
 		), evidence AS MATERIALIZED (
 			SELECT completion.user_id, completion.unit_id
 			FROM unit_completions completion
-			JOIN prior_lineage ON prior_lineage.id = completion.curriculum_proposal_id
+			JOIN prior_lineage ON prior_lineage.id = completion.first_curriculum_proposal_id
 			UNION
 			SELECT recognized.user_id, recognized.unit_id
 			FROM unit_completion_recognitions recognized

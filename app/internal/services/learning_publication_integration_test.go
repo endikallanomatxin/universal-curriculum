@@ -202,3 +202,57 @@ func TestProgressChangesWaitForPublication(t *testing.T) {
 		})
 	}
 }
+
+func TestReaffirmingCompletionPreservesHistoricalRecognitionEvidence(t *testing.T) {
+	database := openPostgresIntegrationDatabase(t, "reaffirm_evidence")
+	tx, userID, sourceID, targetID, _ := stagedRecognitionPublication(t, database, true)
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	proposal, err := CreateCurriculumProposal(database, userID, "Revise source", "Teach updated material and an unrelated concept.")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := UpdateCurriculumUnitContent(database, userID, proposal.ID, sourceID, "Updated source content."); err != nil {
+		t.Fatal(err)
+	}
+	unrelated, err := CreateCurriculumUnit(database, userID, proposal.ID, "Unrelated", "Learn an unrelated concept.")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := submitAndAcceptCurriculumProposal(database, userID, proposal.ID); err != nil {
+		t.Fatal(err)
+	}
+	status, err := SetUnitProgress(database, userID, sourceID, true)
+	if err != nil || !status.Direct {
+		t.Fatalf("reaffirm source = %#v, err = %v", status, err)
+	}
+	for _, completed := range []bool{true, false} {
+		if _, err := SetUnitProgress(database, userID, unrelated.ID, completed); err != nil {
+			t.Fatal(err)
+		}
+	}
+	assertTarget := func(want bool) {
+		t.Helper()
+		statuses, err := db.UnitCompletionStatuses(database, userID)
+		if err != nil || statuses[targetID].Recognized != want {
+			t.Fatalf("target recognition = %#v, want %v, err = %v", statuses[targetID], want, err)
+		}
+	}
+	assertTarget(true)
+	if err := db.RebuildUserCurriculumRecognitions(database, userID); err != nil {
+		t.Fatal(err)
+	}
+	assertTarget(true)
+	if _, err := SetUnitProgress(database, userID, sourceID, false); err != nil {
+		t.Fatal(err)
+	}
+	assertTarget(false)
+	if _, err := SetUnitProgress(database, userID, sourceID, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.RebuildUserCurriculumRecognitions(database, userID); err != nil {
+		t.Fatal(err)
+	}
+	assertTarget(false)
+}
