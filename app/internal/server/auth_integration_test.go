@@ -76,7 +76,7 @@ func TestConcurrentRequestsKeepSessionDuringRotation(t *testing.T) {
 	if _, err := database.Exec(`UPDATE sessions SET rotated_at = clock_timestamp() - INTERVAL '8 days'`); err != nil {
 		t.Fatal(err)
 	}
-	application := (&Server{Database: database}).routes()
+	application := (&Server{Database: database, Templates: template.Must(template.New("login.html").Parse("Login"))}).routes()
 	start := make(chan struct{})
 	responses := make(chan *httptest.ResponseRecorder, 2)
 	for range 2 {
@@ -117,8 +117,15 @@ func TestConcurrentRequestsKeepSessionDuringRotation(t *testing.T) {
 	if _, err := database.Exec(`UPDATE sessions SET previous_token_expires_at = clock_timestamp() - INTERVAL '1 second'`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := identity.UseSession(database, token); !errors.Is(err, identity.ErrSessionNotFound) {
+	if _, err := identity.UseSession(database, token); !errors.Is(err, identity.ErrSessionSuperseded) {
 		t.Fatalf("expired previous token error = %v", err)
+	}
+	request := httptest.NewRequest(http.MethodGet, "/auth/login", nil)
+	request.AddCookie(&http.Cookie{Name: sessionCookieName, Value: token})
+	response := httptest.NewRecorder()
+	application.ServeHTTP(response, request)
+	if response.Code != http.StatusOK || len(response.Result().Cookies()) != 0 {
+		t.Fatalf("superseded response must be unauthenticated without clearing cookies: %d, %#v", response.Code, response.Result().Cookies())
 	}
 	if _, err := identity.UseSession(database, rotatedToken); err != nil {
 		t.Fatalf("current token expired with previous token: %v", err)

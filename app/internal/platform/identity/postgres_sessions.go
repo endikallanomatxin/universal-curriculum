@@ -19,8 +19,9 @@ const (
 )
 
 var (
-	ErrSessionNotFound = errors.New("session not found")
-	ErrSessionExpired  = errors.New("session expired")
+	ErrSessionNotFound   = errors.New("session not found")
+	ErrSessionExpired    = errors.New("session expired")
+	ErrSessionSuperseded = errors.New("session token superseded")
 )
 
 type SessionUse struct {
@@ -65,14 +66,15 @@ func UseSession(database *sql.DB, token string) (result SessionUse, err error) {
 	now := time.Now()
 	oldHash := hashSessionToken(token)
 	var currentHash string
+	var previousExpiresAt sql.NullTime
 	var expiresAt, lastActivityAt, rotatedAt time.Time
 	err = tx.QueryRow(`
-		SELECT user_id, csrf_token, expires_at, last_activity_at, rotated_at, token_hash
+		SELECT user_id, csrf_token, expires_at, last_activity_at, rotated_at, token_hash, previous_token_expires_at
 		FROM sessions
 		WHERE token_hash = $1
-		   OR (previous_token_hash = $1 AND previous_token_expires_at > clock_timestamp())
+		   OR previous_token_hash = $1
 		FOR UPDATE
-	`, oldHash).Scan(&result.UserID, &result.CSRFToken, &expiresAt, &lastActivityAt, &rotatedAt, &currentHash)
+	`, oldHash).Scan(&result.UserID, &result.CSRFToken, &expiresAt, &lastActivityAt, &rotatedAt, &currentHash, &previousExpiresAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return SessionUse{}, ErrSessionNotFound
 	}
@@ -92,6 +94,9 @@ func UseSession(database *sql.DB, token string) (result SessionUse, err error) {
 	// In-flight requests may still carry the previous token. Authenticate them
 	// without setting a cookie that could overwrite the rotation response.
 	usingPreviousToken := currentHash != oldHash
+	if usingPreviousToken && (!previousExpiresAt.Valid || !time.Now().Before(previousExpiresAt.Time)) {
+		return SessionUse{}, ErrSessionSuperseded
+	}
 	if !usingPreviousToken && now.Sub(rotatedAt) >= SessionRotationInterval {
 		result.RotatedToken, err = randomToken()
 		if err != nil {
