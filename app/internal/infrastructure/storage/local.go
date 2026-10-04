@@ -2,6 +2,7 @@ package storage
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -47,12 +48,10 @@ func (store *LocalObjectStore) Put(ctx context.Context, storageKey string, conte
 	if err != nil {
 		return ObjectInfo{}, fmt.Errorf("create object: %w", err)
 	}
-	defer destination.Close()
-
-	sizeBytes, err := copyWithContext(ctx, destination, content)
+	sizeBytes, err := writeLocalObject(ctx, destination, content)
 	if err != nil {
-		_ = os.Remove(absolutePath)
-		return ObjectInfo{}, fmt.Errorf("write object: %w", err)
+		removeErr := os.Remove(absolutePath)
+		return ObjectInfo{}, fmt.Errorf("write object: %w", errors.Join(err, removeErr))
 	}
 	return ObjectInfo{StorageKey: storageKey, SizeBytes: sizeBytes}, nil
 }
@@ -134,4 +133,17 @@ func buildLocalObjectPath(root, storageKey string) (string, error) {
 		return "", fmt.Errorf("invalid object storage path")
 	}
 	return absolutePath, nil
+}
+
+func writeLocalObject(ctx context.Context, destination interface {
+	io.Writer
+	Sync() error
+	Close() error
+}, source io.Reader) (size int64, err error) {
+	defer func() { err = errors.Join(err, destination.Close()) }()
+	size, err = copyWithContext(ctx, destination, source)
+	if err == nil {
+		err = destination.Sync()
+	}
+	return size, err
 }

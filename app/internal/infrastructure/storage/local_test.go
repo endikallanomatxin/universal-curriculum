@@ -1,6 +1,7 @@
 package storage
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -75,5 +76,61 @@ func TestLocalObjectStoreHonoursCancellation(t *testing.T) {
 	}
 	if _, err := store.Get(ctx, "cancelled"); !errors.Is(err, context.Canceled) {
 		t.Fatalf("Get() error = %v, want context.Canceled", err)
+	}
+}
+
+type failingObjectFile struct {
+	bytes.Buffer
+	syncErr, closeErr error
+	closed            bool
+}
+
+func (f *failingObjectFile) Sync() error  { return f.syncErr }
+func (f *failingObjectFile) Close() error { f.closed = true; return f.closeErr }
+
+func TestLocalObjectWriteReportsFlushAndCloseFailures(t *testing.T) {
+	for _, stage := range []string{"sync", "close"} {
+		t.Run(stage, func(t *testing.T) {
+			failure := errors.New(stage + " failure")
+			file := &failingObjectFile{}
+			if stage == "sync" {
+				file.syncErr = failure
+			} else {
+				file.closeErr = failure
+			}
+			if _, err := writeLocalObject(context.Background(), file, strings.NewReader("payload")); !errors.Is(err, failure) {
+				t.Fatalf("write error=%v", err)
+			}
+			if !file.closed {
+				t.Fatal("file was not closed")
+			}
+		})
+	}
+}
+
+type brokenObjectReader struct{}
+
+func (brokenObjectReader) Read([]byte) (int, error) { return 0, io.ErrUnexpectedEOF }
+
+func TestLocalObjectStoreRemovesPartialWriteAndReturnsSavedBytes(t *testing.T) {
+	store := NewLocalObjectStore(t.TempDir())
+	if _, err := store.Put(context.Background(), "failed.bin", io.MultiReader(strings.NewReader("partial"), brokenObjectReader{})); !errors.Is(err, io.ErrUnexpectedEOF) {
+		t.Fatalf("put error=%v", err)
+	}
+	if _, err := store.Get(context.Background(), "failed.bin"); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("partial object exists: %v", err)
+	}
+	info, err := store.Put(context.Background(), "good.bin", strings.NewReader("payload"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	object, err := store.Get(context.Background(), "good.bin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer object.Close()
+	content, err := io.ReadAll(object)
+	if err != nil || string(content) != "payload" || info.SizeBytes != 7 {
+		t.Fatalf("stored content=%q info=%+v error=%v", content, info, err)
 	}
 }
