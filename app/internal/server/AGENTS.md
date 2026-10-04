@@ -1,7 +1,7 @@
 # Server and presentation
 
 - Keep web, REST and MCP as sibling adapters within this layer. Shared
-  workflows belong in `services`; shared presentation code belongs in a
+  workflows belong in the owning domain; shared presentation code belongs in a
   focused subpackage here.
 - `mcpadapter` owns MCP transport, resources and tools. `views` owns template
   loading and HTML/Markdown rendering. `guidance` owns the canonical embedded
@@ -9,8 +9,8 @@
 
 - Keep handlers focused on authorization, parsing, invoking operations and
   rendering responses.
-- Direct database calls are acceptable only for simple one-to-one persistence.
-- Use services for business rules, coordinated operations and transactions.
+- Direct domain persistence calls are acceptable only for simple one-to-one persistence.
+- Use domain workflows for business rules, coordinated operations and transactions.
 - Parse and validate input before changing domain state.
 - Redirect successful browser form submissions to a GET. When the following
   page must reveal one-time data, keep it in short-lived server-side state
@@ -28,3 +28,7 @@
 - Handler tests should emphasize authorization, parsing and validation, status
   and feedback, and important HTTP or HTMX response contracts. Avoid tests that
   only prove a handler forwards values to an already-covered dependency.
+
+- Runtime dependencies are injected by `cmd/server`; do not load process
+  secrets or construct infrastructure in this adapter. Graph navigation and
+  layout belong in `graphview`; see `docs/implementation/package-dependencies.md`.

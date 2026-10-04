@@ -9,13 +9,12 @@ import (
 	"strings"
 	"testing"
 
-	"universal-curriculum/internal/db"
-	"universal-curriculum/internal/services"
+	"universal-curriculum/internal/platform/identity"
 )
 
 func TestLoginRejectsCrossOriginSessionCreation(t *testing.T) {
 	database := openAPIIntegrationDatabase(t)
-	user, err := services.RegisterLocalUser(database, "Login member", "login@example.com", "long-enough-password")
+	user, err := identity.RegisterLocalUser(database, "Login member", "login@example.com", "long-enough-password")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -56,7 +55,7 @@ func TestLoginRejectsCrossOriginSessionCreation(t *testing.T) {
 			if len(cookies) != 1 || cookies[0].Name != sessionCookieName {
 				t.Fatalf("login cookies = %#v", cookies)
 			}
-			session, err := db.UseSession(database, cookies[0].Value)
+			session, err := identity.UseSession(database, cookies[0].Value)
 			if err != nil || session.UserID != user.ID {
 				t.Fatalf("login session = %#v, err = %v", session, err)
 			}
@@ -66,11 +65,11 @@ func TestLoginRejectsCrossOriginSessionCreation(t *testing.T) {
 
 func TestConcurrentRequestsKeepSessionDuringRotation(t *testing.T) {
 	database := openAPIIntegrationDatabase(t)
-	user, err := services.RegisterLocalUser(database, "Rotating member", "rotation@example.com", "long-enough-password")
+	user, err := identity.RegisterLocalUser(database, "Rotating member", "rotation@example.com", "long-enough-password")
 	if err != nil {
 		t.Fatal(err)
 	}
-	token, err := db.CreateSession(database, user.ID)
+	token, err := identity.CreateSession(database, user.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -107,47 +106,47 @@ func TestConcurrentRequestsKeepSessionDuringRotation(t *testing.T) {
 	if rotatedToken == "" {
 		t.Fatal("session token was not rotated")
 	}
-	current, err := db.UseSession(database, rotatedToken)
+	current, err := identity.UseSession(database, rotatedToken)
 	if err != nil {
 		t.Fatal(err)
 	}
-	previous, err := db.UseSession(database, token)
+	previous, err := identity.UseSession(database, token)
 	if err != nil || previous.UserID != user.ID || previous.CSRFToken != current.CSRFToken || previous.RefreshCookie || previous.RotatedToken != "" {
 		t.Fatalf("previous token use = %#v, err = %v", previous, err)
 	}
 	if _, err := database.Exec(`UPDATE sessions SET previous_token_expires_at = clock_timestamp() - INTERVAL '1 second'`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.UseSession(database, token); !errors.Is(err, db.ErrSessionNotFound) {
+	if _, err := identity.UseSession(database, token); !errors.Is(err, identity.ErrSessionNotFound) {
 		t.Fatalf("expired previous token error = %v", err)
 	}
-	if _, err := db.UseSession(database, rotatedToken); err != nil {
+	if _, err := identity.UseSession(database, rotatedToken); err != nil {
 		t.Fatalf("current token expired with previous token: %v", err)
 	}
 }
 
 func TestLogoutWithPreviousTokenRevokesRotatedSession(t *testing.T) {
 	database := openAPIIntegrationDatabase(t)
-	user, err := services.RegisterLocalUser(database, "Logging out", "logout@example.com", "long-enough-password")
+	user, err := identity.RegisterLocalUser(database, "Logging out", "logout@example.com", "long-enough-password")
 	if err != nil {
 		t.Fatal(err)
 	}
-	token, err := db.CreateSession(database, user.ID)
+	token, err := identity.CreateSession(database, user.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, err := database.Exec(`UPDATE sessions SET rotated_at = clock_timestamp() - INTERVAL '8 days'`); err != nil {
 		t.Fatal(err)
 	}
-	use, err := db.UseSession(database, token)
+	use, err := identity.UseSession(database, token)
 	if err != nil || use.RotatedToken == "" {
 		t.Fatalf("rotate session = %#v, err = %v", use, err)
 	}
-	if err := db.DeleteSession(database, token); err != nil {
+	if err := identity.DeleteSession(database, token); err != nil {
 		t.Fatal(err)
 	}
 	for _, secret := range []string{token, use.RotatedToken} {
-		if _, err := db.UseSession(database, secret); !errors.Is(err, db.ErrSessionNotFound) {
+		if _, err := identity.UseSession(database, secret); !errors.Is(err, identity.ErrSessionNotFound) {
 			t.Fatalf("revoked session error = %v", err)
 		}
 	}

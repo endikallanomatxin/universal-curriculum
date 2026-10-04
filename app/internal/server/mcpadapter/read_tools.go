@@ -3,8 +3,10 @@ package mcpadapter
 import (
 	"context"
 
+	"universal-curriculum/internal/domain/curriculum"
+
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"universal-curriculum/internal/db"
+
 	"universal-curriculum/internal/server/guidance"
 )
 
@@ -67,7 +69,7 @@ func (application *adapter) getAuthoringGuidance(
 func (application *adapter) getCurriculum(
 	_ context.Context, _ *mcp.CallToolRequest, _ emptyInput,
 ) (*mcp.CallToolResult, toolOutput[curriculumOverview], error) {
-	graph, proposalID, err := db.GetCurriculumSnapshot(application.database)
+	graph, proposalID, err := curriculum.GetCurriculumSnapshot(application.database)
 	if err != nil {
 		return internalFailure[curriculumOverview]("get curriculum", err)
 	}
@@ -80,7 +82,7 @@ func (application *adapter) searchUnits(
 	if input.Limit == 0 {
 		input.Limit = 25
 	}
-	models, total, err := db.SearchCurriculumUnits(application.database, input.Query, input.Limit, input.Offset)
+	models, total, err := curriculum.SearchCurriculumUnits(application.database, input.Query, input.Limit, input.Offset)
 	if err != nil {
 		return internalFailure[searchUnitsOutput]("search units", err)
 	}
@@ -97,14 +99,14 @@ func (application *adapter) searchUnits(
 func (application *adapter) getUnit(
 	_ context.Context, _ *mcp.CallToolRequest, input getUnitInput,
 ) (*mcp.CallToolResult, toolOutput[unit], error) {
-	model, err := db.GetUnit(application.database, input.UnitID)
+	model, err := curriculum.GetUnit(application.database, input.UnitID)
 	if err != nil {
 		return internalFailure[unit]("get unit", err)
 	}
 	if model == nil {
 		return failed[unit]("unit_not_found", "The published curriculum unit was not found.", nil)
 	}
-	dependencies, err := db.GetUnitDependencies(application.database, input.UnitID)
+	dependencies, err := curriculum.GetUnitDependencies(application.database, input.UnitID)
 	if err != nil {
 		return internalFailure[unit]("get unit relationships", err)
 	}

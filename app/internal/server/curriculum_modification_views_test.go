@@ -4,8 +4,8 @@ import (
 	"reflect"
 	"testing"
 
-	"universal-curriculum/internal/models"
-	"universal-curriculum/internal/services"
+	"universal-curriculum/internal/domain/curriculum"
+	"universal-curriculum/internal/server/graphview"
 )
 
 func TestCurriculumProposalChangeSummaryGroupsAndOrdersKinds(t *testing.T) {
@@ -25,9 +25,9 @@ func TestCurriculumProposalChangeSummaryGroupsAndOrdersKinds(t *testing.T) {
 }
 
 func TestCurriculumUnitViewsConnectBothDirections(t *testing.T) {
-	graph := &models.CurriculumGraph{
-		Units: []models.Unit{{ID: 1, Name: "Foundations"}, {ID: 2, Name: "Algebra"}},
-		Dependencies: []models.UnitDependency{{
+	graph := &curriculum.CurriculumGraph{
+		Units: []curriculum.Unit{{ID: 1, Name: "Foundations"}, {ID: 2, Name: "Algebra"}},
+		Dependencies: []curriculum.UnitDependency{{
 			UnitID: 2, UnitName: "Algebra", PrerequisiteID: 1, PrerequisiteName: "Foundations",
 		}},
 	}
@@ -41,13 +41,13 @@ func TestCurriculumUnitViewsConnectBothDirections(t *testing.T) {
 }
 
 func TestCurriculumGraphWithProposalIncludesAndPreviewsChangedUnits(t *testing.T) {
-	graph := &models.CurriculumGraph{
-		Units: []models.Unit{
+	graph := &curriculum.CurriculumGraph{
+		Units: []curriculum.Unit{
 			{ID: 1, Name: "Foundations", Content: "Original"},
 			{ID: 2, Name: "Algebra", Content: "Original"},
 		},
 	}
-	proposal := &models.CurriculumProposal{Changes: []models.CurriculumProposalChange{
+	proposal := &curriculum.CurriculumProposal{Changes: []curriculum.CurriculumProposalChange{
 		{Kind: "create_unit", UnitID: 3, UnitName: "Geometry", UnitContent: "New"},
 		{Kind: "rename_unit", UnitID: 1, UnitName: "Mathematical foundations"},
 		{Kind: "update_content", UnitID: 2, UnitContent: "Revised"},
@@ -76,14 +76,14 @@ func TestCurriculumGraphWithProposalIncludesAndPreviewsChangedUnits(t *testing.T
 }
 
 func TestDeletedProposalUnitsRemainVisibleForInspection(t *testing.T) {
-	published := &models.CurriculumGraph{
-		Units: []models.Unit{
+	published := &curriculum.CurriculumGraph{
+		Units: []curriculum.Unit{
 			{ID: 1, Name: "Foundations", Content: "Original foundations."},
 			{ID: 2, Name: "Algebra", Content: "Original algebra."},
 		},
-		Dependencies: []models.UnitDependency{{UnitID: 2, PrerequisiteID: 1}},
+		Dependencies: []curriculum.UnitDependency{{UnitID: 2, PrerequisiteID: 1}},
 	}
-	proposal := &models.CurriculumProposal{Changes: []models.CurriculumProposalChange{{
+	proposal := &curriculum.CurriculumProposal{Changes: []curriculum.CurriculumProposalChange{{
 		Kind: "delete_unit", UnitID: 2,
 	}}}
 	working := curriculumGraphWithProposal(published, proposal)
@@ -96,18 +96,18 @@ func TestDeletedProposalUnitsRemainVisibleForInspection(t *testing.T) {
 }
 
 func TestCurriculumGraphWithProposalRemovesDeletedUnitsAndDependencies(t *testing.T) {
-	graph := &models.CurriculumGraph{
-		Units: []models.Unit{
+	graph := &curriculum.CurriculumGraph{
+		Units: []curriculum.Unit{
 			{ID: 1, Name: "Foundations"},
 			{ID: 2, Name: "Algebra"},
 			{ID: 3, Name: "Geometry"},
 		},
-		Dependencies: []models.UnitDependency{
+		Dependencies: []curriculum.UnitDependency{
 			{UnitID: 2, PrerequisiteID: 1},
 			{UnitID: 3, PrerequisiteID: 2},
 		},
 	}
-	proposal := &models.CurriculumProposal{Changes: []models.CurriculumProposalChange{{
+	proposal := &curriculum.CurriculumProposal{Changes: []curriculum.CurriculumProposalChange{{
 		Kind: "delete_unit", UnitID: 2,
 	}}}
 
@@ -126,15 +126,15 @@ func pointerToInt64(value int64) *int64 {
 }
 
 func TestIsolatedCreatedUnitsArePositionedBeforeConnectedGraph(t *testing.T) {
-	layout := &models.CurriculumGraphLayout{
-		Nodes: []models.CurriculumGraphNode{
-			{Unit: models.Unit{ID: 1}},
-			{Unit: models.Unit{ID: 2}},
-			{Unit: models.Unit{ID: 3}},
+	layout := &graphview.CurriculumGraphLayout{
+		Nodes: []graphview.CurriculumGraphNode{
+			{Unit: curriculum.Unit{ID: 1}},
+			{Unit: curriculum.Unit{ID: 2}},
+			{Unit: curriculum.Unit{ID: 3}},
 		},
-		Edges: []models.CurriculumGraphEdge{{PrerequisiteID: 1, DependentID: 2}},
+		Edges: []graphview.CurriculumGraphEdge{{PrerequisiteID: 1, DependentID: 2}},
 	}
-	proposal := &models.CurriculumProposal{Changes: []models.CurriculumProposalChange{
+	proposal := &curriculum.CurriculumProposal{Changes: []curriculum.CurriculumProposalChange{
 		{Kind: "create_unit", UnitID: 3},
 	}}
 
@@ -146,19 +146,19 @@ func TestIsolatedCreatedUnitsArePositionedBeforeConnectedGraph(t *testing.T) {
 }
 
 func TestRemovedDependencyBetweenProposedUnitsRemainsVisible(t *testing.T) {
-	working := &models.CurriculumGraph{Units: []models.Unit{
+	working := &curriculum.CurriculumGraph{Units: []curriculum.Unit{
 		{ID: 3, Name: "Proposed prerequisite"},
 		{ID: 4, Name: "Proposed dependent"},
 	}}
 	prerequisiteID := int64(3)
-	proposal := &models.CurriculumProposal{Changes: []models.CurriculumProposalChange{
+	proposal := &curriculum.CurriculumProposal{Changes: []curriculum.CurriculumProposalChange{
 		{Kind: "create_unit", UnitID: 3},
 		{Kind: "create_unit", UnitID: 4},
 		{Kind: "add_dependency", UnitID: 4, PrerequisiteID: &prerequisiteID},
 		{Kind: "remove_dependency", UnitID: 4, PrerequisiteID: &prerequisiteID},
 	}}
 
-	visual := curriculumGraphWithRemovedDependencies(working, &models.CurriculumGraph{}, proposal)
+	visual := curriculumGraphWithRemovedDependencies(working, &curriculum.CurriculumGraph{}, proposal)
 
 	if len(visual.Dependencies) != 1 ||
 		visual.Dependencies[0].PrerequisiteID != 3 ||
@@ -166,7 +166,7 @@ func TestRemovedDependencyBetweenProposedUnitsRemainsVisible(t *testing.T) {
 		t.Fatalf("removed proposed dependency is not visible: %#v", visual.Dependencies)
 	}
 	view := curriculumGraphView{Edges: []curriculumGraphEdgeView{{
-		CurriculumGraphEdge: models.CurriculumGraphEdge{PrerequisiteID: 3, DependentID: 4},
+		CurriculumGraphEdge: graphview.CurriculumGraphEdge{PrerequisiteID: 3, DependentID: 4},
 	}}}
 	applyProposalGraphStates(&view, proposal)
 	if view.Edges[0].ProposalState != "deleted" {
@@ -176,13 +176,13 @@ func TestRemovedDependencyBetweenProposedUnitsRemainsVisible(t *testing.T) {
 
 func TestProposalGraphStatesUseStructuralChangePrecedence(t *testing.T) {
 	view := curriculumGraphView{Nodes: []curriculumGraphNodeView{
-		{CurriculumGraphNode: models.CurriculumGraphNode{Unit: models.Unit{ID: 1}}},
-		{CurriculumGraphNode: models.CurriculumGraphNode{Unit: models.Unit{ID: 2}}},
+		{CurriculumGraphNode: graphview.CurriculumGraphNode{Unit: curriculum.Unit{ID: 1}}},
+		{CurriculumGraphNode: graphview.CurriculumGraphNode{Unit: curriculum.Unit{ID: 2}}},
 	}, Edges: []curriculumGraphEdgeView{
-		{CurriculumGraphEdge: models.CurriculumGraphEdge{PrerequisiteID: 1, DependentID: 2}},
+		{CurriculumGraphEdge: graphview.CurriculumGraphEdge{PrerequisiteID: 1, DependentID: 2}},
 	}}
 	prerequisiteID := int64(1)
-	proposal := &models.CurriculumProposal{Changes: []models.CurriculumProposalChange{
+	proposal := &curriculum.CurriculumProposal{Changes: []curriculum.CurriculumProposalChange{
 		{Kind: "update_content", UnitID: 1},
 		{Kind: "rename_unit", UnitID: 1},
 		{Kind: "update_content", UnitID: 2},
@@ -201,8 +201,8 @@ func TestProposalGraphStatesUseStructuralChangePrecedence(t *testing.T) {
 }
 
 func TestApplyUnitContentDiffUsesMatchingProposalChange(t *testing.T) {
-	unit := &curriculumUnitView{Unit: models.Unit{ID: 2, Content: "Proposed explanation"}}
-	proposal := &models.CurriculumProposal{Changes: []models.CurriculumProposalChange{
+	unit := &curriculumUnitView{Unit: curriculum.Unit{ID: 2, Content: "Proposed explanation"}}
+	proposal := &curriculum.CurriculumProposal{Changes: []curriculum.CurriculumProposalChange{
 		{Kind: "update_content", UnitID: 1, PreviousUnitContent: "Another unit"},
 		{Kind: "update_content", UnitID: 2, PreviousUnitContent: "Published explanation"},
 	}}
@@ -217,13 +217,13 @@ func TestApplyUnitContentDiffUsesMatchingProposalChange(t *testing.T) {
 func TestCurriculumProposalHistoryShowsAcceptedLineAndDraftBranches(t *testing.T) {
 	baseID := int64(1)
 	history, roots := curriculumProposalHistory(
-		[]models.CurriculumProposal{
+		[]curriculum.CurriculumProposal{
 			{ID: 2, Title: "Second", Status: "accepted", BaseProposalID: &baseID},
 			{ID: 1, Title: "First", Status: "accepted"},
 		},
 		[]curriculumDraftProposalView{
-			{CurriculumProposal: models.CurriculumProposal{ID: 3, BaseProposalID: &baseID}},
-			{CurriculumProposal: models.CurriculumProposal{ID: 4}},
+			{CurriculumProposal: curriculum.CurriculumProposal{ID: 3, BaseProposalID: &baseID}},
+			{CurriculumProposal: curriculum.CurriculumProposal{ID: 4}},
 		},
 	)
 
@@ -239,20 +239,20 @@ func TestCurriculumProposalHistoryShowsAcceptedLineAndDraftBranches(t *testing.T
 }
 
 func TestCurriculumRebaseTimelineKeepsConflictsAndCompressesOtherAcceptedWork(t *testing.T) {
-	base := models.CurriculumProposal{ID: 1, Title: "Original base", Status: "accepted"}
-	draft := models.CurriculumProposal{ID: 9, Title: "Working draft", Status: "draft"}
-	plan := &services.CurriculumProposalRebasePlan{
-		Status:       services.ProposalRebaseNeedsReview,
+	base := curriculum.CurriculumProposal{ID: 1, Title: "Original base", Status: "accepted"}
+	draft := curriculum.CurriculumProposal{ID: 9, Title: "Working draft", Status: "draft"}
+	plan := &curriculum.CurriculumProposalRebasePlan{
+		Status:       curriculum.ProposalRebaseNeedsReview,
 		BaseProposal: &base,
-		AcceptedProposals: []models.CurriculumProposal{
+		AcceptedProposals: []curriculum.CurriculumProposal{
 			{ID: 2, Title: "Unrelated first"},
 			{ID: 3, Title: "Overlapping work"},
 			{ID: 4, Title: "Unrelated second"},
 			{ID: 5, Title: "Current head"},
 		},
-		Conflicts: []services.CurriculumProposalRebaseConflict{{
-			AcceptedWork: []services.CurriculumProposalRebaseAcceptedWork{{
-				Proposal: models.CurriculumProposal{ID: 3, Title: "Overlapping work"},
+		Conflicts: []curriculum.CurriculumProposalRebaseConflict{{
+			AcceptedWork: []curriculum.CurriculumProposalRebaseAcceptedWork{{
+				Proposal: curriculum.CurriculumProposal{ID: 3, Title: "Overlapping work"},
 			}},
 		}},
 	}

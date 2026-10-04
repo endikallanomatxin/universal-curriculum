@@ -7,12 +7,10 @@ import (
 	"strings"
 	"time"
 
-	"universal-curriculum/internal/db"
-	"universal-curriculum/internal/models"
+	"universal-curriculum/internal/domain/curriculum"
 	"universal-curriculum/internal/server/guidance"
 	"universal-curriculum/internal/server/releaseinfo"
 	"universal-curriculum/internal/server/views"
-	"universal-curriculum/internal/services"
 )
 
 func (server *Server) about(writer http.ResponseWriter, request *http.Request) {
@@ -150,7 +148,7 @@ func (server *Server) license(writer http.ResponseWriter, request *http.Request)
 }
 
 type homeLearningUnitRecommendation struct {
-	models.Unit
+	curriculum.Unit
 	URL string
 }
 
@@ -163,18 +161,18 @@ type homeLearningPathRecommendation struct {
 }
 
 func (server *Server) homeLearningRecommendations(userID int64) ([]homeLearningPathRecommendation, error) {
-	paths, err := db.ListLearningPaths(server.Database, userID)
+	paths, err := curriculum.ListLearningPaths(server.Database, userID)
 	if err != nil {
 		return nil, err
 	}
 	if len(paths) == 0 {
 		return nil, nil
 	}
-	graph, err := db.GetCurriculumGraph(server.Database)
+	graph, err := curriculum.GetCurriculumGraph(server.Database)
 	if err != nil {
 		return nil, err
 	}
-	completedUnitIDs, err := db.CompletedUnitIDs(server.Database, userID)
+	completedUnitIDs, err := curriculum.CompletedUnitIDs(server.Database, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -182,8 +180,8 @@ func (server *Server) homeLearningRecommendations(userID int64) ([]homeLearningP
 }
 
 func newHomeLearningRecommendations(
-	paths []models.LearningPath,
-	graph *models.CurriculumGraph,
+	paths []curriculum.LearningPath,
+	graph *curriculum.CurriculumGraph,
 	completedUnitIDs map[int64]bool,
 ) []homeLearningPathRecommendation {
 	recommendations := make([]homeLearningPathRecommendation, 0, len(paths))
@@ -192,7 +190,7 @@ func newHomeLearningRecommendations(
 		for _, unit := range path.Units {
 			targetIDs = append(targetIDs, unit.ID)
 		}
-		nextUnits, pendingCount := services.AvailableLearningPathUnits(graph, targetIDs, completedUnitIDs)
+		nextUnits, pendingCount := curriculum.AvailableLearningPathUnits(graph, targetIDs, completedUnitIDs)
 		if pendingCount == 0 || len(nextUnits) == 0 {
 			continue
 		}

@@ -8,18 +8,17 @@ import (
 	"strings"
 	"time"
 
-	"universal-curriculum/internal/db"
-	"universal-curriculum/internal/models"
-	"universal-curriculum/internal/services"
+	"universal-curriculum/internal/domain/curriculum"
+	"universal-curriculum/internal/platform/identity"
 )
 
 type administrationPageData struct {
 	userPageData
 	ShowUsers         bool
-	Users             []models.User
-	ActiveInvitations []models.ContributorInvitation
-	SelectedUser      *models.User
-	UserProposals     []models.CurriculumProposal
+	Users             []identity.User
+	ActiveInvitations []identity.ContributorInvitation
+	SelectedUser      *identity.User
+	UserProposals     []curriculum.CurriculumProposal
 	UserProposalTotal int
 	UserProposalMore  bool
 	UserProposalLimit int
@@ -34,7 +33,7 @@ func (server *Server) administration(writer http.ResponseWriter, request *http.R
 			http.Error(writer, "Invalid proposal limit", http.StatusBadRequest)
 			return
 		}
-		if errors.Is(err, services.ErrProposalNotFound) {
+		if errors.Is(err, curriculum.ErrProposalNotFound) {
 			http.Error(writer, "User not found", http.StatusNotFound)
 			return
 		}
@@ -55,12 +54,12 @@ func (server *Server) loadAdministrationPage(request *http.Request) (administrat
 		return data, nil
 	}
 	data.ShowUsers = true
-	users, err := db.ListUsers(server.Database)
+	users, err := identity.ListUsers(server.Database)
 	if err != nil {
 		return administrationPageData{}, err
 	}
 	data.Users = users
-	invitations, err := db.ListContributorInvitations(server.Database)
+	invitations, err := identity.ListContributorInvitations(server.Database)
 	if err != nil {
 		return administrationPageData{}, err
 	}
@@ -73,7 +72,7 @@ func (server *Server) loadAdministrationPage(request *http.Request) (administrat
 	if value := request.PathValue("id"); value != "" {
 		selectedID, parseErr := strconv.ParseInt(value, 10, 64)
 		if parseErr != nil || selectedID <= 0 {
-			return administrationPageData{}, services.ErrProposalNotFound
+			return administrationPageData{}, curriculum.ErrProposalNotFound
 		}
 		for index := range users {
 			if users[index].ID == selectedID {
@@ -82,13 +81,13 @@ func (server *Server) loadAdministrationPage(request *http.Request) (administrat
 			}
 		}
 		if data.SelectedUser == nil {
-			return administrationPageData{}, services.ErrProposalNotFound
+			return administrationPageData{}, curriculum.ErrProposalNotFound
 		}
 		proposalLimit, limitErr := growingProposalLimit(request, "proposal-limit")
 		if limitErr != nil {
 			return administrationPageData{}, limitErr
 		}
-		proposals, total, listErr := db.ListCurriculumProposalsByAuthor(server.Database, selectedID, proposalLimit, 0)
+		proposals, total, listErr := curriculum.ListCurriculumProposalsByAuthor(server.Database, selectedID, proposalLimit, 0)
 		if listErr != nil {
 			return administrationPageData{}, listErr
 		}
@@ -105,8 +104,8 @@ func (server *Server) createContributorInvitation(writer http.ResponseWriter, re
 	if !server.parseCurriculumMutation(writer, request) {
 		return
 	}
-	administratorID, _ := services.SessionUserID(request)
-	_, err := services.InviteContributor(request.Context(), server.Database, server.EmailSender, server.Config.AppBaseURL, request.FormValue("email"), administratorID)
+	administratorID, _ := SessionUserID(request)
+	_, err := identity.InviteContributor(request.Context(), server.Database, server.EmailSender, server.Config.AppBaseURL, request.FormValue("email"), administratorID)
 	if err != nil {
 		log.Printf("invite contributor: %v", err)
 		http.Error(writer, "Unable to send contributor invitation", http.StatusBadRequest)
@@ -124,7 +123,7 @@ func (server *Server) revokeContributorInvitation(writer http.ResponseWriter, re
 		http.Error(writer, "Invalid invitation", http.StatusBadRequest)
 		return
 	}
-	ok, err := db.RevokeContributorInvitation(server.Database, id)
+	ok, err := identity.RevokeContributorInvitation(server.Database, id)
 	if err != nil {
 		http.Error(writer, "Unable to revoke invitation", http.StatusInternalServerError)
 		return
@@ -145,7 +144,7 @@ func (server *Server) acceptCurriculumProposal(writer http.ResponseWriter, reque
 		http.Error(writer, "Invalid proposal", http.StatusBadRequest)
 		return
 	}
-	if _, err := services.AcceptCurriculumProposal(server.Database, id); err != nil {
+	if _, err := curriculum.AcceptCurriculumProposal(server.Database, id); err != nil {
 		server.renderCurriculumMutationError(writer, request, err)
 		return
 	}
@@ -161,7 +160,7 @@ func (server *Server) rejectCurriculumProposal(writer http.ResponseWriter, reque
 		http.Error(writer, "Invalid proposal", http.StatusBadRequest)
 		return
 	}
-	if err := services.RejectCurriculumProposal(server.Database, id); err != nil {
+	if err := curriculum.RejectCurriculumProposal(server.Database, id); err != nil {
 		server.renderCurriculumMutationError(writer, request, err)
 		return
 	}

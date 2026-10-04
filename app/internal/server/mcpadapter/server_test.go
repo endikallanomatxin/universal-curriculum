@@ -8,14 +8,16 @@ import (
 	"strings"
 	"testing"
 
+	"universal-curriculum/internal/platform/identity"
+
 	"github.com/modelcontextprotocol/go-sdk/auth"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"universal-curriculum/internal/models"
+
 	guidancepkg "universal-curriculum/internal/server/guidance"
 )
 
 func TestDiscoveryAdvertisesAgentGuidanceResourcesAndTools(t *testing.T) {
-	session, closeSession := connectTestMCP(t, &models.User{ID: 7, IsAdmin: true})
+	session, closeSession := connectTestMCP(t, &identity.User{ID: 7, IsAdmin: true})
 	defer closeSession()
 
 	discovery := session.InitializeResult()
@@ -165,7 +167,7 @@ func TestDiscoveryAdvertisesAgentGuidanceResourcesAndTools(t *testing.T) {
 }
 
 func TestNonAdministratorDiscoversOnlyAvailableTools(t *testing.T) {
-	session, closeSession := connectTestMCP(t, &models.User{ID: 9})
+	session, closeSession := connectTestMCP(t, &identity.User{ID: 9})
 	defer closeSession()
 	result, err := session.ListTools(context.Background(), nil)
 	if err != nil {
@@ -183,7 +185,7 @@ func TestNonAdministratorDiscoversOnlyAvailableTools(t *testing.T) {
 
 func TestProposalHandlersStillEnforceAdministratorPermission(t *testing.T) {
 	application := &adapter{}
-	request := &mcp.CallToolRequest{Extra: &mcp.RequestExtra{TokenInfo: tokenInfoForUser(&models.User{ID: 9})}}
+	request := &mcp.CallToolRequest{Extra: &mcp.RequestExtra{TokenInfo: tokenInfoForUser(&identity.User{ID: 9})}}
 	result, output, err := application.createProposal(context.Background(), request, createProposalInput{
 		Title: "Not authorized", Rationale: "Permission remains enforced below discovery.",
 	})
@@ -194,10 +196,10 @@ func TestProposalHandlersStillEnforceAdministratorPermission(t *testing.T) {
 
 func TestServersAreReusedByPermissionLevel(t *testing.T) {
 	shared := newServers(&adapter{baseURL: "https://curriculum.example"})
-	learnerOne := tokenInfoForUser(&models.User{ID: 1})
-	learnerTwo := tokenInfoForUser(&models.User{ID: 2})
-	adminOne := tokenInfoForUser(&models.User{ID: 3, IsAdmin: true})
-	adminTwo := tokenInfoForUser(&models.User{ID: 4, IsAdmin: true})
+	learnerOne := tokenInfoForUser(&identity.User{ID: 1})
+	learnerTwo := tokenInfoForUser(&identity.User{ID: 2})
+	adminOne := tokenInfoForUser(&identity.User{ID: 3, IsAdmin: true})
+	adminTwo := tokenInfoForUser(&identity.User{ID: 4, IsAdmin: true})
 
 	if shared.forToken(learnerOne) != shared.forToken(learnerTwo) {
 		t.Fatal("learner requests did not reuse the standard MCP server")
@@ -224,7 +226,7 @@ func TestHTTPTransportRequiresBearerAuthentication(t *testing.T) {
 	}
 }
 
-func connectTestMCP(t *testing.T, user *models.User) (*mcp.ClientSession, func()) {
+func connectTestMCP(t *testing.T, user *identity.User) (*mcp.ClientSession, func()) {
 	t.Helper()
 	ctx := context.Background()
 	server := newServer(&adapter{baseURL: "https://curriculum.example"}, user.IsAdmin)
@@ -244,7 +246,7 @@ func connectTestMCP(t *testing.T, user *models.User) (*mcp.ClientSession, func()
 	}
 }
 
-func tokenInfoForUser(user *models.User) *auth.TokenInfo {
+func tokenInfoForUser(user *identity.User) *auth.TokenInfo {
 	return &auth.TokenInfo{Extra: map[string]any{"user": user}}
 }
 

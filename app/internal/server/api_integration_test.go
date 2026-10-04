@@ -11,14 +11,15 @@ import (
 	"testing"
 	"time"
 
+	"universal-curriculum/internal/platform/identity"
+	"universal-curriculum/internal/infrastructure/database/migrations"
+
 	_ "github.com/lib/pq"
-	"universal-curriculum/internal/db/migrations"
-	"universal-curriculum/internal/services"
 )
 
 func TestExperimentalAPIEndToEnd(t *testing.T) {
 	database := openAPIIntegrationDatabase(t)
-	user, err := services.RegisterLocalUser(
+	user, err := identity.RegisterLocalUser(
 		database, "API Administrator", "api-admin@example.com", "long-enough-password",
 	)
 	if err != nil {
@@ -27,7 +28,7 @@ func TestExperimentalAPIEndToEnd(t *testing.T) {
 	if _, err := database.Exec(`UPDATE users SET is_admin = TRUE WHERE id = $1`, user.ID); err != nil {
 		t.Fatal(err)
 	}
-	token, err := services.CreateAPIToken(database, user.ID, "Integration test")
+	token, err := identity.CreateAPIToken(database, user.ID, "Integration test")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -166,7 +167,7 @@ func TestExperimentalAPIEndToEnd(t *testing.T) {
 		t.Fatalf("completion response = %#v", progress)
 	}
 
-	if err := services.RevokeAPIToken(database, user.ID, token.ID); err != nil {
+	if err := identity.RevokeAPIToken(database, user.ID, token.ID); err != nil {
 		t.Fatal(err)
 	}
 	var remainingTokens int

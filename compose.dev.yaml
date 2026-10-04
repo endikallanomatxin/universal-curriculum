@@ -45,7 +45,7 @@ services:
     command:
       - go
       - test
-      - ./internal/db/migrations
+      - ./internal/infrastructure/database/migrations
       - -run
       - TestMigrationsRoundTrip
       - -v

@@ -8,9 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"universal-curriculum/internal/db"
-	"universal-curriculum/internal/models"
-	"universal-curriculum/internal/services"
+	"universal-curriculum/internal/platform/identity"
 )
 
 const invalidLoginMessage = "Incorrect email or password."
@@ -30,16 +28,16 @@ func (server *Server) contributorInvitation(writer http.ResponseWriter, request 
 			return
 		}
 		token = request.FormValue("token")
-		if !services.ValidCSRFToken(request, request.FormValue("csrf_token")) {
+		if !ValidCSRFToken(request, request.FormValue("csrf_token")) {
 			http.Error(writer, "Invalid CSRF token", http.StatusForbidden)
 			return
 		}
-		userID, ok := services.SessionUserID(request)
+		userID, ok := SessionUserID(request)
 		if !ok {
 			http.Redirect(writer, request, "/auth/login?next="+url.QueryEscape("/auth/contributor-invitation?token="+token), http.StatusSeeOther)
 			return
 		}
-		if err := db.AcceptContributorInvitation(server.Database, token, userID); err != nil {
+		if err := identity.AcceptContributorInvitation(server.Database, token, userID); err != nil {
 			server.renderStatus(writer, http.StatusBadRequest, "contributor-invitation.html", contributorInvitationPageData{Token: token, Error: "This invitation is invalid, expired or belongs to another email address."})
 			return
 		}
@@ -47,9 +45,9 @@ func (server *Server) contributorInvitation(writer http.ResponseWriter, request 
 		return
 	}
 	data := contributorInvitationPageData{Token: token}
-	if userID, ok := services.SessionUserID(request); ok {
-		data.User, _ = db.GetUserByID(server.Database, userID)
-		data.CSRFToken, _ = services.SessionCSRFToken(request)
+	if userID, ok := SessionUserID(request); ok {
+		data.User, _ = identity.GetUserByID(server.Database, userID)
+		data.CSRFToken, _ = SessionCSRFToken(request)
 	}
 	server.render(writer, "contributor-invitation.html", data)
 }
@@ -63,7 +61,7 @@ type registrationPageData struct {
 type contributorInvitationPageData struct {
 	Token     string
 	Error     string
-	User      *models.User
+	User      *identity.User
 	CSRFToken string
 }
 
@@ -79,7 +77,7 @@ type resetPasswordPageData struct {
 }
 
 func (server *Server) login(writer http.ResponseWriter, request *http.Request) {
-	if _, authenticated := services.SessionUserID(request); authenticated && request.Method == http.MethodGet {
+	if _, authenticated := SessionUserID(request); authenticated && request.Method == http.MethodGet {
 		http.Redirect(writer, request, "/account", http.StatusSeeOther)
 		return
 	}
@@ -100,12 +98,12 @@ func (server *Server) login(writer http.ResponseWriter, request *http.Request) {
 			server.renderStatus(writer, http.StatusBadRequest, "login.html", authPageData{Error: invalidLoginMessage})
 			return
 		}
-		email := models.NormalizeEmail(request.FormValue("email"))
+		email := identity.NormalizeEmail(request.FormValue("email"))
 		password := request.FormValue("password")
 		next := safeRedirectPath(request.FormValue("next"), "/account")
 		blocked, err := server.registerAuthenticationRateEvent(
 			request,
-			(*services.AuthenticationRateLimiter).RegisterLogin,
+			(*identity.AuthenticationRateLimiter).RegisterLogin,
 		)
 		if err != nil {
 			log.Printf("rate limit login: %v", err)
@@ -125,8 +123,8 @@ func (server *Server) login(writer http.ResponseWriter, request *http.Request) {
 			return
 		}
 
-		user, err := services.AuthenticateLocal(server.Database, email, password)
-		if errors.Is(err, services.ErrInvalidCredentials) {
+		user, err := identity.AuthenticateLocal(server.Database, email, password)
+		if errors.Is(err, identity.ErrInvalidCredentials) {
 			server.renderStatus(writer, http.StatusUnauthorized, "login.html", authPageData{Error: invalidLoginMessage, Next: next})
 			return
 		}
@@ -135,7 +133,7 @@ func (server *Server) login(writer http.ResponseWriter, request *http.Request) {
 			http.Error(writer, "Unable to log in", http.StatusInternalServerError)
 			return
 		}
-		token, err := db.CreateSession(server.Database, user.ID)
+		token, err := identity.CreateSession(server.Database, user.ID)
 		if err != nil {
 			log.Printf("create session: %v", err)
 			http.Error(writer, "Unable to log in", http.StatusInternalServerError)
@@ -151,17 +149,17 @@ func (server *Server) login(writer http.ResponseWriter, request *http.Request) {
 
 func (server *Server) registerAuthenticationRateEvent(
 	request *http.Request,
-	register func(*services.AuthenticationRateLimiter, string) (bool, error),
+	register func(*identity.AuthenticationRateLimiter, string) (bool, error),
 ) (bool, error) {
 	clientIP, err := ClientIP(request)
 	if err != nil {
 		return false, err
 	}
-	return register(services.NewAuthenticationRateLimiter(server.Database), clientIP.String())
+	return register(identity.NewAuthenticationRateLimiter(server.Database), clientIP.String())
 }
 
 func (server *Server) register(writer http.ResponseWriter, request *http.Request) {
-	if _, authenticated := services.SessionUserID(request); authenticated && request.Method == http.MethodGet {
+	if _, authenticated := SessionUserID(request); authenticated && request.Method == http.MethodGet {
 		http.Redirect(writer, request, "/account", http.StatusSeeOther)
 		return
 	}
@@ -183,12 +181,12 @@ func (server *Server) register(writer http.ResponseWriter, request *http.Request
 		}
 
 		fullName := strings.TrimSpace(request.FormValue("full_name"))
-		email := models.NormalizeEmail(request.FormValue("email"))
+		email := identity.NormalizeEmail(request.FormValue("email"))
 		password := request.FormValue("password")
 		next := safeRedirectPath(request.FormValue("next"), "/account")
 		invitationToken := request.FormValue("invitation_token")
 		if invitationToken != "" {
-			invitedEmail, invitationErr := db.ValidContributorInvitationEmail(server.Database, invitationToken)
+			invitedEmail, invitationErr := identity.ValidContributorInvitationEmail(server.Database, invitationToken)
 			if invitationErr != nil || invitedEmail != email {
 				server.renderStatus(writer, http.StatusBadRequest, "register.html", registrationPageData{Error: "The contributor invitation is invalid, expired or belongs to another email address.", Next: next, InvitationToken: invitationToken})
 				return
@@ -196,7 +194,7 @@ func (server *Server) register(writer http.ResponseWriter, request *http.Request
 		}
 		blocked, err := server.registerAuthenticationRateEvent(
 			request,
-			(*services.AuthenticationRateLimiter).RegisterRegistration,
+			(*identity.AuthenticationRateLimiter).RegisterRegistration,
 		)
 		if err != nil {
 			log.Printf("rate limit registration: %v", err)
@@ -212,26 +210,26 @@ func (server *Server) register(writer http.ResponseWriter, request *http.Request
 			return
 		}
 		if invitationToken == "" {
-			_, err = services.RegisterLocalUser(server.Database, fullName, email, password)
+			_, err = identity.RegisterLocalUser(server.Database, fullName, email, password)
 		} else {
-			_, err = services.RegisterInvitedContributor(server.Database, fullName, email, password, invitationToken)
+			_, err = identity.RegisterInvitedContributor(server.Database, fullName, email, password, invitationToken)
 		}
 		if err != nil {
 			data := registrationPageData{Next: next, InvitationToken: invitationToken}
 			switch {
-			case errors.Is(err, models.ErrFullNameRequired):
+			case errors.Is(err, identity.ErrFullNameRequired):
 				data.Error = "Enter your name."
-			case errors.Is(err, models.ErrFullNameTooLong):
+			case errors.Is(err, identity.ErrFullNameTooLong):
 				data.Error = "Your name must be 200 characters or fewer."
-			case errors.Is(err, models.ErrInvalidEmail):
+			case errors.Is(err, identity.ErrInvalidEmail):
 				data.Error = "Enter a valid email address."
-			case errors.Is(err, models.ErrPasswordTooShort):
+			case errors.Is(err, identity.ErrPasswordTooShort):
 				data.Error = "Use at least 10 characters for your password."
-			case errors.Is(err, models.ErrPasswordTooLong):
+			case errors.Is(err, identity.ErrPasswordTooLong):
 				data.Error = "Your password must be 72 bytes or fewer."
-			case errors.Is(err, db.ErrEmailAlreadyRegistered):
+			case errors.Is(err, identity.ErrEmailAlreadyRegistered):
 				data.Error = "Unable to create an account with those details."
-			case errors.Is(err, db.ErrInvalidContributorInvitation):
+			case errors.Is(err, identity.ErrInvalidContributorInvitation):
 				data.Error = "The contributor invitation is invalid or expired."
 			default:
 				log.Printf("register local user: %v", err)
@@ -263,8 +261,8 @@ func (server *Server) forgotPassword(writer http.ResponseWriter, request *http.R
 			})
 			return
 		}
-		email := models.NormalizeEmail(request.FormValue("email"))
-		if err := models.ValidateEmail(email); err != nil {
+		email := identity.NormalizeEmail(request.FormValue("email"))
+		if err := identity.ValidateEmail(email); err != nil {
 			server.renderStatus(writer, http.StatusBadRequest, "forgot-password.html", forgotPasswordPageData{
 				Error: "Enter a valid email address.",
 			})
@@ -278,7 +276,7 @@ func (server *Server) forgotPassword(writer http.ResponseWriter, request *http.R
 			})
 			return
 		}
-		blocked, err := services.NewAuthenticationRateLimiter(server.Database).RegisterPasswordResetRequest(clientIP.String())
+		blocked, err := identity.NewAuthenticationRateLimiter(server.Database).RegisterPasswordResetRequest(clientIP.String())
 		if err != nil {
 			log.Printf("rate limit password reset request: %v", err)
 			http.Error(writer, "Unable to request password reset", http.StatusInternalServerError)
@@ -291,7 +289,7 @@ func (server *Server) forgotPassword(writer http.ResponseWriter, request *http.R
 			})
 			return
 		}
-		if err := services.RequestPasswordReset(
+		if err := identity.RequestPasswordReset(
 			request.Context(),
 			server.Database,
 			server.EmailSender,
@@ -316,7 +314,7 @@ func (server *Server) resetPassword(writer http.ResponseWriter, request *http.Re
 		valid := false
 		var err error
 		if token != "" {
-			valid, err = db.PasswordResetTokenIsValid(server.Database, token)
+			valid, err = identity.PasswordResetTokenIsValid(server.Database, token)
 			if err != nil {
 				log.Printf("validate password reset token: %v", err)
 				http.Error(writer, "Unable to validate password reset link", http.StatusInternalServerError)
@@ -349,11 +347,11 @@ func (server *Server) resetPassword(writer http.ResponseWriter, request *http.Re
 			server.renderStatus(writer, http.StatusBadRequest, "reset-password.html", data)
 			return
 		}
-		if err := models.ValidatePassword(password); err != nil {
+		if err := identity.ValidatePassword(password); err != nil {
 			switch {
-			case errors.Is(err, models.ErrPasswordTooShort):
+			case errors.Is(err, identity.ErrPasswordTooShort):
 				data.Error = "Use at least 10 characters for your password."
-			case errors.Is(err, models.ErrPasswordTooLong):
+			case errors.Is(err, identity.ErrPasswordTooLong):
 				data.Error = "Your password must be 72 bytes or fewer."
 			}
 			server.renderStatus(writer, http.StatusBadRequest, "reset-password.html", data)
@@ -366,7 +364,7 @@ func (server *Server) resetPassword(writer http.ResponseWriter, request *http.Re
 			server.renderStatus(writer, http.StatusBadRequest, "reset-password.html", data)
 			return
 		}
-		blocked, err := services.NewAuthenticationRateLimiter(server.Database).RegisterPasswordResetAttempt(clientIP.String())
+		blocked, err := identity.NewAuthenticationRateLimiter(server.Database).RegisterPasswordResetAttempt(clientIP.String())
 		if err != nil {
 			log.Printf("rate limit password reset attempt: %v", err)
 			http.Error(writer, "Unable to reset password", http.StatusInternalServerError)
@@ -378,8 +376,8 @@ func (server *Server) resetPassword(writer http.ResponseWriter, request *http.Re
 			server.renderStatus(writer, http.StatusTooManyRequests, "reset-password.html", data)
 			return
 		}
-		if err := services.ResetPassword(server.Database, data.Token, password); err != nil {
-			if errors.Is(err, db.ErrInvalidPasswordResetToken) {
+		if err := identity.ResetPassword(server.Database, data.Token, password); err != nil {
+			if errors.Is(err, identity.ErrInvalidPasswordResetToken) {
 				data.Invalid = true
 				data.Error = "This password reset link is invalid or has expired."
 				server.renderStatus(writer, http.StatusBadRequest, "reset-password.html", data)
@@ -397,12 +395,12 @@ func (server *Server) resetPassword(writer http.ResponseWriter, request *http.Re
 }
 
 func (server *Server) logout(writer http.ResponseWriter, request *http.Request) {
-	if !services.ValidCSRFToken(request, request.FormValue("csrf_token")) {
+	if !ValidCSRFToken(request, request.FormValue("csrf_token")) {
 		http.Error(writer, "Invalid CSRF token", http.StatusForbidden)
 		return
 	}
 	if cookie, err := request.Cookie(sessionCookieName); err == nil {
-		if err := db.DeleteSession(server.Database, cookie.Value); err != nil {
+		if err := identity.DeleteSession(server.Database, cookie.Value); err != nil {
 			log.Printf("delete session: %v", err)
 			http.Error(writer, "Unable to log out", http.StatusInternalServerError)
 			return
@@ -422,7 +420,7 @@ func safeRedirectPath(value, fallback string) string {
 func setSessionCookie(writer http.ResponseWriter, token string, secure bool, now time.Time) {
 	http.SetCookie(writer, &http.Cookie{
 		Name: sessionCookieName, Value: token, Path: "/",
-		Expires: now.Add(db.SessionIdleTimeout), MaxAge: int(db.SessionIdleTimeout.Seconds()),
+		Expires: now.Add(identity.SessionIdleTimeout), MaxAge: int(identity.SessionIdleTimeout.Seconds()),
 		HttpOnly: true, Secure: secure, SameSite: http.SameSiteLaxMode,
 	})
 }

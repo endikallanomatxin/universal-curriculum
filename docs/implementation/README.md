@@ -4,6 +4,7 @@ This directory documents the current implementation of Universal Curriculum.
 These documents describe mechanisms that may evolve without changing the
 product specification.
 
+- [Go package dependencies](package-dependencies.md)
 - [Curriculum publishing](curriculum-publishing.md)
 - [Experimental API](api.md)
 - [Graph navigation](graph-navigation.md)

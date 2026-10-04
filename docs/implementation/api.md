@@ -58,7 +58,7 @@ every fifteen minutes to avoid turning every API read into a database write.
 ## Adapter boundary
 
 API handlers own JSON parsing, authorization, resource representation and HTTP
-status selection. They call the existing services for coordinated curriculum
+status selection. They call the owning domain workflows for coordinated curriculum
 and learning workflows. Public one-to-one reads and token persistence may call
 the database package directly.
 

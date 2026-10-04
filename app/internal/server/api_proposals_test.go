@@ -6,12 +6,12 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"universal-curriculum/internal/models"
-	"universal-curriculum/internal/services"
+	"universal-curriculum/internal/domain/curriculum"
+	"universal-curriculum/internal/platform/identity"
 )
 
 func TestDetailedProposalIncludesEmptyChangesCollection(t *testing.T) {
-	encoded, err := json.Marshal(newAPIProposal(models.CurriculumProposal{}, true))
+	encoded, err := json.Marshal(newAPIProposal(curriculum.CurriculumProposal{}, true))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,7 +38,7 @@ func TestAPIAdminAuthorizationUsesCurrentTokenOwnerPermission(t *testing.T) {
 	})
 
 	request := httptest.NewRequest(http.MethodGet, "/api/proposals", nil)
-	request = request.WithContext(withAPIUser(request, &models.User{ID: 1}))
+	request = request.WithContext(withAPIUser(request, &identity.User{ID: 1}))
 	response := httptest.NewRecorder()
 	adminCheck.ServeHTTP(response, request)
 	if response.Code != http.StatusForbidden || called {
@@ -46,7 +46,7 @@ func TestAPIAdminAuthorizationUsesCurrentTokenOwnerPermission(t *testing.T) {
 	}
 
 	request = httptest.NewRequest(http.MethodGet, "/api/proposals", nil)
-	request = request.WithContext(withAPIUser(request, &models.User{ID: 1, IsAdmin: true}))
+	request = request.WithContext(withAPIUser(request, &identity.User{ID: 1, IsAdmin: true}))
 	response = httptest.NewRecorder()
 	adminCheck.ServeHTTP(response, request)
 	if response.Code != http.StatusOK || !called {
@@ -55,14 +55,14 @@ func TestAPIAdminAuthorizationUsesCurrentTokenOwnerPermission(t *testing.T) {
 }
 
 func TestAPIRebasePlanKeepsConflictPublicationReferences(t *testing.T) {
-	plan := newAPIRebasePlan(&services.CurriculumProposalRebasePlan{
-		Status:            services.ProposalRebaseNeedsReview,
-		AcceptedProposals: []models.CurriculumProposal{{ID: 4}, {ID: 7}},
-		Conflicts: []services.CurriculumProposalRebaseConflict{{
-			Change: models.CurriculumProposalChange{ID: 11},
-			AcceptedWork: []services.CurriculumProposalRebaseAcceptedWork{
-				{Proposal: models.CurriculumProposal{ID: 7}},
-				{Proposal: models.CurriculumProposal{ID: 7}},
+	plan := newAPIRebasePlan(&curriculum.CurriculumProposalRebasePlan{
+		Status:            curriculum.ProposalRebaseNeedsReview,
+		AcceptedProposals: []curriculum.CurriculumProposal{{ID: 4}, {ID: 7}},
+		Conflicts: []curriculum.CurriculumProposalRebaseConflict{{
+			Change: curriculum.CurriculumProposalChange{ID: 11},
+			AcceptedWork: []curriculum.CurriculumProposalRebaseAcceptedWork{
+				{Proposal: curriculum.CurriculumProposal{ID: 7}},
+				{Proposal: curriculum.CurriculumProposal{ID: 7}},
 			},
 		}},
 	})

@@ -6,9 +6,7 @@ import (
 	"net/http"
 	"time"
 
-	"universal-curriculum/internal/db"
-	"universal-curriculum/internal/models"
-	"universal-curriculum/internal/services"
+	"universal-curriculum/internal/platform/identity"
 )
 
 const accountAPITokenFlashLifetime = 5 * time.Minute
@@ -21,8 +19,8 @@ type accountAPITokenFlash struct {
 
 type accountPageData struct {
 	userPageData
-	APITokens        []models.APIToken
-	OAuthConnections []models.OAuthConnection
+	APITokens        []identity.APIToken
+	OAuthConnections []identity.OAuthConnection
 	NewAPIToken      string
 	TokenError       string
 }
@@ -33,7 +31,7 @@ func (server *Server) revokeOAuthConnection(writer http.ResponseWriter, request 
 		http.Error(writer, "Invalid form", http.StatusBadRequest)
 		return
 	}
-	if !services.ValidCSRFToken(request, request.FormValue("csrf_token")) {
+	if !ValidCSRFToken(request, request.FormValue("csrf_token")) {
 		http.Error(writer, "Invalid CSRF token", http.StatusForbidden)
 		return
 	}
@@ -42,8 +40,8 @@ func (server *Server) revokeOAuthConnection(writer http.ResponseWriter, request 
 		http.Error(writer, "Connection not found", http.StatusNotFound)
 		return
 	}
-	userID, _ := services.SessionUserID(request)
-	deleted, err := db.DeleteOAuthConnection(server.Database, userID, connectionID)
+	userID, _ := SessionUserID(request)
+	deleted, err := identity.DeleteOAuthConnection(server.Database, userID, connectionID)
 	if err != nil {
 		log.Printf("revoke OAuth connection: %v", err)
 		http.Error(writer, "Unable to revoke connection", http.StatusInternalServerError)
@@ -57,7 +55,7 @@ func (server *Server) revokeOAuthConnection(writer http.ResponseWriter, request 
 }
 
 func (server *Server) account(writer http.ResponseWriter, request *http.Request) {
-	userID, _ := services.SessionUserID(request)
+	userID, _ := SessionUserID(request)
 	flash := server.takeAccountAPITokenFlash(userID)
 	server.renderAccount(writer, request, http.StatusOK, flash.NewToken, flash.Error)
 }
@@ -68,13 +66,13 @@ func (server *Server) createAPIToken(writer http.ResponseWriter, request *http.R
 		http.Error(writer, "Invalid form", http.StatusBadRequest)
 		return
 	}
-	if !services.ValidCSRFToken(request, request.FormValue("csrf_token")) {
+	if !ValidCSRFToken(request, request.FormValue("csrf_token")) {
 		http.Error(writer, "Invalid CSRF token", http.StatusForbidden)
 		return
 	}
-	userID, _ := services.SessionUserID(request)
-	token, err := services.CreateAPIToken(server.Database, userID, request.FormValue("name"))
-	if errors.Is(err, services.ErrAPITokenNameRequired) || errors.Is(err, services.ErrAPITokenNameTooLong) {
+	userID, _ := SessionUserID(request)
+	token, err := identity.CreateAPIToken(server.Database, userID, request.FormValue("name"))
+	if errors.Is(err, identity.ErrAPITokenNameRequired) || errors.Is(err, identity.ErrAPITokenNameTooLong) {
 		server.setAccountAPITokenFlash(userID, accountAPITokenFlash{Error: err.Error()})
 		http.Redirect(writer, request, "/account", http.StatusSeeOther)
 		return
@@ -94,7 +92,7 @@ func (server *Server) revokeAPIToken(writer http.ResponseWriter, request *http.R
 		http.Error(writer, "Invalid form", http.StatusBadRequest)
 		return
 	}
-	if !services.ValidCSRFToken(request, request.FormValue("csrf_token")) {
+	if !ValidCSRFToken(request, request.FormValue("csrf_token")) {
 		http.Error(writer, "Invalid CSRF token", http.StatusForbidden)
 		return
 	}
@@ -103,8 +101,8 @@ func (server *Server) revokeAPIToken(writer http.ResponseWriter, request *http.R
 		http.Error(writer, "API token not found", http.StatusNotFound)
 		return
 	}
-	userID, _ := services.SessionUserID(request)
-	if err := services.RevokeAPIToken(server.Database, userID, tokenID); errors.Is(err, services.ErrAPITokenNotFound) {
+	userID, _ := SessionUserID(request)
+	if err := identity.RevokeAPIToken(server.Database, userID, tokenID); errors.Is(err, identity.ErrAPITokenNotFound) {
 		http.Error(writer, "API token not found", http.StatusNotFound)
 		return
 	} else if err != nil {
@@ -122,14 +120,14 @@ func (server *Server) renderAccount(writer http.ResponseWriter, request *http.Re
 		http.Error(writer, "Unable to load account", http.StatusInternalServerError)
 		return
 	}
-	userID, _ := services.SessionUserID(request)
-	tokens, err := db.ListAPITokens(server.Database, userID)
+	userID, _ := SessionUserID(request)
+	tokens, err := identity.ListAPITokens(server.Database, userID)
 	if err != nil {
 		log.Printf("list API tokens: %v", err)
 		http.Error(writer, "Unable to load API tokens", http.StatusInternalServerError)
 		return
 	}
-	connections, err := db.ListOAuthConnections(server.Database, userID)
+	connections, err := identity.ListOAuthConnections(server.Database, userID)
 	if err != nil {
 		log.Printf("list OAuth connections: %v", err)
 		http.Error(writer, "Unable to load connected apps", http.StatusInternalServerError)

@@ -29,7 +29,7 @@
   but must not reimplement their behavior.
 - Before implementing an interaction, search the whole web application by
   interaction and visual concept, not only by page or entity name. Inspect the
-  complete precedent across templates, styles, JavaScript, handlers, services
+  complete precedent across templates, styles, JavaScript, handlers, domain workflows
   and tests.
 - Decide whether to reuse a shared primitive, extend its declarative contract,
   extract a pattern demonstrated by multiple callers, or keep the behavior

@@ -4,8 +4,6 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
-
-	"universal-curriculum/internal/services"
 )
 
 func parsePositiveID(value string) (int64, error) {
@@ -17,6 +15,6 @@ func parsePositiveID(value string) (int64, error) {
 }
 
 func sessionCSRFToken(request *http.Request) string {
-	token, _ := services.SessionCSRFToken(request)
+	token, _ := SessionCSRFToken(request)
 	return token
 }

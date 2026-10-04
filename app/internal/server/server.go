@@ -14,20 +14,17 @@ import (
 	"syscall"
 	"time"
 
-	"universal-curriculum/internal/db"
-	"universal-curriculum/internal/models"
+	"universal-curriculum/internal/infrastructure/mailer"
+	"universal-curriculum/internal/platform/identity"
 	"universal-curriculum/internal/server/appinfo"
 	"universal-curriculum/internal/server/mcpadapter"
-	"universal-curriculum/internal/server/views"
-	"universal-curriculum/internal/services"
 )
 
 type Server struct {
 	Config       Config
 	Database     *sql.DB
 	Templates    *template.Template
-	ObjectStore  services.ObjectStore
-	EmailSender  services.EmailSender
+	EmailSender  mailer.EmailSender
 	Handler      http.Handler
 	OAuthClients OAuthClientMetadataResolver
 
@@ -35,40 +32,11 @@ type Server struct {
 	accountAPITokenFlashes map[int64]accountAPITokenFlash
 }
 
-func Setup() (*Server, error) {
-	config, err := LoadConfig()
-	if err != nil {
-		return nil, err
-	}
-	database, err := db.Open(config.PostgresConnString())
-	if err != nil {
-		return nil, err
-	}
-	templates, err := views.LoadTemplates()
-	if err != nil {
-		_ = database.Close()
-		return nil, err
-	}
-
-	server := &Server{
-		Config:      config,
-		Database:    database,
-		Templates:   templates,
-		ObjectStore: services.NewLocalObjectStore(config.UploadsFolder),
-		EmailSender: services.NewResendEmailSender(config.ResendAPIKey, config.EmailFrom),
-	}
-	if err := services.EnsureBootstrapAdmin(
-		database,
-		config.BootstrapAdminFullName,
-		config.BootstrapAdminAlias,
-		config.BootstrapAdminEmail,
-		config.BootstrapAdminPassword,
-	); err != nil {
-		_ = database.Close()
-		return nil, fmt.Errorf("ensure bootstrap administrator: %w", err)
-	}
+// New constructs the HTTP adapter from dependencies wired by cmd/server.
+func New(config Config, database *sql.DB, templates *template.Template, emailSender mailer.EmailSender) *Server {
+	server := &Server{Config: config, Database: database, Templates: templates, EmailSender: emailSender}
 	server.Handler = server.routes()
-	return server, nil
+	return server
 }
 
 func (server *Server) routes() http.Handler {
@@ -211,7 +179,7 @@ func (server *Server) health(writer http.ResponseWriter, request *http.Request) 
 }
 
 type userPageData struct {
-	User            *models.User
+	User            *identity.User
 	CSRFToken       string
 	CurrentSection  string
 	Home            bool
@@ -248,13 +216,13 @@ func (server *Server) renderUserPage(writer http.ResponseWriter, request *http.R
 
 func (server *Server) loadUserPageData(request *http.Request, currentSection string, home bool) (userPageData, error) {
 	data := userPageData{CurrentSection: currentSection, Home: home, Release: appinfo.Release}
-	if userID, ok := services.SessionUserID(request); ok {
-		user, err := db.GetUserByID(server.Database, userID)
+	if userID, ok := SessionUserID(request); ok {
+		user, err := identity.GetUserByID(server.Database, userID)
 		if err != nil {
 			return data, err
 		}
 		data.User = user
-		data.CSRFToken, _ = services.SessionCSRFToken(request)
+		data.CSRFToken, _ = SessionCSRFToken(request)
 	}
 	return data, nil
 }

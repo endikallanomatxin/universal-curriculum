@@ -7,9 +7,9 @@ import (
 	"slices"
 	"strings"
 
+	"universal-curriculum/internal/domain/curriculum"
+
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"universal-curriculum/internal/db"
-	"universal-curriculum/internal/services"
 )
 
 type listProposalsInput struct {
@@ -133,7 +133,7 @@ func (application *adapter) listProposalsForUser(userID int64, isAdmin bool, inp
 	if input.Limit == 0 {
 		input.Limit = 25
 	}
-	models, total, err := db.ListCurriculumProposalsForUser(application.database, userID, isAdmin, input.Status, input.Limit, input.Offset)
+	models, total, err := curriculum.ListCurriculumProposalsForUser(application.database, userID, isAdmin, input.Status, input.Limit, input.Offset)
 	if err != nil {
 		return internalFailure[proposalsOutput]("list proposals", err)
 	}
@@ -148,7 +148,7 @@ func (application *adapter) getProposal(_ context.Context, request *mcp.CallTool
 	if result, output, err, user := requireContributor[proposal](request); user == nil {
 		return result, output, err
 	} else {
-		model, err := services.GetVisibleCurriculumProposal(application.database, user.ID, user.IsAdmin, input.ProposalID)
+		model, err := curriculum.GetVisibleCurriculumProposal(application.database, user.ID, user.IsAdmin, input.ProposalID)
 		if err != nil {
 			return curriculumFailure[proposal]("get proposal", err)
 		}
@@ -160,7 +160,7 @@ func (application *adapter) createProposal(_ context.Context, request *mcp.CallT
 	if result, output, err, user := requireContributor[proposal](request); user == nil {
 		return result, output, err
 	} else {
-		created, err := services.CreateCurriculumProposal(application.database, user.ID, input.Title, input.Rationale)
+		created, err := curriculum.CreateCurriculumProposal(application.database, user.ID, input.Title, input.Rationale)
 		if err != nil {
 			return curriculumFailure[proposal]("create proposal", err)
 		}
@@ -172,7 +172,7 @@ func (application *adapter) updateProposal(_ context.Context, request *mcp.CallT
 	if result, output, err, user := requireContributor[proposal](request); user == nil {
 		return result, output, err
 	} else {
-		err := services.UpdateCurriculumProposal(application.database, user.ID, input.ProposalID, input.Title, input.Rationale)
+		err := curriculum.UpdateCurriculumProposal(application.database, user.ID, input.ProposalID, input.Title, input.Rationale)
 		if err != nil {
 			return curriculumFailure[proposal]("update proposal", err)
 		}
@@ -185,7 +185,7 @@ func (application *adapter) deleteProposal(_ context.Context, request *mcp.CallT
 	if user == nil {
 		return result, output, authErr
 	}
-	err := services.DeleteCurriculumProposal(application.database, user.ID, input.ProposalID)
+	err := curriculum.DeleteCurriculumProposal(application.database, user.ID, input.ProposalID)
 	if err != nil {
 		return curriculumFailure[deleteOutput]("delete proposal", err)
 	}
@@ -197,7 +197,7 @@ func (application *adapter) createProposalUnit(ctx context.Context, request *mcp
 	if user == nil {
 		return result, output, authErr
 	}
-	created, err := services.CreateCurriculumUnit(application.database, user.ID, input.ProposalID, input.Name, input.Content)
+	created, err := curriculum.CreateCurriculumUnit(application.database, user.ID, input.ProposalID, input.Name, input.Content)
 	if err != nil {
 		return curriculumFailure[unit]("create proposal unit", err)
 	}
@@ -209,7 +209,7 @@ func (application *adapter) updateProposalUnit(ctx context.Context, request *mcp
 	if user == nil {
 		return result, output, authErr
 	}
-	err := services.UpdateCurriculumUnitAndContent(application.database, user.ID, input.ProposalID, input.UnitID, input.Name, input.Content)
+	err := curriculum.UpdateCurriculumUnitAndContent(application.database, user.ID, input.ProposalID, input.UnitID, input.Name, input.Content)
 	if err != nil {
 		return curriculumFailure[unit]("update proposal unit", err)
 	}
@@ -221,7 +221,7 @@ func (application *adapter) deleteProposalUnit(_ context.Context, request *mcp.C
 	if user == nil {
 		return result, output, authErr
 	}
-	err := services.DeleteCurriculumUnit(application.database, user.ID, input.ProposalID, input.UnitID)
+	err := curriculum.DeleteCurriculumUnit(application.database, user.ID, input.ProposalID, input.UnitID)
 	if err != nil {
 		return curriculumFailure[deleteOutput]("delete proposal unit", err)
 	}
@@ -233,7 +233,7 @@ func (application *adapter) setProposalDependency(_ context.Context, request *mc
 	if user == nil {
 		return result, output, authErr
 	}
-	err := services.SetUnitDependency(application.database, user.ID, input.ProposalID, input.UnitID, input.PrerequisiteID, input.Present)
+	err := curriculum.SetUnitDependency(application.database, user.ID, input.ProposalID, input.UnitID, input.PrerequisiteID, input.Present)
 	if err != nil {
 		return curriculumFailure[dependencyState]("set proposal dependency", err)
 	}
@@ -245,7 +245,7 @@ func (application *adapter) addProposalRecognition(_ context.Context, request *m
 	if user == nil {
 		return result, output, authErr
 	}
-	err := services.EnsureCurriculumRecognition(application.database, user.ID, input.ProposalID, input.SourceUnitIDs, input.TargetUnitIDs)
+	err := curriculum.EnsureCurriculumRecognition(application.database, user.ID, input.ProposalID, input.SourceUnitIDs, input.TargetUnitIDs)
 	if err != nil {
 		return curriculumFailure[proposal]("add proposal recognition", err)
 	}
@@ -257,7 +257,7 @@ func (application *adapter) deleteProposalChange(_ context.Context, request *mcp
 	if user == nil {
 		return result, output, authErr
 	}
-	err := services.DeleteCurriculumProposalChange(application.database, user.ID, input.ProposalID, input.ChangeID)
+	err := curriculum.DeleteCurriculumProposalChange(application.database, user.ID, input.ProposalID, input.ChangeID)
 	if err != nil {
 		return curriculumFailure[proposal]("delete proposal change", err)
 	}
@@ -269,11 +269,11 @@ func (application *adapter) getProposalRebase(ctx context.Context, request *mcp.
 	if user == nil {
 		return result, output, authErr
 	}
-	model, err := services.GetEditableCurriculumProposal(application.database, user.ID, input.ProposalID)
+	model, err := curriculum.GetEditableCurriculumProposal(application.database, user.ID, input.ProposalID)
 	if err != nil {
 		return curriculumFailure[rebasePlan]("get proposal rebase", err)
 	}
-	plan, err := services.PlanCurriculumProposalRebase(ctx, application.database, model)
+	plan, err := curriculum.PlanCurriculumProposalRebase(ctx, application.database, model)
 	if err != nil {
 		return curriculumFailure[rebasePlan]("get proposal rebase", err)
 	}
@@ -285,25 +285,25 @@ func (application *adapter) resolveProposalRebase(ctx context.Context, request *
 	if user == nil {
 		return result, output, authErr
 	}
-	model, err := services.GetEditableCurriculumProposal(application.database, user.ID, input.ProposalID)
+	model, err := curriculum.GetEditableCurriculumProposal(application.database, user.ID, input.ProposalID)
 	if err != nil {
 		return curriculumFailure[proposal]("inspect proposal rebase", err)
 	}
-	plan, err := services.PlanCurriculumProposalRebase(ctx, application.database, model)
+	plan, err := curriculum.PlanCurriculumProposalRebase(ctx, application.database, model)
 	if err != nil {
 		return curriculumFailure[proposal]("inspect proposal rebase", err)
 	}
 	if plan.NeedsReview() && len(input.Resolutions) == 0 {
 		return failed[proposal]("validation_failed", "Every reported rebase conflict requires a resolution.", map[string]string{"resolutions": "must not be empty when review is required"})
 	}
-	resolutions := make(map[int64]services.CurriculumProposalRebaseResolution, len(input.Resolutions))
+	resolutions := make(map[int64]curriculum.CurriculumProposalRebaseResolution, len(input.Resolutions))
 	for _, resolution := range input.Resolutions {
 		if resolution.ChangeID <= 0 || resolutions[resolution.ChangeID].Choice != "" || !slices.Contains([]string{"keep", "drop", "edit"}, resolution.Choice) {
 			return failed[proposal]("validation_failed", "Resolutions require unique positive change IDs and a keep, drop or edit choice.", nil)
 		}
-		resolutions[resolution.ChangeID] = services.CurriculumProposalRebaseResolution{Choice: resolution.Choice, Content: resolution.Content}
+		resolutions[resolution.ChangeID] = curriculum.CurriculumProposalRebaseResolution{Choice: resolution.Choice, Content: resolution.Content}
 	}
-	err = services.ResolveCurriculumProposalRebase(application.database, user.ID, input.ProposalID, resolutions)
+	err = curriculum.ResolveCurriculumProposalRebase(application.database, user.ID, input.ProposalID, resolutions)
 	if err != nil {
 		return curriculumFailure[proposal]("resolve proposal rebase", err)
 	}
@@ -318,14 +318,14 @@ func (application *adapter) submitProposal(_ context.Context, request *mcp.CallT
 	if !input.Confirmed {
 		return failed[proposal]("confirmation_required", "Submission requires confirmed=true after an explicit user request.", map[string]string{"confirmed": "must be true"})
 	}
-	model, err := services.GetEditableCurriculumProposal(application.database, user.ID, input.ProposalID)
+	model, err := curriculum.GetEditableCurriculumProposal(application.database, user.ID, input.ProposalID)
 	if err != nil {
 		return curriculumFailure[proposal]("inspect proposal before submission", err)
 	}
 	if strings.TrimSpace(input.ExpectedTitle) != model.Title {
 		return failed[proposal]("confirmation_mismatch", "expected_title does not match the current proposal title. Inspect the proposal again.", map[string]string{"expected_title": "does not match"})
 	}
-	if err := services.SubmitCurriculumProposal(application.database, user.ID, input.ProposalID); err != nil {
+	if err := curriculum.SubmitCurriculumProposal(application.database, user.ID, input.ProposalID); err != nil {
 		return curriculumFailure[proposal]("submit proposal", err)
 	}
 	return application.reloadProposal(input.ProposalID)
@@ -336,7 +336,7 @@ func (application *adapter) acceptProposal(_ context.Context, request *mcp.CallT
 	if user == nil {
 		return result, output, authErr
 	}
-	if _, err := services.AcceptCurriculumProposal(application.database, input.ProposalID); err != nil {
+	if _, err := curriculum.AcceptCurriculumProposal(application.database, input.ProposalID); err != nil {
 		return curriculumFailure[proposal]("accept proposal", err)
 	}
 	return application.reloadProposal(input.ProposalID)
@@ -347,14 +347,14 @@ func (application *adapter) rejectProposal(_ context.Context, request *mcp.CallT
 	if user == nil {
 		return result, output, authErr
 	}
-	if err := services.RejectCurriculumProposal(application.database, input.ProposalID); err != nil {
+	if err := curriculum.RejectCurriculumProposal(application.database, input.ProposalID); err != nil {
 		return curriculumFailure[proposal]("reject proposal", err)
 	}
 	return application.reloadProposal(input.ProposalID)
 }
 
 func (application *adapter) reloadProposal(id int64) (*mcp.CallToolResult, toolOutput[proposal], error) {
-	model, err := db.GetCurriculumProposal(application.database, id)
+	model, err := curriculum.GetCurriculumProposal(application.database, id)
 	if err != nil {
 		return internalFailure[proposal]("reload proposal", err)
 	}
@@ -365,28 +365,28 @@ func (application *adapter) reloadProposal(id int64) (*mcp.CallToolResult, toolO
 }
 
 func (application *adapter) proposalUnit(ctx context.Context, proposalID, unitID int64) (*mcp.CallToolResult, toolOutput[unit], error) {
-	model, err := db.GetCurriculumProposal(application.database, proposalID)
+	model, err := curriculum.GetCurriculumProposal(application.database, proposalID)
 	if err != nil {
 		return internalFailure[unit]("reload proposal unit", err)
 	}
 	if model == nil {
 		return failed[unit]("proposal_not_found", "The proposal was not found.", nil)
 	}
-	resolved, _, historical, err := services.CurriculumProposalUnit(ctx, application.database, model, unitID)
+	resolved, _, historical, err := curriculum.CurriculumProposalUnit(ctx, application.database, model, unitID)
 	if err != nil {
 		return internalFailure[unit]("load proposal unit content", err)
 	}
 	if resolved == nil || historical {
 		return failed[unit]("unit_not_found", "The proposed unit was not found.", nil)
 	}
-	dependencies, err := services.CurriculumProposalUnitDependencies(ctx, application.database, model, unitID)
+	dependencies, err := curriculum.CurriculumProposalUnitDependencies(ctx, application.database, model, unitID)
 	if err != nil {
 		return internalFailure[unit]("load proposal unit dependencies", err)
 	}
 	return ok(unitRepresentation(*resolved, dependencies))
 }
 
-func newRebasePlan(model *services.CurriculumProposalRebasePlan) rebasePlan {
+func newRebasePlan(model *curriculum.CurriculumProposalRebasePlan) rebasePlan {
 	result := rebasePlan{Status: model.Status, AcceptedProposalIDs: []int64{}, Conflicts: make([]rebaseConflict, 0, len(model.Conflicts))}
 	for _, accepted := range model.AcceptedProposals {
 		result.AcceptedProposalIDs = append(result.AcceptedProposalIDs, accepted.ID)
@@ -408,39 +408,39 @@ func newRebasePlan(model *services.CurriculumProposalRebasePlan) rebasePlan {
 }
 
 func curriculumFailure[T any](operation string, err error) (*mcp.CallToolResult, toolOutput[T], error) {
-	var prerequisite *services.UnitIsPrerequisiteError
-	switch services.ClassifyDomainError(err) {
-	case services.DomainErrorProposalNotFound:
+	var prerequisite *curriculum.UnitIsPrerequisiteError
+	switch curriculum.ClassifyDomainError(err) {
+	case curriculum.DomainErrorProposalNotFound:
 		return failed[T]("proposal_not_found", "The editable proposal was not found.", nil)
-	case services.DomainErrorUnitNotFound:
+	case curriculum.DomainErrorUnitNotFound:
 		return failed[T]("unit_not_found", "A curriculum unit was not found.", nil)
-	case services.DomainErrorProposalTitleRequired:
+	case curriculum.DomainErrorProposalTitleRequired:
 		return failed[T]("validation_failed", "The proposal title is required.", map[string]string{"title": "is required"})
-	case services.DomainErrorProposalTitleTooLong:
+	case curriculum.DomainErrorProposalTitleTooLong:
 		return failed[T]("validation_failed", "The proposal title is too long.", map[string]string{"title": "must not exceed 200 characters"})
-	case services.DomainErrorProposalRationaleRequired:
+	case curriculum.DomainErrorProposalRationaleRequired:
 		return failed[T]("validation_failed", "The proposal rationale is required.", map[string]string{"rationale": "is required"})
-	case services.DomainErrorProposalRationaleTooLong:
+	case curriculum.DomainErrorProposalRationaleTooLong:
 		return failed[T]("validation_failed", "The proposal rationale is too long.", map[string]string{"rationale": "must not exceed 1000 characters"})
-	case services.DomainErrorUnitNameRequired:
+	case curriculum.DomainErrorUnitNameRequired:
 		return failed[T]("validation_failed", "The unit name is required.", map[string]string{"name": "is required"})
-	case services.DomainErrorUnitNameTooLong:
+	case curriculum.DomainErrorUnitNameTooLong:
 		return failed[T]("validation_failed", "The unit name is too long.", map[string]string{"name": "must not exceed 200 characters"})
-	case services.DomainErrorUnitContentRequired:
+	case curriculum.DomainErrorUnitContentRequired:
 		return failed[T]("validation_failed", "Unit content is required.", map[string]string{"content": "is required"})
-	case services.DomainErrorRecognitionSourcesRequired:
+	case curriculum.DomainErrorRecognitionSourcesRequired:
 		return failed[T]("validation_failed", "Recognition sources are required.", map[string]string{"source_unit_ids": "must not be empty"})
-	case services.DomainErrorRecognitionTargetsRequired:
+	case curriculum.DomainErrorRecognitionTargetsRequired:
 		return failed[T]("validation_failed", "Recognition targets are required.", map[string]string{"target_unit_ids": "must not be empty"})
-	case services.DomainErrorDependencyCycle:
+	case curriculum.DomainErrorDependencyCycle:
 		return failed[T]("conflict", "The dependency would create a cycle.", nil)
-	case services.DomainErrorProposalEmpty:
+	case curriculum.DomainErrorProposalEmpty:
 		return failed[T]("conflict", "The proposal has no changes to publish.", nil)
-	case services.DomainErrorProposalOutdated, services.DomainErrorProposalRebaseRequired:
+	case curriculum.DomainErrorProposalOutdated, curriculum.DomainErrorProposalRebaseRequired:
 		return failed[T]("rebase_required", "The proposal must be inspected and rebased before this operation.", nil)
-	case services.DomainErrorRebaseResolutionRequired:
+	case curriculum.DomainErrorRebaseResolutionRequired:
 		return failed[T]("conflict", "Every rebase conflict requires a valid resolution.", nil)
-	case services.DomainErrorUnitIsPrerequisite:
+	case curriculum.DomainErrorUnitIsPrerequisite:
 		errors.As(err, &prerequisite)
 		return failed[T]("conflict", fmt.Sprintf("The unit is still required by: %s.", strings.Join(prerequisite.DependentNames, ", ")), nil)
 	default:

@@ -10,10 +10,10 @@ Universal Curriculum has two machine-facing adapters with different contracts:
   useful domain actions and are not required to mirror REST resources or HTTP
   methods.
 
-MCP, REST and the web interface call the same application services and database
+MCP, REST and the web interface call the same domain workflows and persistence
 operations. The MCP adapter never calls `/api`, and the domain has no dependency
 on the MCP SDK. Coordinated learning, proposal, rebase and publication rules
-remain in `internal/services`.
+remain in `internal/domain/curriculum` and `internal/platform/identity`.
 
 The implementation uses the official MCP Go SDK v1.7.0 and Streamable HTTP in
 stateless mode. That mode follows protocol version 2026-07-28's sessionless

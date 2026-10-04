@@ -5,9 +5,9 @@ import (
 	"errors"
 	"sort"
 
+	"universal-curriculum/internal/domain/curriculum"
+
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"universal-curriculum/internal/db"
-	"universal-curriculum/internal/services"
 )
 
 type learningPathsOutput struct {
@@ -74,7 +74,7 @@ func (application *adapter) getLearningPaths(
 	_ context.Context, request *mcp.CallToolRequest, _ emptyInput,
 ) (*mcp.CallToolResult, toolOutput[learningPathsOutput], error) {
 	user := userFromRequest(request)
-	models, err := db.ListLearningPaths(application.database, user.ID)
+	models, err := curriculum.ListLearningPaths(application.database, user.ID)
 	if err != nil {
 		return internalFailure[learningPathsOutput]("list learning paths", err)
 	}
@@ -89,13 +89,13 @@ func (application *adapter) createLearningPath(
 	_ context.Context, request *mcp.CallToolRequest, input createLearningPathInput,
 ) (*mcp.CallToolResult, toolOutput[learningPath], error) {
 	user := userFromRequest(request)
-	created, err := services.CreateLearningPath(
+	created, err := curriculum.CreateLearningPath(
 		application.database, user.ID, input.Name, input.TargetUnitIDs,
 	)
 	if err != nil {
 		return learningPathFailure[learningPath]("create learning path", err)
 	}
-	created, err = db.GetLearningPath(application.database, user.ID, created.ID)
+	created, err = curriculum.GetLearningPath(application.database, user.ID, created.ID)
 	if err != nil {
 		return internalFailure[learningPath]("reload created learning path", err)
 	}
@@ -106,13 +106,13 @@ func (application *adapter) updateLearningPath(
 	_ context.Context, request *mcp.CallToolRequest, input updateLearningPathInput,
 ) (*mcp.CallToolResult, toolOutput[learningPath], error) {
 	user := userFromRequest(request)
-	err := services.UpdateLearningPath(
+	err := curriculum.UpdateLearningPath(
 		application.database, user.ID, input.LearningPathID, input.Name, input.TargetUnitIDs,
 	)
 	if err != nil {
 		return learningPathFailure[learningPath]("update learning path", err)
 	}
-	updated, err := db.GetLearningPath(application.database, user.ID, input.LearningPathID)
+	updated, err := curriculum.GetLearningPath(application.database, user.ID, input.LearningPathID)
 	if err != nil {
 		return internalFailure[learningPath]("reload updated learning path", err)
 	}
@@ -123,7 +123,7 @@ func (application *adapter) deleteLearningPath(
 	_ context.Context, request *mcp.CallToolRequest, input deleteLearningPathInput,
 ) (*mcp.CallToolResult, toolOutput[deleteOutput], error) {
 	user := userFromRequest(request)
-	deleted, err := db.DeleteLearningPath(application.database, user.ID, input.LearningPathID)
+	deleted, err := curriculum.DeleteLearningPath(application.database, user.ID, input.LearningPathID)
 	if err != nil {
 		return internalFailure[deleteOutput]("delete learning path", err)
 	}
@@ -137,7 +137,7 @@ func (application *adapter) getProgress(
 	_ context.Context, request *mcp.CallToolRequest, _ emptyInput,
 ) (*mcp.CallToolResult, toolOutput[progressOutput], error) {
 	user := userFromRequest(request)
-	statuses, err := db.UnitCompletionStatuses(application.database, user.ID)
+	statuses, err := curriculum.UnitCompletionStatuses(application.database, user.ID)
 	if err != nil {
 		return internalFailure[progressOutput]("get progress", err)
 	}
@@ -158,10 +158,10 @@ func (application *adapter) setProgress(
 	_ context.Context, request *mcp.CallToolRequest, input setProgressInput,
 ) (*mcp.CallToolResult, toolOutput[progress], error) {
 	user := userFromRequest(request)
-	status, err := services.SetUnitProgress(
+	status, err := curriculum.SetUnitProgress(
 		application.database, user.ID, input.UnitID, input.Completed,
 	)
-	if errors.Is(err, services.ErrUnitNotFound) {
+	if errors.Is(err, curriculum.ErrUnitNotFound) {
 		return failed[progress]("unit_not_found", "The published curriculum unit was not found.", nil)
 	}
 	if err != nil {
@@ -177,7 +177,7 @@ func (application *adapter) getRecommendations(
 	_ context.Context, request *mcp.CallToolRequest, _ emptyInput,
 ) (*mcp.CallToolResult, toolOutput[recommendationsOutput], error) {
 	user := userFromRequest(request)
-	models, err := services.LearningRecommendations(application.database, user.ID)
+	models, err := curriculum.LearningRecommendations(application.database, user.ID)
 	if err != nil {
 		return internalFailure[recommendationsOutput]("get recommendations", err)
 	}
@@ -200,16 +200,16 @@ func (application *adapter) getRecommendations(
 func learningPathFailure[T any](
 	operation string, err error,
 ) (*mcp.CallToolResult, toolOutput[T], error) {
-	switch services.ClassifyDomainError(err) {
-	case services.DomainErrorLearningPathNotFound:
+	switch curriculum.ClassifyDomainError(err) {
+	case curriculum.DomainErrorLearningPathNotFound:
 		return failed[T]("learning_path_not_found", "The learning path was not found.", nil)
-	case services.DomainErrorLearningPathNameRequired:
+	case curriculum.DomainErrorLearningPathNameRequired:
 		return failed[T]("validation_failed", "The learning path name is required.", map[string]string{"name": "is required"})
-	case services.DomainErrorLearningPathNameTooLong:
+	case curriculum.DomainErrorLearningPathNameTooLong:
 		return failed[T]("validation_failed", "The learning path name is too long.", map[string]string{"name": "must not exceed 200 characters"})
-	case services.DomainErrorLearningPathUnitsRequired:
+	case curriculum.DomainErrorLearningPathUnitsRequired:
 		return failed[T]("validation_failed", "At least one target unit is required.", map[string]string{"target_unit_ids": "must contain a current unit"})
-	case services.DomainErrorUnitNotFound:
+	case curriculum.DomainErrorUnitNotFound:
 		return failed[T]("validation_failed", "A target unit does not exist.", map[string]string{"target_unit_ids": "contains an unknown unit ID"})
 	default:
 		return internalFailure[T](operation, err)

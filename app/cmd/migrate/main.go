@@ -5,9 +5,9 @@ import (
 	"log"
 	"os"
 
-	"universal-curriculum/internal/db"
-	"universal-curriculum/internal/db/migrations"
-	"universal-curriculum/internal/server"
+	pgdatabase "universal-curriculum/internal/infrastructure/database"
+	"universal-curriculum/internal/infrastructure/config"
+	"universal-curriculum/internal/infrastructure/database/migrations"
 )
 
 func main() {
@@ -16,12 +16,12 @@ func main() {
 		os.Exit(2)
 	}
 
-	cfg, err := server.LoadConfig()
+	cfg, err := config.LoadConfig()
 	if err != nil {
 		log.Fatalf("Load configuration: %v", err)
 	}
 
-	database, err := db.Open(cfg.PostgresConnString())
+	database, err := pgdatabase.Open(cfg.PostgresConnString())
 	if err != nil {
 		log.Fatalf("Open database: %v", err)
 	}

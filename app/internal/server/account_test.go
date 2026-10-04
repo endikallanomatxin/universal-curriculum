@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"universal-curriculum/internal/services"
+	"universal-curriculum/internal/platform/identity"
 )
 
 func TestCreateAPITokenValidationRedirectsWithoutResubmission(t *testing.T) {
@@ -16,7 +16,7 @@ func TestCreateAPITokenValidationRedirectsWithoutResubmission(t *testing.T) {
 	form := url.Values{"csrf_token": {"csrf"}, "name": {" "}}
 	request := httptest.NewRequest(http.MethodPost, "/account/api-tokens", strings.NewReader(form.Encode()))
 	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	request = services.WithSession(request, 42, "csrf")
+	request = WithSession(request, 42, "csrf")
 	response := httptest.NewRecorder()
 
 	server.createAPIToken(response, request)
@@ -35,7 +35,7 @@ func TestCreateAPITokenValidationRedirectsWithoutResubmission(t *testing.T) {
 
 func TestCreateAPITokenRedirectPreservesNewSecretOnce(t *testing.T) {
 	database := openAPIIntegrationDatabase(t)
-	user, err := services.RegisterLocalUser(
+	user, err := identity.RegisterLocalUser(
 		database, "Token Owner", "token-owner@example.com", "long-enough-password",
 	)
 	if err != nil {
@@ -45,7 +45,7 @@ func TestCreateAPITokenRedirectPreservesNewSecretOnce(t *testing.T) {
 	form := url.Values{"csrf_token": {"csrf"}, "name": {"Local CLI"}}
 	request := httptest.NewRequest(http.MethodPost, "/account/api-tokens", strings.NewReader(form.Encode()))
 	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	request = services.WithSession(request, user.ID, "csrf")
+	request = WithSession(request, user.ID, "csrf")
 	response := httptest.NewRecorder()
 
 	server.createAPIToken(response, request)
@@ -64,7 +64,7 @@ func TestCreateAPITokenRedirectPreservesNewSecretOnce(t *testing.T) {
 
 func TestRevokeOAuthConnectionDeletesOwnedConnection(t *testing.T) {
 	database := openAPIIntegrationDatabase(t)
-	user, err := services.RegisterLocalUser(
+	user, err := identity.RegisterLocalUser(
 		database, "Connection Owner", "connection-owner@example.com", "long-enough-password",
 	)
 	if err != nil {
@@ -83,7 +83,7 @@ func TestRevokeOAuthConnectionDeletesOwnedConnection(t *testing.T) {
 	request := httptest.NewRequest(http.MethodPost, "/account/oauth-connections/1/revoke", strings.NewReader(form.Encode()))
 	request.SetPathValue("id", fmt.Sprint(connectionID))
 	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	request = services.WithSession(request, user.ID, "csrf")
+	request = WithSession(request, user.ID, "csrf")
 	response := httptest.NewRecorder()
 
 	server.revokeOAuthConnection(response, request)

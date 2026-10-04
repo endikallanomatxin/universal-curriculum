@@ -6,8 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"universal-curriculum/internal/db"
-	"universal-curriculum/internal/models"
+	"universal-curriculum/internal/domain/curriculum"
 )
 
 type apiUnitSummary struct {
@@ -35,7 +34,7 @@ func (server *Server) apiGetCurriculum(writer http.ResponseWriter, request *http
 		writeAPIError(writer, http.StatusBadRequest, "invalid_query", err.Error(), nil)
 		return
 	}
-	graph, proposalID, err := db.GetCurriculumSnapshot(server.Database)
+	graph, proposalID, err := curriculum.GetCurriculumSnapshot(server.Database)
 	if err != nil {
 		log.Printf("API get curriculum: %v", err)
 		writeAPIInternalError(writer)
@@ -64,7 +63,7 @@ func (server *Server) apiListUnits(writer http.ResponseWriter, request *http.Req
 		writeAPIError(writer, http.StatusBadRequest, "invalid_query", "query must not exceed 200 characters", nil)
 		return
 	}
-	units, total, err := db.SearchCurriculumUnits(server.Database, query, limit, offset)
+	units, total, err := curriculum.SearchCurriculumUnits(server.Database, query, limit, offset)
 	if err != nil {
 		log.Printf("API list units: %v", err)
 		writeAPIInternalError(writer)
@@ -90,7 +89,7 @@ func (server *Server) apiGetUnit(writer http.ResponseWriter, request *http.Reque
 		writeAPIError(writer, http.StatusBadRequest, "invalid_id", "unitId must be a positive integer.", nil)
 		return
 	}
-	unit, err := db.GetUnit(server.Database, unitID)
+	unit, err := curriculum.GetUnit(server.Database, unitID)
 	if err != nil {
 		log.Printf("API get unit: %v", err)
 		writeAPIInternalError(writer)
@@ -100,7 +99,7 @@ func (server *Server) apiGetUnit(writer http.ResponseWriter, request *http.Reque
 		writeAPIError(writer, http.StatusNotFound, "unit_not_found", "The curriculum unit was not found.", nil)
 		return
 	}
-	dependencies, err := db.GetUnitDependencies(server.Database, unitID)
+	dependencies, err := curriculum.GetUnitDependencies(server.Database, unitID)
 	if err != nil {
 		log.Printf("API get unit relationships: %v", err)
 		writeAPIInternalError(writer)
@@ -119,7 +118,7 @@ func (server *Server) apiListAcceptedProposals(writer http.ResponseWriter, reque
 		writeAPIError(writer, http.StatusBadRequest, "invalid_query", err.Error(), nil)
 		return
 	}
-	proposals, total, err := db.ListAcceptedCurriculumProposals(server.Database, limit, offset)
+	proposals, total, err := curriculum.ListAcceptedCurriculumProposals(server.Database, limit, offset)
 	if err != nil {
 		log.Printf("API list accepted proposals: %v", err)
 		writeAPIInternalError(writer)
@@ -145,7 +144,7 @@ func (server *Server) apiGetAcceptedProposal(writer http.ResponseWriter, request
 		writeAPIError(writer, http.StatusBadRequest, "invalid_id", "proposalId must be a positive integer.", nil)
 		return
 	}
-	proposal, err := db.GetCurriculumProposal(server.Database, proposalID)
+	proposal, err := curriculum.GetCurriculumProposal(server.Database, proposalID)
 	if err != nil {
 		log.Printf("API get accepted proposal: %v", err)
 		writeAPIInternalError(writer)
@@ -158,7 +157,7 @@ func (server *Server) apiGetAcceptedProposal(writer http.ResponseWriter, request
 	writeAPIJSON(writer, http.StatusOK, newAPIProposal(*proposal, true))
 }
 
-func apiCurriculumOverviewResources(graph *models.CurriculumGraph) ([]apiUnitSummary, []apiDependency) {
+func apiCurriculumOverviewResources(graph *curriculum.CurriculumGraph) ([]apiUnitSummary, []apiDependency) {
 	units := make([]apiUnitSummary, 0, len(graph.Units))
 	for _, unit := range graph.Units {
 		units = append(units, apiUnitSummary{ID: unit.ID, Name: unit.Name, Retired: unit.Retired})
@@ -172,7 +171,7 @@ func apiCurriculumOverviewResources(graph *models.CurriculumGraph) ([]apiUnitSum
 	return units, dependencies
 }
 
-func apiUnitResource(unit models.Unit, dependencies []models.UnitDependency) apiUnit {
+func apiUnitResource(unit curriculum.Unit, dependencies []curriculum.UnitDependency) apiUnit {
 	result := apiUnit{
 		apiUnitSummary: apiUnitSummary{ID: unit.ID, Name: unit.Name, Retired: unit.Retired},
 		Content:        unit.Content, PrerequisiteIDs: []int64{}, DependentIDs: []int64{},

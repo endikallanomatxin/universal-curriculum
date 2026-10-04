@@ -16,9 +16,7 @@ import (
 	"strings"
 	"time"
 
-	"universal-curriculum/internal/db"
-	"universal-curriculum/internal/models"
-	"universal-curriculum/internal/services"
+	"universal-curriculum/internal/platform/identity"
 )
 
 const oauthScope = "mcp"
@@ -100,7 +98,7 @@ func (server *Server) oauthAuthorize(writer http.ResponseWriter, request *http.R
 			return
 		}
 	}
-	userID, authenticated := services.SessionUserID(request)
+	userID, authenticated := SessionUserID(request)
 	if !authenticated {
 		if request.Method == http.MethodGet {
 			http.Redirect(writer, request, "/auth/login?next="+url.QueryEscape(request.URL.RequestURI()), http.StatusSeeOther)
@@ -109,7 +107,7 @@ func (server *Server) oauthAuthorize(writer http.ResponseWriter, request *http.R
 		}
 		return
 	}
-	if request.Method == http.MethodPost && !services.ValidCSRFToken(request, request.FormValue("csrf_token")) {
+	if request.Method == http.MethodPost && !ValidCSRFToken(request, request.FormValue("csrf_token")) {
 		http.Error(writer, "Invalid CSRF token", http.StatusForbidden)
 		return
 	}
@@ -120,7 +118,7 @@ func (server *Server) oauthAuthorize(writer http.ResponseWriter, request *http.R
 	}
 
 	if request.Method == http.MethodGet {
-		csrf, _ := services.SessionCSRFToken(request)
+		csrf, _ := SessionCSRFToken(request)
 		server.render(writer, "oauth-authorize.html", oauthAuthorizationPageData{
 			ClientName: input.ClientName, ClientID: input.ClientID,
 			RedirectURI: input.RedirectURI, State: input.State, Resource: input.Resource,
@@ -132,7 +130,7 @@ func (server *Server) oauthAuthorize(writer http.ResponseWriter, request *http.R
 		server.redirectOAuthAuthorization(writer, request, input, "", "access_denied")
 		return
 	}
-	code, err := db.CreateOAuthAuthorizationCode(server.Database, models.OAuthAuthorizationGrant{
+	code, err := identity.CreateOAuthAuthorizationCode(server.Database, identity.OAuthAuthorizationGrant{
 		UserID: userID, ClientID: input.ClientID, ClientName: input.ClientName, RedirectURI: input.RedirectURI,
 		Resource: input.Resource, Scope: input.Scope, CodeChallenge: input.CodeChallenge,
 	})
@@ -224,23 +222,23 @@ func (server *Server) oauthToken(writer http.ResponseWriter, request *http.Reque
 		writeOAuthError(writer, "invalid_request", http.StatusBadRequest)
 		return
 	}
-	var pair *models.OAuthTokenPair
+	var pair *identity.OAuthTokenPair
 	var err error
 	switch request.FormValue("grant_type") {
 	case "authorization_code":
-		pair, err = services.ExchangeOAuthAuthorizationCode(
+		pair, err = identity.ExchangeOAuthAuthorizationCode(
 			server.Database, request.FormValue("code"), clientID,
 			request.FormValue("redirect_uri"), resource, request.FormValue("code_verifier"),
 		)
 	case "refresh_token":
-		pair, err = services.RefreshOAuthAccessToken(
+		pair, err = identity.RefreshOAuthAccessToken(
 			server.Database, request.FormValue("refresh_token"), clientID, resource,
 		)
 	default:
 		writeOAuthError(writer, "unsupported_grant_type", http.StatusBadRequest)
 		return
 	}
-	if errors.Is(err, services.ErrInvalidOAuthGrant) {
+	if errors.Is(err, identity.ErrInvalidOAuthGrant) {
 		writeOAuthError(writer, "invalid_grant", http.StatusBadRequest)
 		return
 	}
@@ -267,7 +265,7 @@ func (server *Server) oauthRevoke(writer http.ResponseWriter, request *http.Requ
 		writeOAuthError(writer, "invalid_request", http.StatusBadRequest)
 		return
 	}
-	if err := db.RevokeOAuthToken(server.Database, request.FormValue("token"), clientID); err != nil {
+	if err := identity.RevokeOAuthToken(server.Database, request.FormValue("token"), clientID); err != nil {
 		log.Printf("revoke OAuth token: %v", err)
 		writeOAuthError(writer, "server_error", http.StatusInternalServerError)
 		return

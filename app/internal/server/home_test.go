@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"universal-curriculum/internal/models"
+	"universal-curriculum/internal/domain/curriculum"
 	"universal-curriculum/internal/server/views"
 )
 
@@ -192,17 +192,17 @@ func TestOldManifestURLRedirectsToCase(t *testing.T) {
 }
 
 func TestHomeLearningRecommendationsListAvailableUnitsForIncompletePaths(t *testing.T) {
-	graph := &models.CurriculumGraph{
-		Units: []models.Unit{
+	graph := &curriculum.CurriculumGraph{
+		Units: []curriculum.Unit{
 			{ID: 1, Name: "Foundations"},
 			{ID: 2, Name: "Algebra"},
 			{ID: 3, Name: "Completed target"},
 		},
-		Dependencies: []models.UnitDependency{{UnitID: 2, PrerequisiteID: 1}},
+		Dependencies: []curriculum.UnitDependency{{UnitID: 2, PrerequisiteID: 1}},
 	}
-	paths := []models.LearningPath{
-		{ID: 7, Name: "Mathematics", Units: []models.Unit{{ID: 2}}},
-		{ID: 8, Name: "Finished", Units: []models.Unit{{ID: 3}}},
+	paths := []curriculum.LearningPath{
+		{ID: 7, Name: "Mathematics", Units: []curriculum.Unit{{ID: 2}}},
+		{ID: 8, Name: "Finished", Units: []curriculum.Unit{{ID: 3}}},
 	}
 
 	recommendations := newHomeLearningRecommendations(paths, graph, map[int64]bool{3: true})

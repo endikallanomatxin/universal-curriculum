@@ -35,4 +35,4 @@ rate limits use the original client address supplied by Render.
 The local storage backend is currently ephemeral in production because no
 feature stores assets yet. The persistent disk configuration can be enabled for
 0.3.0, or the backend can be replaced with remote object storage, without
-changing file-consuming services.
+changing file-consuming workflows.

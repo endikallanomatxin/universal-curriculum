@@ -13,10 +13,8 @@ import (
 	"strings"
 	"testing"
 
-	"universal-curriculum/internal/db"
-	"universal-curriculum/internal/models"
+	"universal-curriculum/internal/platform/identity"
 	"universal-curriculum/internal/server/views"
-	"universal-curriculum/internal/services"
 )
 
 type staticOAuthClientResolver struct {
@@ -82,7 +80,7 @@ func TestOAuthAuthorizationRequiresConsentAndPreservesState(t *testing.T) {
 	values := validOAuthAuthorizationValues(clientID, redirectURI)
 
 	getRequest := httptest.NewRequest(http.MethodGet, "/oauth/authorize?"+values.Encode(), nil)
-	getRequest = services.WithSession(getRequest, 42, "csrf-value")
+	getRequest = WithSession(getRequest, 42, "csrf-value")
 	getResponse := httptest.NewRecorder()
 	server.oauthAuthorize(getResponse, getRequest)
 	if getResponse.Code != http.StatusOK || !strings.Contains(getResponse.Body.String(), "Authorize Example agent") {
@@ -93,7 +91,7 @@ func TestOAuthAuthorizationRequiresConsentAndPreservesState(t *testing.T) {
 	values.Set("decision", "deny")
 	postRequest := httptest.NewRequest(http.MethodPost, "/oauth/authorize", strings.NewReader(values.Encode()))
 	postRequest.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	postRequest = services.WithSession(postRequest, 42, "csrf-value")
+	postRequest = WithSession(postRequest, 42, "csrf-value")
 	postResponse := httptest.NewRecorder()
 	server.oauthAuthorize(postResponse, postRequest)
 	if postResponse.Code != http.StatusFound {
@@ -120,7 +118,7 @@ func TestOAuthAuthorizationRejectsUnregisteredRedirect(t *testing.T) {
 	values := validOAuthAuthorizationValues(clientID, "https://attacker.example/callback")
 	response := httptest.NewRecorder()
 	request := httptest.NewRequest(http.MethodGet, "/oauth/authorize?"+values.Encode(), nil)
-	request = services.WithSession(request, 42, "csrf-value")
+	request = WithSession(request, 42, "csrf-value")
 	server.oauthAuthorize(response, request)
 	if response.Code != http.StatusBadRequest || response.Header().Get("Location") != "" {
 		t.Fatalf("response = %d, location = %q", response.Code, response.Header().Get("Location"))
@@ -139,7 +137,7 @@ func TestOAuthAuthorizationRequiresValidS256Challenge(t *testing.T) {
 	values := validOAuthAuthorizationValues(clientID, redirectURI)
 	values.Set("code_challenge", strings.Repeat("!", 43))
 	request := httptest.NewRequest(http.MethodGet, "/oauth/authorize?"+values.Encode(), nil)
-	request = services.WithSession(request, 42, "csrf-value")
+	request = WithSession(request, 42, "csrf-value")
 	response := httptest.NewRecorder()
 	server.oauthAuthorize(response, request)
 	if response.Code != http.StatusBadRequest {
@@ -149,7 +147,7 @@ func TestOAuthAuthorizationRequiresValidS256Challenge(t *testing.T) {
 
 func TestOAuthAuthorizationCodeFlowWithPostgreSQL(t *testing.T) {
 	database := openAPIIntegrationDatabase(t)
-	user, err := services.RegisterLocalUser(database, "OAuth integration", "oauth-flow@example.com", "long-enough-password")
+	user, err := identity.RegisterLocalUser(database, "OAuth integration", "oauth-flow@example.com", "long-enough-password")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -172,7 +170,7 @@ func TestOAuthAuthorizationCodeFlowWithPostgreSQL(t *testing.T) {
 	values.Set("decision", "allow")
 	request := httptest.NewRequest(http.MethodPost, "/oauth/authorize", strings.NewReader(values.Encode()))
 	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	request = services.WithSession(request, user.ID, "csrf-value")
+	request = WithSession(request, user.ID, "csrf-value")
 	response := httptest.NewRecorder()
 	server.oauthAuthorize(response, request)
 	if response.Code != http.StatusFound {
@@ -214,14 +212,14 @@ func TestOAuthAuthorizationCodeFlowWithPostgreSQL(t *testing.T) {
 	if tokenBody.AccessToken == "" || tokenBody.RefreshToken == "" || tokenBody.TokenType != "Bearer" || tokenBody.ExpiresIn != 3600 {
 		t.Fatalf("token body = %#v", tokenBody)
 	}
-	connections, err := db.ListOAuthConnections(database, user.ID)
+	connections, err := identity.ListOAuthConnections(database, user.ID)
 	if err != nil || len(connections) != 1 || connections[0].ClientName != "Example agent" {
 		t.Fatalf("OAuth connections = %#v, %v", connections, err)
 	}
-	if authenticated, err := db.AuthenticateOAuthAccessToken(database, tokenBody.AccessToken, "https://curriculum.example/mcp"); err != nil || authenticated == nil {
+	if authenticated, err := identity.AuthenticateOAuthAccessToken(database, tokenBody.AccessToken, "https://curriculum.example/mcp"); err != nil || authenticated == nil {
 		t.Fatalf("OAuth access authentication = %#v, %v", authenticated, err)
 	}
-	connections, err = db.ListOAuthConnections(database, user.ID)
+	connections, err = identity.ListOAuthConnections(database, user.ID)
 	if err != nil || connections[0].LastUsedAt == nil {
 		t.Fatalf("used OAuth connection = %#v, %v", connections, err)
 	}
@@ -233,7 +231,7 @@ func TestOAuthAuthorizationCodeFlowWithPostgreSQL(t *testing.T) {
 	`, user.ID); err != nil {
 		t.Fatal(err)
 	}
-	rotated, err := services.RefreshOAuthAccessToken(database, tokenBody.RefreshToken, clientID, "https://curriculum.example/mcp")
+	rotated, err := identity.RefreshOAuthAccessToken(database, tokenBody.RefreshToken, clientID, "https://curriculum.example/mcp")
 	if err != nil {
 		t.Fatalf("refresh after access expiry: %v", err)
 	}
@@ -247,26 +245,26 @@ func TestOAuthAuthorizationCodeFlowWithPostgreSQL(t *testing.T) {
 		t.Fatalf("code reuse response = %d: %s", reuseResponse.Code, reuseResponse.Body.String())
 	}
 
-	reconnectCode, err := db.CreateOAuthAuthorizationCode(database, models.OAuthAuthorizationGrant{
+	reconnectCode, err := identity.CreateOAuthAuthorizationCode(database, identity.OAuthAuthorizationGrant{
 		UserID: user.ID, ClientID: clientID, ClientName: "Renamed example agent",
 		RedirectURI: redirectURI, Resource: "https://curriculum.example/mcp", Scope: "mcp", CodeChallenge: challenge,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	reconnected, err := services.ExchangeOAuthAuthorizationCode(
+	reconnected, err := identity.ExchangeOAuthAuthorizationCode(
 		database, reconnectCode, clientID, redirectURI, "https://curriculum.example/mcp", verifier,
 	)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if authenticated, err := db.AuthenticateOAuthAccessToken(database, rotated.AccessToken, "https://curriculum.example/mcp"); err != nil || authenticated != nil {
+	if authenticated, err := identity.AuthenticateOAuthAccessToken(database, rotated.AccessToken, "https://curriculum.example/mcp"); err != nil || authenticated != nil {
 		t.Fatalf("replaced access token authentication = %#v, %v", authenticated, err)
 	}
-	if _, err := services.RefreshOAuthAccessToken(database, rotated.RefreshToken, clientID, "https://curriculum.example/mcp"); !errors.Is(err, services.ErrInvalidOAuthGrant) {
+	if _, err := identity.RefreshOAuthAccessToken(database, rotated.RefreshToken, clientID, "https://curriculum.example/mcp"); !errors.Is(err, identity.ErrInvalidOAuthGrant) {
 		t.Fatalf("replaced refresh token error = %v", err)
 	}
-	connections, err = db.ListOAuthConnections(database, user.ID)
+	connections, err = identity.ListOAuthConnections(database, user.ID)
 	if err != nil || len(connections) != 1 || connections[0].ClientName != "Renamed example agent" {
 		t.Fatalf("reauthorized OAuth connections = %#v, %v", connections, err)
 	}
@@ -279,7 +277,7 @@ func TestOAuthAuthorizationCodeFlowWithPostgreSQL(t *testing.T) {
 	if revokeResponse.Code != http.StatusOK {
 		t.Fatalf("revocation response = %d: %s", revokeResponse.Code, revokeResponse.Body.String())
 	}
-	authenticated, err := db.AuthenticateOAuthAccessToken(database, reconnected.AccessToken, "https://curriculum.example/mcp")
+	authenticated, err := identity.AuthenticateOAuthAccessToken(database, reconnected.AccessToken, "https://curriculum.example/mcp")
 	if err != nil || authenticated != nil {
 		t.Fatalf("revoked token authentication = %#v, %v", authenticated, err)
 	}
