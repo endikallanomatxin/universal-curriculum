@@ -111,3 +111,34 @@ func AuthenticateLocal(database *sql.DB, email, password string) (*User, error) 
 	}
 	return user, nil
 }
+
+// CreateLocalSession checks the current credential and creates a session under
+// the same lock, so password recovery cannot leave an old-password login alive.
+func CreateLocalSession(database *sql.DB, email, password string) (string, error) {
+	tx, err := database.Begin()
+	if err != nil {
+		return "", err
+	}
+	defer tx.Rollback()
+	var userID int64
+	var passwordHash []byte
+	err = tx.QueryRow(`SELECT user_id, password_hash FROM local_authentications WHERE email=$1 FOR SHARE`, NormalizeEmail(email)).Scan(&userID, &passwordHash)
+	if errors.Is(err, sql.ErrNoRows) {
+		_ = bcrypt.CompareHashAndPassword(dummyPasswordHash, []byte(password))
+		return "", ErrInvalidCredentials
+	}
+	if err != nil {
+		return "", fmt.Errorf("lock login credential: %w", err)
+	}
+	if bcrypt.CompareHashAndPassword(passwordHash, []byte(password)) != nil {
+		return "", ErrInvalidCredentials
+	}
+	token, err := createSession(tx, userID)
+	if err != nil {
+		return "", err
+	}
+	if err := tx.Commit(); err != nil {
+		return "", fmt.Errorf("commit login session: %w", err)
+	}
+	return token, nil
+}

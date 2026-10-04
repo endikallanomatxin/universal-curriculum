@@ -9,6 +9,8 @@ import (
 	"errors"
 	"fmt"
 	"time"
+
+	pgdatabase "universal-curriculum/internal/infrastructure/database"
 )
 
 const (
@@ -32,6 +34,10 @@ type SessionUse struct {
 }
 
 func CreateSession(database *sql.DB, userID int64) (string, error) {
+	return createSession(database, userID)
+}
+
+func createSession(database pgdatabase.QueryExecutor, userID int64) (string, error) {
 	token, err := randomToken()
 	if err != nil {
 		return "", err

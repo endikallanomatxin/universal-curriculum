@@ -123,19 +123,13 @@ func (server *Server) login(writer http.ResponseWriter, request *http.Request) {
 			return
 		}
 
-		user, err := identity.AuthenticateLocal(server.Database, email, password)
+		token, err := identity.CreateLocalSession(server.Database, email, password)
 		if errors.Is(err, identity.ErrInvalidCredentials) {
 			server.renderStatus(writer, http.StatusUnauthorized, "login.html", authPageData{Error: invalidLoginMessage, Next: next})
 			return
 		}
 		if err != nil {
 			log.Printf("authenticate local user: %v", err)
-			http.Error(writer, "Unable to log in", http.StatusInternalServerError)
-			return
-		}
-		token, err := identity.CreateSession(server.Database, user.ID)
-		if err != nil {
-			log.Printf("create session: %v", err)
 			http.Error(writer, "Unable to log in", http.StatusInternalServerError)
 			return
 		}

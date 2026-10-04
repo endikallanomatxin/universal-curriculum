@@ -4,9 +4,11 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"golang.org/x/crypto/bcrypt"
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"universal-curriculum/internal/infrastructure/mailer"
 	"universal-curriculum/internal/testutil"
@@ -202,4 +204,82 @@ func TestAuthenticationRateLimitsScopesIndependently(t *testing.T) {
 
 func openAuthIntegrationDatabase(t *testing.T, prefix string) *sql.DB {
 	return testutil.OpenPostgresDatabase(t, prefix)
+}
+
+func TestPasswordRecoverySerializesLogin(t *testing.T) {
+	database := openAuthIntegrationDatabase(t, "login_recovery")
+	user, err := RegisterLocalUser(database, "Member", "race@example.com", "original-password")
+	if err != nil {
+		t.Fatal(err)
+	}
+	token, err := CreateLocalSession(database, user.Email, "original-password")
+	if err != nil {
+		t.Fatal(err)
+	}
+	reset, err := CreatePasswordResetToken(database, user.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ResetPassword(database, reset.Token, "replacement-password"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := UseSession(database, token); !errors.Is(err, ErrSessionNotFound) {
+		t.Fatalf("old login survived reset: %v", err)
+	}
+	concurrent := testutil.OpenConcurrentPostgresDatabase(t, database)
+	tx, err := database.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	hash, err := bcrypt.GenerateFromPassword([]byte("third-password"), bcrypt.DefaultCost)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(`UPDATE local_authentications SET password_hash=$2 WHERE user_id=$1`, user.ID, hash); err != nil {
+		t.Fatal(err)
+	}
+	type outcome struct {
+		token string
+		err   error
+	}
+	result := make(chan outcome, 1)
+	go func() {
+		token, err := CreateLocalSession(concurrent, user.Email, "replacement-password")
+		result <- outcome{token, err}
+	}()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		var waiting bool
+		err := tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE pid<>pg_backend_pid() AND datname=current_database() AND wait_event_type='Lock' AND query LIKE '%FROM local_authentications WHERE email=$1 FOR SHARE%')`).Scan(&waiting)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if waiting {
+			break
+		}
+		select {
+		case got := <-result:
+			t.Fatalf("login did not wait for credential change: %+v", got)
+		default:
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("login did not acquire credential lock")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case got := <-result:
+		if !errors.Is(got.err, ErrInvalidCredentials) || got.token != "" {
+			t.Fatalf("old password created session: %+v", got)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("login did not finish")
+	}
+	if _, err := CreateLocalSession(concurrent, user.Email, "third-password"); err != nil {
+		t.Fatal(err)
+	}
 }

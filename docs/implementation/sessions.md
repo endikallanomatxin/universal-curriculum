@@ -18,3 +18,8 @@ a newer browser session.
 Logout with either the current token or a previous token still within its grace
 period deletes the whole session. Password recovery likewise deletes session
 rows, immediately invalidating both token hashes.
+
+Local login checks the current password and creates the session in one
+transaction holding a shared credential row lock. Recovery updates that same
+row before revoking sessions: it either invalidates the password before login
+checks it or revokes the session created by the preceding login.
