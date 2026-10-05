@@ -296,6 +296,9 @@
         target.searchParams.delete(queryParameter);
         link.setAttribute(attribute, target.pathname + target.search + target.hash);
       });
+      // HTMX caches the request URL when it processes hx-get. Attribute changes
+      // alone leave its click handler pointing at the formerly open detail.
+      if (window.htmx) window.htmx.process(link);
     });
   }
 

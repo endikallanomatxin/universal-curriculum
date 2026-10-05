@@ -300,3 +300,7 @@ coalesced into one animation frame, and the allocator only writes geometry when
 its resolved value changed. Viewport changes resize the observed shell; the next
 pass reads the mobile composition signal resolved by CSS. These constraints
 prevent layout writes from feeding an unbounded resize loop.
+
+When local close changes a retained link’s `hx-get`, reprocess that element
+with `htmx.process`: updating the attribute alone leaves HTMX’s registered
+request handler using the old detail URL.
