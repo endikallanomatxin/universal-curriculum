@@ -108,7 +108,7 @@
             prepareOpenPanel();
             window.setTimeout(function () {
               panel.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "end" });
-            }, 260);
+            }, closeDuration);
           }
         });
       });
