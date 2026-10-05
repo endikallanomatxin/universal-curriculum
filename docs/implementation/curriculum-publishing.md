@@ -39,6 +39,11 @@ path applies only that proposal's canonical changes to the current materialized
 projection and advances its head in the same transaction. Full lineage replay
 remains available as a recovery and verification operation, not as part of
 ordinary acceptance.
+Published graph reads fetch units, dependencies and the projection head in one
+PostgreSQL statement. REST and MCP use that same snapshot's head in their
+responses, so a concurrent publication cannot mix graph versions or attach a
+new publication identity to an older graph. An empty graph still retains its
+publication identity.
 Recognition changes also materialize the progress they grant from the evidence
 that predates the proposal before the transaction commits.
 PostgreSQL also enforces that proposal bases are accepted, that publication

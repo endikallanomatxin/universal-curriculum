@@ -26,3 +26,29 @@ splits, merges and overlapping rules their natural set semantics.
 Progress uses the same durable unit identity and also records the accepted
 proposal that was current when the completion was marked. Rebuilding or retiring
 the current projection does not erase that record.
+
+Creating or updating a path takes a shared lock on
+`curriculum_projection_state` before validating targets against the published
+units and writing the path, all in one transaction. Publication holds the
+exclusive lock while reading and migrating targets. A path change that starts
+first is included in the migration; one that waits for publication validates
+against the new curriculum and cannot reintroduce a retired target.
+
+## Initial path view
+
+Individual and combined personal paths and the full curriculum open on their
+learning frontier. The full curriculum uses all published units and the
+current user’s progress; visitors without a session start with no recorded
+completions. The
+canonical `AvailableLearningPathUnits` rule supplies pending units whose
+prerequisites are complete, including recognized mastery. Presentation shows
+up to twelve available units, with explicit available/pending counts in the view header. Blocked context units stay hidden, while boundary arrows
+count omitted prerequisites and dependents, including completed prerequisites. Search still covers the entire path; selecting a unit
+exposes its neighborhood when the student wants context.
+
+`view=full` exposes the complete path; focused navigation keeps the existing
+bounded neighborhood. The overview link returns to next steps. Completed paths
+show a completion state while retaining full-path access. Progress mutations
+emit `learning-progress-changed` after their HTMX swap; the explorer reloads its
+current view so frontier, counts and recognition-dependent state stay current.
+These views suggest available alternatives without requiring an order.

@@ -9,16 +9,16 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-
-	"universal-curriculum/internal/models"
+	"universal-curriculum/internal/domain/curriculum"
+	curriculumgraph "universal-curriculum/internal/domain/curriculum/graph"
+	"universal-curriculum/internal/platform/identity"
 	"universal-curriculum/internal/server/views"
-	"universal-curriculum/internal/services"
 )
 
 func TestCurriculumModificationInitialRenderDoesNotLoadAllContentOrPickerOptions(t *testing.T) {
 	database := openAPIIntegrationDatabase(t)
 	user, unit := createCurriculumModificationFixture(t, database)
-	draft, err := services.CreateCurriculumProposal(database, user.ID, "Working draft", "Render the normal editor workspace.")
+	draft, err := curriculum.CreateCurriculumProposal(database, user.ID, "Working draft", "Render the normal editor workspace.")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -28,7 +28,7 @@ func TestCurriculumModificationInitialRenderDoesNotLoadAllContentOrPickerOptions
 	templates := loadCurriculumModificationIntegrationTemplates(t)
 	server := &Server{Database: database, Templates: templates}
 	target := "/curriculum-modification?proposal=" + strconv.FormatInt(draft.ID, 10)
-	request := services.WithSession(httptest.NewRequest(http.MethodGet, target, nil), user.ID, "csrf")
+	request := WithSession(httptest.NewRequest(http.MethodGet, target, nil), user.ID, "csrf")
 	response := httptest.NewRecorder()
 
 	server.curriculumModification(response, request)
@@ -48,24 +48,24 @@ func TestCurriculumModificationInitialRenderDoesNotLoadAllContentOrPickerOptions
 func TestCurriculumModificationDraftListDoesNotPlanEveryStaleRebase(t *testing.T) {
 	database := openAPIIntegrationDatabase(t)
 	user, _ := createCurriculumModificationFixture(t, database)
-	stale, err := services.CreateCurriculumProposal(database, user.ID, "Stale draft", "List without planning its full rebase.")
+	stale, err := curriculum.CreateCurriculumProposal(database, user.ID, "Stale draft", "List without planning its full rebase.")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := services.CreateCurriculumUnit(database, user.ID, stale.ID, "Stale addition", "Draft content."); err != nil {
+	if _, err := curriculum.CreateCurriculumUnit(database, user.ID, stale.ID, "Stale addition", "Draft content."); err != nil {
 		t.Fatal(err)
 	}
-	advance, err := services.CreateCurriculumProposal(database, user.ID, "Advance curriculum", "Make the other draft outdated.")
+	advance, err := curriculum.CreateCurriculumProposal(database, user.ID, "Advance curriculum", "Make the other draft outdated.")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := services.CreateCurriculumUnit(database, user.ID, advance.ID, "Published addition", "Published content."); err != nil {
+	if _, err := curriculum.CreateCurriculumUnit(database, user.ID, advance.ID, "Published addition", "Published content."); err != nil {
 		t.Fatal(err)
 	}
-	if err := services.SubmitCurriculumProposal(database, user.ID, advance.ID); err != nil {
+	if err := curriculum.SubmitCurriculumProposal(database, user.ID, advance.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := services.AcceptCurriculumProposal(database, advance.ID); err != nil {
+	if _, err := curriculum.AcceptCurriculumProposal(database, advance.ID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := database.Exec(`ALTER TABLE units RENAME COLUMN content TO unavailable_content`); err != nil {
@@ -73,7 +73,7 @@ func TestCurriculumModificationDraftListDoesNotPlanEveryStaleRebase(t *testing.T
 	}
 
 	server := &Server{Database: database, Templates: loadCurriculumModificationIntegrationTemplates(t)}
-	request := services.WithSession(httptest.NewRequest(http.MethodGet, "/curriculum-modification", nil), user.ID, "csrf")
+	request := WithSession(httptest.NewRequest(http.MethodGet, "/curriculum-modification", nil), user.ID, "csrf")
 	response := httptest.NewRecorder()
 	server.curriculumModification(response, request)
 
@@ -89,7 +89,7 @@ func TestCurriculumModificationLoadsOnlyOpenedUnitContent(t *testing.T) {
 	templates := loadCurriculumModificationIntegrationTemplates(t)
 	server := &Server{Database: database, Templates: templates}
 	target := "/curriculum-modification?unit=" + strconv.FormatInt(unit.ID, 10) + "&content=" + strconv.FormatInt(unit.ID, 10)
-	request := services.WithSession(httptest.NewRequest(http.MethodGet, target, nil), user.ID, "csrf")
+	request := WithSession(httptest.NewRequest(http.MethodGet, target, nil), user.ID, "csrf")
 	response := httptest.NewRecorder()
 
 	server.curriculumModification(response, request)
@@ -102,14 +102,14 @@ func TestCurriculumModificationLoadsOnlyOpenedUnitContent(t *testing.T) {
 func TestCurriculumModificationLoadsProposalContentAndFocusedDiff(t *testing.T) {
 	database := openAPIIntegrationDatabase(t)
 	user, unit := createCurriculumModificationFixture(t, database)
-	draft, err := services.CreateCurriculumProposal(database, user.ID, "Content draft", "Exercise focused proposal content.")
+	draft, err := curriculum.CreateCurriculumProposal(database, user.ID, "Content draft", "Exercise focused proposal content.")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := services.UpdateCurriculumUnitContent(database, user.ID, draft.ID, unit.ID, "Focused proposed content."); err != nil {
+	if err := curriculum.UpdateCurriculumUnitContent(database, user.ID, draft.ID, unit.ID, "Focused proposed content."); err != nil {
 		t.Fatal(err)
 	}
-	created, err := services.CreateCurriculumUnit(database, user.ID, draft.ID, "Draft-only unit", "Draft-only content.")
+	created, err := curriculum.CreateCurriculumUnit(database, user.ID, draft.ID, "Draft-only unit", "Draft-only content.")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -125,7 +125,7 @@ func TestCurriculumModificationLoadsProposalContentAndFocusedDiff(t *testing.T) 
 	} {
 		target := "/curriculum-modification?proposal=" + strconv.FormatInt(draft.ID, 10) +
 			"&unit=" + strconv.FormatInt(test.unitID, 10) + "&content=" + strconv.FormatInt(test.unitID, 10)
-		request := services.WithSession(httptest.NewRequest(http.MethodGet, target, nil), user.ID, "csrf")
+		request := WithSession(httptest.NewRequest(http.MethodGet, target, nil), user.ID, "csrf")
 		response := httptest.NewRecorder()
 		server.curriculumModification(response, request)
 		if response.Code != http.StatusOK {
@@ -142,11 +142,11 @@ func TestCurriculumModificationLoadsProposalContentAndFocusedDiff(t *testing.T) 
 func TestCurriculumModificationUnitSearchReturnsLazyProposalResults(t *testing.T) {
 	database := openAPIIntegrationDatabase(t)
 	user, _ := createCurriculumModificationFixture(t, database)
-	draft, err := services.CreateCurriculumProposal(database, user.ID, "Search draft", "Search the working curriculum.")
+	draft, err := curriculum.CreateCurriculumProposal(database, user.ID, "Search draft", "Search the working curriculum.")
 	if err != nil {
 		t.Fatal(err)
 	}
-	created, err := services.CreateCurriculumUnit(database, user.ID, draft.ID, "Draft search result", "Draft content.")
+	created, err := curriculum.CreateCurriculumUnit(database, user.ID, draft.ID, "Draft search result", "Draft content.")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -155,7 +155,7 @@ func TestCurriculumModificationUnitSearchReturnsLazyProposalResults(t *testing.T
 
 	target := "/curriculum-modification/unit-search?scope=recognition-target&proposal_id=" +
 		strconv.FormatInt(draft.ID, 10) + "&q=draft+search"
-	request := services.WithSession(httptest.NewRequest(http.MethodGet, target, nil), user.ID, "csrf")
+	request := WithSession(httptest.NewRequest(http.MethodGet, target, nil), user.ID, "csrf")
 	response := httptest.NewRecorder()
 	server.curriculumModificationUnitSearch(response, request)
 	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `data-unit-id="`+strconv.FormatInt(created.ID, 10)+`"`) {
@@ -163,7 +163,7 @@ func TestCurriculumModificationUnitSearchReturnsLazyProposalResults(t *testing.T
 	}
 	dependencyTarget := "/curriculum-modification/unit-search?scope=dependency&proposal_id=" +
 		strconv.FormatInt(draft.ID, 10) + "&unit_id=" + strconv.FormatInt(created.ID, 10) + "&q=draft+search"
-	dependencyRequest := services.WithSession(httptest.NewRequest(http.MethodGet, dependencyTarget, nil), user.ID, "csrf")
+	dependencyRequest := WithSession(httptest.NewRequest(http.MethodGet, dependencyTarget, nil), user.ID, "csrf")
 	dependencyResponse := httptest.NewRecorder()
 	server.curriculumModificationUnitSearch(dependencyResponse, dependencyRequest)
 	if dependencyResponse.Code != http.StatusOK || strings.Contains(dependencyResponse.Body.String(), `data-unit-id="`+strconv.FormatInt(created.ID, 10)+`"`) {
@@ -171,7 +171,7 @@ func TestCurriculumModificationUnitSearchReturnsLazyProposalResults(t *testing.T
 	}
 
 	emptyTarget := "/curriculum-modification/unit-search?scope=recognition-target&proposal_id=" + strconv.FormatInt(draft.ID, 10)
-	emptyRequest := services.WithSession(httptest.NewRequest(http.MethodGet, emptyTarget, nil), user.ID, "csrf")
+	emptyRequest := WithSession(httptest.NewRequest(http.MethodGet, emptyTarget, nil), user.ID, "csrf")
 	emptyResponse := httptest.NewRecorder()
 	server.curriculumModificationUnitSearch(emptyResponse, emptyRequest)
 	if emptyResponse.Code != http.StatusOK || strings.Contains(emptyResponse.Body.String(), "data-unit-picker-option") {
@@ -198,27 +198,27 @@ func loadCurriculumModificationIntegrationTemplates(t *testing.T) *template.Temp
 	return templates
 }
 
-func createCurriculumModificationFixture(t *testing.T, database *sql.DB) (*models.User, *models.Unit) {
+func createCurriculumModificationFixture(t *testing.T, database *sql.DB) (*identity.User, *curriculumgraph.Unit) {
 	t.Helper()
-	user, err := services.RegisterLocalUser(database, "Curriculum Editor", "editor@example.com", "long-enough-password")
+	user, err := identity.RegisterLocalUser(database, "Curriculum Editor", "editor@example.com", "long-enough-password")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, err := database.Exec(`UPDATE users SET is_contributor = TRUE, is_admin = TRUE WHERE id = $1`, user.ID); err != nil {
 		t.Fatal(err)
 	}
-	proposal, err := services.CreateCurriculumProposal(database, user.ID, "Initial curriculum", "Create the fixture curriculum.")
+	proposal, err := curriculum.CreateCurriculumProposal(database, user.ID, "Initial curriculum", "Create the fixture curriculum.")
 	if err != nil {
 		t.Fatal(err)
 	}
-	unit, err := services.CreateCurriculumUnit(database, user.ID, proposal.ID, "Focused unit", "Focused published content.")
+	unit, err := curriculum.CreateCurriculumUnit(database, user.ID, proposal.ID, "Focused unit", "Focused published content.")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := services.SubmitCurriculumProposal(database, user.ID, proposal.ID); err != nil {
+	if err := curriculum.SubmitCurriculumProposal(database, user.ID, proposal.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := services.AcceptCurriculumProposal(database, proposal.ID); err != nil {
+	if _, err := curriculum.AcceptCurriculumProposal(database, proposal.ID); err != nil {
 		t.Fatal(err)
 	}
 	return user, unit

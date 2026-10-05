@@ -13,14 +13,17 @@ ephemeral in production until asset support is introduced in 0.5.0.
 - `app/`: application source
   - `cmd/server/`: web server entry point
   - `cmd/migrate/`: database migration command
-  - `internal/models/`: domain models
-  - `internal/db/`: PostgreSQL access and Goose migrations
-  - `internal/services/`: business workflows
+  - `internal/domain/curriculum/`: curriculum, publication and learning vertical
+  - `internal/platform/identity/`: accounts and authentication vertical
+  - `internal/infrastructure/`: configuration, database/migrations, mailer and storage
   - `internal/server/`: web, REST and MCP adapters, shared guidance and presentation rendering
   - `web/`: templates and static assets
 - `docs/`: product and deployment documentation
 - `compose.dev.yaml`: local development environment
 - `render.yaml`: Render deployment blueprint
+
+See [Go package dependencies](docs/implementation/package-dependencies.md) for
+ownership and allowed imports.
 
 ## Local development
 
@@ -105,7 +108,7 @@ Browser CORS access and token scopes are intentionally deferred.
 
 Universal Curriculum also exposes an authenticated MCP server at `/mcp` for
 ChatGPT, Codex, Claude and other MCP-compatible clients. MCP is an
-agent-oriented adapter over the same services as the web application and REST
+agent-oriented adapter over the same domain workflows as the web application and REST
 API; it does not replace `/api` or call back into it.
 
 Clients with configurable headers can use an Account-page personal token as

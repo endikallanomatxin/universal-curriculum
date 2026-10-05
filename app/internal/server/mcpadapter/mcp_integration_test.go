@@ -14,12 +14,13 @@ import (
 	"testing"
 	"time"
 
+	"universal-curriculum/internal/domain/curriculum"
+	"universal-curriculum/internal/platform/identity"
+
 	_ "github.com/lib/pq"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"universal-curriculum/internal/db"
-	"universal-curriculum/internal/db/migrations"
-	"universal-curriculum/internal/models"
-	"universal-curriculum/internal/services"
+
+	"universal-curriculum/internal/infrastructure/database/migrations"
 )
 
 func TestMCPAgentWorkflowWithPostgreSQL(t *testing.T) {
@@ -28,25 +29,25 @@ func TestMCPAgentWorkflowWithPostgreSQL(t *testing.T) {
 	learner := registerMCPIntegrationUser(t, database, "MCP Learner", "mcp-learner@example.com", false)
 	otherLearner := registerMCPIntegrationUser(t, database, "Other Learner", "other-mcp-learner@example.com", false)
 
-	baseProposal, err := services.CreateCurriculumProposal(database, admin.ID, "Initial curriculum", "Create an agent workflow fixture.")
+	baseProposal, err := curriculum.CreateCurriculumProposal(database, admin.ID, "Initial curriculum", "Create an agent workflow fixture.")
 	if err != nil {
 		t.Fatal(err)
 	}
-	foundation, err := services.CreateCurriculumUnit(database, admin.ID, baseProposal.ID, "Foundations", "Learn the foundations.")
+	foundation, err := curriculum.CreateCurriculumUnit(database, admin.ID, baseProposal.ID, "Foundations", "Learn the foundations.")
 	if err != nil {
 		t.Fatal(err)
 	}
-	advanced, err := services.CreateCurriculumUnit(database, admin.ID, baseProposal.ID, "Advanced topic", "Build on the foundations.")
+	advanced, err := curriculum.CreateCurriculumUnit(database, admin.ID, baseProposal.ID, "Advanced topic", "Build on the foundations.")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := services.AddUnitDependency(database, admin.ID, baseProposal.ID, advanced.ID, foundation.ID); err != nil {
+	if err := curriculum.AddUnitDependency(database, admin.ID, baseProposal.ID, advanced.ID, foundation.ID); err != nil {
 		t.Fatal(err)
 	}
-	if err := services.SubmitCurriculumProposal(database, admin.ID, baseProposal.ID); err != nil {
+	if err := curriculum.SubmitCurriculumProposal(database, admin.ID, baseProposal.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := services.AcceptCurriculumProposal(database, baseProposal.ID); err != nil {
+	if _, err := curriculum.AcceptCurriculumProposal(database, baseProposal.ID); err != nil {
 		t.Fatal(err)
 	}
 
@@ -210,7 +211,7 @@ func TestMCPAgentWorkflowWithPostgreSQL(t *testing.T) {
 		t.Fatalf("recognition change count = %d, want 1", got)
 	}
 	rebase := callIntegrationTool[rebasePlan](t, adminSession, "get_proposal_rebase", map[string]any{"proposal_id": proposalID})
-	if !rebase.OK || rebase.Data.Status != services.ProposalRebaseCurrent {
+	if !rebase.OK || rebase.Data.Status != curriculum.ProposalRebaseCurrent {
 		t.Fatalf("rebase plan = %#v", rebase)
 	}
 	resolved := callIntegrationTool[proposal](t, adminSession, "resolve_proposal_rebase", map[string]any{
@@ -255,34 +256,34 @@ func TestMCPOAuthTokensUsePKCEAudienceAndRotation(t *testing.T) {
 	challenge := base64.RawURLEncoding.EncodeToString(digest[:])
 	resource := "https://curriculum.example/mcp"
 	clientID := "https://client.example/oauth.json"
-	code, err := db.CreateOAuthAuthorizationCode(database, models.OAuthAuthorizationGrant{
+	code, err := identity.CreateOAuthAuthorizationCode(database, identity.OAuthAuthorizationGrant{
 		UserID: user.ID, ClientID: clientID, ClientName: "MCP integration client", RedirectURI: "https://client.example/callback",
 		Resource: resource, Scope: "mcp", CodeChallenge: challenge,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := services.ExchangeOAuthAuthorizationCode(database, code, clientID, "https://client.example/callback", resource, verifier+"wrong"); !errors.Is(err, services.ErrInvalidOAuthGrant) {
+	if _, err := identity.ExchangeOAuthAuthorizationCode(database, code, clientID, "https://client.example/callback", resource, verifier+"wrong"); !errors.Is(err, identity.ErrInvalidOAuthGrant) {
 		t.Fatalf("wrong verifier error = %v", err)
 	}
-	pair, err := services.ExchangeOAuthAuthorizationCode(database, code, clientID, "https://client.example/callback", resource, verifier)
+	pair, err := identity.ExchangeOAuthAuthorizationCode(database, code, clientID, "https://client.example/callback", resource, verifier)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if authenticated, err := db.AuthenticateOAuthAccessToken(database, pair.AccessToken, resource); err != nil || authenticated == nil || authenticated.ID != user.ID {
+	if authenticated, err := identity.AuthenticateOAuthAccessToken(database, pair.AccessToken, resource); err != nil || authenticated == nil || authenticated.ID != user.ID {
 		t.Fatalf("authenticate OAuth token = %#v, %v", authenticated, err)
 	}
-	if authenticated, err := db.AuthenticateOAuthAccessToken(database, pair.AccessToken, "https://other.example/mcp"); err != nil || authenticated != nil {
+	if authenticated, err := identity.AuthenticateOAuthAccessToken(database, pair.AccessToken, "https://other.example/mcp"); err != nil || authenticated != nil {
 		t.Fatalf("wrong audience authentication = %#v, %v", authenticated, err)
 	}
-	rotated, err := services.RefreshOAuthAccessToken(database, pair.RefreshToken, clientID, resource)
+	rotated, err := identity.RefreshOAuthAccessToken(database, pair.RefreshToken, clientID, resource)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if rotated.AccessToken == pair.AccessToken || rotated.RefreshToken == pair.RefreshToken {
 		t.Fatal("OAuth refresh did not rotate both tokens")
 	}
-	if _, err := services.RefreshOAuthAccessToken(database, pair.RefreshToken, clientID, resource); !errors.Is(err, services.ErrInvalidOAuthGrant) {
+	if _, err := identity.RefreshOAuthAccessToken(database, pair.RefreshToken, clientID, resource); !errors.Is(err, identity.ErrInvalidOAuthGrant) {
 		t.Fatalf("reused refresh token error = %v", err)
 	}
 	var rawRows int
@@ -324,9 +325,9 @@ func openMCPIntegrationDatabase(t *testing.T) *sql.DB {
 	return database
 }
 
-func registerMCPIntegrationUser(t *testing.T, database *sql.DB, name, email string, admin bool) *models.User {
+func registerMCPIntegrationUser(t *testing.T, database *sql.DB, name, email string, admin bool) *identity.User {
 	t.Helper()
-	user, err := services.RegisterLocalUser(database, name, email, "long-enough-password")
+	user, err := identity.RegisterLocalUser(database, name, email, "long-enough-password")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -339,9 +340,9 @@ func registerMCPIntegrationUser(t *testing.T, database *sql.DB, name, email stri
 	return user
 }
 
-func connectIntegrationHTTPMCP(t *testing.T, database *sql.DB, user *models.User) (*mcp.ClientSession, func()) {
+func connectIntegrationHTTPMCP(t *testing.T, database *sql.DB, user *identity.User) (*mcp.ClientSession, func()) {
 	t.Helper()
-	token, err := services.CreateAPIToken(database, user.ID, "MCP integration")
+	token, err := identity.CreateAPIToken(database, user.ID, "MCP integration")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -369,7 +370,7 @@ func (transport bearerTransport) RoundTrip(request *http.Request) (*http.Respons
 	return transport.base.RoundTrip(clone)
 }
 
-func connectIntegrationMCP(t *testing.T, database *sql.DB, user *models.User) (*mcp.ClientSession, func()) {
+func connectIntegrationMCP(t *testing.T, database *sql.DB, user *identity.User) (*mcp.ClientSession, func()) {
 	t.Helper()
 	return connectIntegrationHTTPMCP(t, database, user)
 }

@@ -5,15 +5,15 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-
-	"universal-curriculum/internal/models"
-	"universal-curriculum/internal/services"
+	"universal-curriculum/internal/domain/curriculum"
+	curriculumgraph "universal-curriculum/internal/domain/curriculum/graph"
+	"universal-curriculum/internal/server/graphview"
 )
 
 type curriculumUnitView struct {
-	models.Unit
-	Prerequisites   []models.Unit
-	Dependents      []models.Unit
+	curriculumgraph.Unit
+	Prerequisites   []curriculumgraph.Unit
+	Dependents      []curriculumgraph.Unit
 	Lane            float64
 	HasContentDiff  bool
 	PreviousContent string
@@ -23,27 +23,27 @@ type curriculumUnitView struct {
 type curriculumModificationPageData struct {
 	userPageData
 	Units                   []curriculumUnitView
-	Dependencies            []models.UnitDependency
-	Graph                   *models.CurriculumGraphLayout
+	Dependencies            []curriculumgraph.UnitDependency
+	Graph                   *graphview.CurriculumGraphLayout
 	GraphView               curriculumGraphView
 	GraphSearch             unitNavigationSearchView
-	FocusedUnit             *models.Unit
+	FocusedUnit             *curriculumgraph.Unit
 	ContentUnit             *curriculumUnitView
 	DraftProposals          []curriculumDraftProposalView
-	ReviewedProposals       []models.CurriculumProposal
+	ReviewedProposals       []curriculum.CurriculumProposal
 	ReviewedProposalTotal   int
 	ReviewedProposalMore    bool
 	ReviewedProposalLimit   int
 	ReviewedProposalNext    int
-	ActiveProposals         []models.CurriculumProposal
+	ActiveProposals         []curriculum.CurriculumProposal
 	ActiveProposalTotal     int
 	ActiveProposalMore      bool
 	ActiveProposalLimit     int
 	ActiveProposalNext      int
-	ActiveProposal          *models.CurriculumProposal
-	ProposalRebase          *services.CurriculumProposalRebasePlan
+	ActiveProposal          *curriculum.CurriculumProposal
+	ProposalRebase          *curriculum.CurriculumProposalRebasePlan
 	RebaseTimeline          *curriculumRebaseTimelineView
-	ReviewedProposal        *models.CurriculumProposal
+	ReviewedProposal        *curriculum.CurriculumProposal
 	ProposalHistory         []curriculumProposalHistoryView
 	RootDraftProposals      []curriculumDraftProposalView
 	ShowProposalHistory     bool
@@ -81,7 +81,7 @@ type curriculumRebaseTimelineEdgeView struct {
 }
 
 type curriculumDraftProposalView struct {
-	models.CurriculumProposal
+	curriculum.CurriculumProposal
 	RebaseStatus  string
 	ChangeSummary []curriculumProposalChangeCountView
 }
@@ -93,7 +93,7 @@ type curriculumProposalChangeCountView struct {
 }
 
 type curriculumProposalHistoryView struct {
-	models.CurriculumProposal
+	curriculum.CurriculumProposal
 	Drafts []curriculumDraftProposalView
 	IsHead bool
 }
@@ -135,7 +135,7 @@ func curriculumProposalChangeSummary(counts map[string]int) []curriculumProposal
 	return summary
 }
 
-func applyUnitContentDiff(unit *curriculumUnitView, proposal *models.CurriculumProposal) {
+func applyUnitContentDiff(unit *curriculumUnitView, proposal *curriculum.CurriculumProposal) {
 	if unit == nil || proposal == nil {
 		return
 	}
@@ -148,7 +148,7 @@ func applyUnitContentDiff(unit *curriculumUnitView, proposal *models.CurriculumP
 	}
 }
 
-func curriculumUnitRelations(graph *models.CurriculumGraph, unitID int64) (prerequisites, dependents []models.Unit) {
+func curriculumUnitRelations(graph *curriculumgraph.CurriculumGraph, unitID int64) (prerequisites, dependents []curriculumgraph.Unit) {
 	if graph == nil {
 		return nil, nil
 	}
@@ -167,17 +167,17 @@ func curriculumUnitRelations(graph *models.CurriculumGraph, unitID int64) (prere
 	return prerequisites, dependents
 }
 
-func curriculumGraphWithProposal(graph *models.CurriculumGraph, proposal *models.CurriculumProposal) *models.CurriculumGraph {
-	return services.CurriculumGraphWithProposal(graph, proposal)
+func curriculumGraphWithProposal(graph *curriculumgraph.CurriculumGraph, proposal *curriculum.CurriculumProposal) *curriculumgraph.CurriculumGraph {
+	return curriculum.CurriculumGraphWithProposal(graph, proposal)
 }
 
-func curriculumGraphWithRemovedDependencies(working, published *models.CurriculumGraph, proposal *models.CurriculumProposal) *models.CurriculumGraph {
+func curriculumGraphWithRemovedDependencies(working, published *curriculumgraph.CurriculumGraph, proposal *curriculum.CurriculumProposal) *curriculumgraph.CurriculumGraph {
 	if working == nil || proposal == nil {
 		return working
 	}
 	visual := working.Clone()
-	publishedDependencies := make(map[[2]int64]models.UnitDependency)
-	publishedUnits := make(map[int64]models.Unit)
+	publishedDependencies := make(map[[2]int64]curriculumgraph.UnitDependency)
+	publishedUnits := make(map[int64]curriculumgraph.Unit)
 	if published != nil {
 		for _, unit := range published.Units {
 			publishedUnits[unit.ID] = unit
@@ -208,7 +208,7 @@ func curriculumGraphWithRemovedDependencies(working, published *models.Curriculu
 		key := [2]int64{*change.PrerequisiteID, change.UnitID}
 		dependency, exists := publishedDependencies[key]
 		if !exists {
-			dependency = models.UnitDependency{PrerequisiteID: key[0], UnitID: key[1]}
+			dependency = curriculumgraph.UnitDependency{PrerequisiteID: key[0], UnitID: key[1]}
 		}
 		if !visual.HasDependency(key[1], key[0]) {
 			visual.Dependencies = append(visual.Dependencies, dependency)
@@ -217,7 +217,7 @@ func curriculumGraphWithRemovedDependencies(working, published *models.Curriculu
 	return visual
 }
 
-func positionIsolatedCreatedUnits(layout *models.CurriculumGraphLayout, proposal *models.CurriculumProposal) {
+func positionIsolatedCreatedUnits(layout *graphview.CurriculumGraphLayout, proposal *curriculum.CurriculumProposal) {
 	if layout == nil || proposal == nil {
 		return
 	}
@@ -232,8 +232,8 @@ func positionIsolatedCreatedUnits(layout *models.CurriculumGraphLayout, proposal
 		connectedIDs[edge.PrerequisiteID] = true
 		connectedIDs[edge.DependentID] = true
 	}
-	isolated := make([]models.CurriculumGraphNode, 0)
-	connected := make([]models.CurriculumGraphNode, 0, len(layout.Nodes))
+	isolated := make([]graphview.CurriculumGraphNode, 0)
+	connected := make([]graphview.CurriculumGraphNode, 0, len(layout.Nodes))
 	for _, node := range layout.Nodes {
 		if createdIDs[node.ID] && !connectedIDs[node.ID] {
 			isolated = append(isolated, node)
@@ -244,7 +244,7 @@ func positionIsolatedCreatedUnits(layout *models.CurriculumGraphLayout, proposal
 	layout.Nodes = append(isolated, connected...)
 }
 
-func applyProposalGraphStates(view *curriculumGraphView, proposal *models.CurriculumProposal) {
+func applyProposalGraphStates(view *curriculumGraphView, proposal *curriculum.CurriculumProposal) {
 	if view == nil || proposal == nil {
 		return
 	}
@@ -300,7 +300,7 @@ func applyProposalGraphStates(view *curriculumGraphView, proposal *models.Curric
 	}
 }
 
-func applyCurriculumChangeLabels(proposal *models.CurriculumProposal, graph *models.CurriculumGraph) {
+func applyCurriculumChangeLabels(proposal *curriculum.CurriculumProposal, graph *curriculumgraph.CurriculumGraph) {
 	if proposal == nil || graph == nil {
 		return
 	}
@@ -333,8 +333,8 @@ func applyCurriculumChangeLabels(proposal *models.CurriculumProposal, graph *mod
 	}
 }
 
-func curriculumRecognitionPublishWarning(proposal *models.CurriculumProposal) string {
-	coverage := services.CurriculumRecognitionCoverage(proposal)
+func curriculumRecognitionPublishWarning(proposal *curriculum.CurriculumProposal) string {
+	coverage := curriculum.CurriculumRecognitionCoverage(proposal)
 	createdCount := len(coverage.CreatedWithoutSource)
 	deletedCount := len(coverage.DeletedWithoutTarget)
 	if createdCount == 0 && deletedCount == 0 {
@@ -366,10 +366,10 @@ func curriculumRecognitionPublishWarning(proposal *models.CurriculumProposal) st
 }
 
 func curriculumProposalHistory(
-	accepted []models.CurriculumProposal,
+	accepted []curriculum.CurriculumProposal,
 	drafts []curriculumDraftProposalView,
 ) ([]curriculumProposalHistoryView, []curriculumDraftProposalView) {
-	accepted = slices.DeleteFunc(accepted, func(proposal models.CurriculumProposal) bool {
+	accepted = slices.DeleteFunc(accepted, func(proposal curriculum.CurriculumProposal) bool {
 		return proposal.Status != "accepted"
 	})
 	draftsByBase := make(map[int64][]curriculumDraftProposalView)
@@ -393,8 +393,8 @@ func curriculumProposalHistory(
 }
 
 func curriculumRebaseTimeline(
-	plan *services.CurriculumProposalRebasePlan,
-	draft *models.CurriculumProposal,
+	plan *curriculum.CurriculumProposalRebasePlan,
+	draft *curriculum.CurriculumProposal,
 ) *curriculumRebaseTimelineView {
 	if plan == nil || draft == nil || !plan.NeedsReview() || len(plan.AcceptedProposals) == 0 {
 		return nil
@@ -445,7 +445,7 @@ func curriculumRebaseTimeline(
 	return view
 }
 
-func visibleRebaseProposal(plan *services.CurriculumProposalRebasePlan, proposalID int64) *models.CurriculumProposal {
+func visibleRebaseProposal(plan *curriculum.CurriculumProposalRebasePlan, proposalID int64) *curriculum.CurriculumProposal {
 	if plan == nil || !plan.NeedsReview() {
 		return nil
 	}
@@ -472,11 +472,11 @@ func visibleRebaseProposal(plan *services.CurriculumProposalRebasePlan, proposal
 	return nil
 }
 
-func curriculumUnitViews(graph *models.CurriculumGraph, layout *models.CurriculumGraphLayout) []curriculumUnitView {
+func curriculumUnitViews(graph *curriculumgraph.CurriculumGraph, layout *graphview.CurriculumGraphLayout) []curriculumUnitView {
 	if graph == nil {
 		return nil
 	}
-	unitsByID := make(map[int64]models.Unit, len(graph.Units))
+	unitsByID := make(map[int64]curriculumgraph.Unit, len(graph.Units))
 	viewsByID := make(map[int64]*curriculumUnitView, len(graph.Units))
 	views := make([]curriculumUnitView, len(graph.Units))
 	for index, unit := range graph.Units {

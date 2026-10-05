@@ -7,14 +7,15 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"universal-curriculum/internal/models"
-	"universal-curriculum/internal/services"
+	"universal-curriculum/internal/domain/curriculum"
+	curriculumgraph "universal-curriculum/internal/domain/curriculum/graph"
+	"universal-curriculum/internal/platform/identity"
+	"universal-curriculum/internal/server/graphview"
 )
 
 func TestLoadTemplatesCompilesAndRendersRepresentativePages(t *testing.T) {
 	templates := loadTestTemplates(t)
-	user := &models.User{FullName: "Example User", Email: "user@example.com", IsAdmin: true}
+	user := &identity.User{FullName: "Example User", Email: "user@example.com", IsAdmin: true}
 
 	for _, test := range []struct {
 		name string
@@ -62,7 +63,7 @@ func TestLoadTemplatesCompilesAndRendersRepresentativePages(t *testing.T) {
 
 func TestAdministrationRendersVisibleWorkspace(t *testing.T) {
 	output := renderTemplate(t, loadTestTemplates(t), "administration.html", map[string]any{
-		"User": &models.User{FullName: "Admin", IsAdmin: true}, "CSRFToken": "csrf",
+		"User": &identity.User{FullName: "Admin", IsAdmin: true}, "CSRFToken": "csrf",
 	})
 	for _, fragment := range []string{
 		`class="pane-stack" id="workspace"`, `data-panel-required-mode="content"`,
@@ -78,12 +79,12 @@ func TestAdministrationRendersVisibleWorkspace(t *testing.T) {
 }
 
 func TestUserAdministrationRendersNestedListAndDetailPanels(t *testing.T) {
-	selected := &models.User{ID: 7, FullName: "Contributor", Email: "person@example.com", IsContributor: true}
+	selected := &identity.User{ID: 7, FullName: "Contributor", Email: "person@example.com", IsContributor: true}
 	output := renderTemplate(t, loadTestTemplates(t), "administration.html", map[string]any{
-		"User": &models.User{FullName: "Admin", IsAdmin: true}, "CSRFToken": "csrf",
-		"ShowUsers": true, "Users": []models.User{*selected}, "SelectedUser": selected,
-		"ActiveInvitations": []models.ContributorInvitation{{ID: 3, Email: "invited@example.com"}},
-		"UserProposals":     []models.CurriculumProposal{{ID: 9, Title: "Proposal", Rationale: "Reason", Status: "rejected"}},
+		"User": &identity.User{FullName: "Admin", IsAdmin: true}, "CSRFToken": "csrf",
+		"ShowUsers": true, "Users": []identity.User{*selected}, "SelectedUser": selected,
+		"ActiveInvitations": []identity.ContributorInvitation{{ID: 3, Email: "invited@example.com"}},
+		"UserProposals":     []curriculum.CurriculumProposal{{ID: 9, Title: "Proposal", Rationale: "Reason", Status: "rejected"}},
 		"UserProposalTotal": 2, "UserProposalMore": true, "UserProposalNext": 50,
 	})
 	for _, fragment := range []string{
@@ -101,13 +102,13 @@ func TestUserAdministrationRendersNestedListAndDetailPanels(t *testing.T) {
 func TestApplicationNavigationRespectsAdminPermission(t *testing.T) {
 	templates := loadTestTemplates(t)
 
-	render := func(user *models.User) string {
+	render := func(user *identity.User) string {
 		return renderTemplate(t, templates, "index.html", map[string]any{
 			"User": user, "CSRFToken": "csrf-token", "CurrentSection": "home", "Home": true,
 		})
 	}
 
-	memberOutput := render(&models.User{FullName: "Member", Email: "member@example.com"})
+	memberOutput := render(&identity.User{FullName: "Member", Email: "member@example.com"})
 	if strings.Contains(memberOutput, `href="/curriculum-modification"`) {
 		t.Fatal("curriculum modification navigation is visible to a non-admin user")
 	}
@@ -135,7 +136,7 @@ func TestApplicationNavigationRespectsAdminPermission(t *testing.T) {
 		t.Fatal("navigation still renders the removed logo asset")
 	}
 
-	adminOutput := render(&models.User{FullName: "Admin", Email: "admin@example.com", IsAdmin: true})
+	adminOutput := render(&identity.User{FullName: "Admin", Email: "admin@example.com", IsAdmin: true})
 	if !strings.Contains(adminOutput, `href="/curriculum-modification"`) {
 		t.Fatal("curriculum modification navigation is not visible to an admin user")
 	}
@@ -145,7 +146,7 @@ func TestAccountAPITokenCreationUsesNestedPanel(t *testing.T) {
 	templates := loadTestTemplates(t)
 	render := func(extra map[string]any) string {
 		data := map[string]any{
-			"User":      &models.User{FullName: "Example User", Email: "user@example.com"},
+			"User":      &identity.User{FullName: "Example User", Email: "user@example.com"},
 			"CSRFToken": "csrf-token",
 		}
 		for key, value := range extra {
@@ -203,7 +204,7 @@ func TestLearningPathPanelHasCloseNavigation(t *testing.T) {
 	templates := loadTestTemplates(t)
 	output := renderTemplate(t, templates, "learn.html", map[string]any{
 		"ShowGraph": true,
-		"Graph":     &models.CurriculumGraphLayout{},
+		"Graph":     &graphview.CurriculumGraphLayout{},
 		"GraphURL":  "/learn?path=7&unit=3",
 	})
 
@@ -355,21 +356,21 @@ func TestRecognizedUnitCompletionCanBeCompletedLiterally(t *testing.T) {
 func TestCurriculumProposalRendersRecognitionWorkflowAndPublishWarning(t *testing.T) {
 	templates := loadTestTemplates(t)
 	output := renderTemplate(t, templates, "curriculum-modification.html", map[string]any{
-		"User":            &models.User{FullName: "Admin", IsAdmin: true},
+		"User":            &identity.User{FullName: "Admin", IsAdmin: true},
 		"CSRFToken":       "csrf",
 		"CanEditProposal": true,
-		"ActiveProposal": &models.CurriculumProposal{
+		"ActiveProposal": &curriculum.CurriculumProposal{
 			ID: 12, Title: "Replace foundations", Status: "draft",
-			Changes: []models.CurriculumProposalChange{{
+			Changes: []curriculum.CurriculumProposalChange{{
 				ID: 13, Kind: "recognition",
-				Recognition: &models.Recognition{
-					Sources: []models.Unit{{ID: 1, Name: "Old foundations"}},
-					Targets: []models.Unit{{ID: 2, Name: "New foundations"}},
+				Recognition: &curriculum.Recognition{
+					Sources: []curriculumgraph.Unit{{ID: 1, Name: "Old foundations"}},
+					Targets: []curriculumgraph.Unit{{ID: 2, Name: "New foundations"}},
 				},
 			}},
 		},
-		"RecognitionSources": []models.Unit{{ID: 1, Name: "Old foundations"}},
-		"RecognitionTargets": []models.Unit{{ID: 2, Name: "New foundations"}},
+		"RecognitionSources": []curriculumgraph.Unit{{ID: 1, Name: "Old foundations"}},
+		"RecognitionTargets": []curriculumgraph.Unit{{ID: 2, Name: "New foundations"}},
 		"PublishWarning":     "One unit has no recognized successor. Publish anyway?",
 	})
 
@@ -393,10 +394,10 @@ func TestCurriculumProposalRendersRecognitionWorkflowAndPublishWarning(t *testin
 
 func TestAdministratorCanOpenAndDecideSubmittedProposal(t *testing.T) {
 	output := renderTemplate(t, loadTestTemplates(t), "curriculum-modification.html", map[string]any{
-		"User": &models.User{FullName: "Admin", IsAdmin: true}, "CSRFToken": "csrf",
-		"ActiveProposals":     []models.CurriculumProposal{{ID: 21, Title: "Review me", Rationale: "Useful change", Status: "submitted", AuthorName: "Contributor", ChangeCount: 2}},
+		"User": &identity.User{FullName: "Admin", IsAdmin: true}, "CSRFToken": "csrf",
+		"ActiveProposals":     []curriculum.CurriculumProposal{{ID: 21, Title: "Review me", Rationale: "Useful change", Status: "submitted", AuthorName: "Contributor", ChangeCount: 2}},
 		"ActiveProposalTotal": 26, "ActiveProposalLimit": 25, "ActiveProposalMore": true, "ActiveProposalNext": 50,
-		"ActiveProposal": &models.CurriculumProposal{ID: 21, Title: "Review me", Rationale: "Useful change", Status: "submitted", AuthorName: "Contributor"},
+		"ActiveProposal": &curriculum.CurriculumProposal{ID: 21, Title: "Review me", Rationale: "Useful change", Status: "submitted", AuthorName: "Contributor"},
 		"ContentUnit":    map[string]any{"ID": 7, "Name": "Energy", "Content": "Energy can be stored."},
 	})
 	for _, fragment := range []string{
@@ -425,7 +426,7 @@ func TestAdministratorCanOpenAndDecideSubmittedProposal(t *testing.T) {
 
 func TestCurriculumModificationHidesEmptyProposalLists(t *testing.T) {
 	output := renderTemplate(t, loadTestTemplates(t), "curriculum-modification.html", map[string]any{
-		"User": &models.User{FullName: "Contributor", IsContributor: true},
+		"User": &identity.User{FullName: "Contributor", IsContributor: true},
 	})
 	if strings.Contains(output, "Active proposals") || strings.Contains(output, "Your drafts") {
 		t.Fatal("empty proposal list headings are visible")
@@ -439,10 +440,10 @@ func TestCurriculumModificationHidesEmptyProposalLists(t *testing.T) {
 
 func TestContributorCanReadActiveProposalWithoutDecisionActions(t *testing.T) {
 	output := renderTemplate(t, loadTestTemplates(t), "curriculum-modification.html", map[string]any{
-		"User": &models.User{FullName: "Contributor", IsContributor: true}, "CSRFToken": "csrf",
-		"ActiveProposals":     []models.CurriculumProposal{{ID: 22, Title: "Shared proposal", Rationale: "Open for review", Status: "submitted", AuthorName: "Another contributor"}},
+		"User": &identity.User{FullName: "Contributor", IsContributor: true}, "CSRFToken": "csrf",
+		"ActiveProposals":     []curriculum.CurriculumProposal{{ID: 22, Title: "Shared proposal", Rationale: "Open for review", Status: "submitted", AuthorName: "Another contributor"}},
 		"ActiveProposalTotal": 1, "ActiveProposalLimit": 25,
-		"ActiveProposal": &models.CurriculumProposal{ID: 22, Title: "Shared proposal", Rationale: "Open for review", Status: "submitted", AuthorName: "Another contributor"},
+		"ActiveProposal": &curriculum.CurriculumProposal{ID: 22, Title: "Shared proposal", Rationale: "Open for review", Status: "submitted", AuthorName: "Another contributor"},
 	})
 	if !strings.Contains(output, "Active proposals") || !strings.Contains(output, "Shared proposal") {
 		t.Fatal("contributor cannot see active proposal")
@@ -456,9 +457,9 @@ func TestProposalDependencyChangeLinksBothUnitsIndependently(t *testing.T) {
 	templates := loadTestTemplates(t)
 	prerequisiteID := int64(1)
 	output := renderTemplate(t, templates, "curriculum-modification.html", map[string]any{
-		"ActiveProposal": &models.CurriculumProposal{
+		"ActiveProposal": &curriculum.CurriculumProposal{
 			ID: 12, Title: "Connect algebra", Status: "draft",
-			Changes: []models.CurriculumProposalChange{{
+			Changes: []curriculum.CurriculumProposalChange{{
 				ID: 13, Kind: "add_dependency", UnitID: 2, UnitName: "Algebra",
 				PrerequisiteID: &prerequisiteID, PrerequisiteName: "Foundations",
 			}},
@@ -478,7 +479,7 @@ func TestProposalDependencyChangeLinksBothUnitsIndependently(t *testing.T) {
 func TestCurriculumProposalContentPanelRendersUnitContentDiff(t *testing.T) {
 	templates := loadTestTemplates(t)
 	output := renderTemplate(t, templates, "curriculum-modification.html", map[string]any{
-		"ActiveProposal": &models.CurriculumProposal{
+		"ActiveProposal": &curriculum.CurriculumProposal{
 			ID: 12, Title: "Improve explanations", Status: "draft",
 		},
 		"CanEditProposal": true,
@@ -514,7 +515,7 @@ func TestCurriculumProposalContentPanelRendersUnitContentDiff(t *testing.T) {
 
 func TestAcceptedProposalHistoryLinksOpenDetailBesideHistory(t *testing.T) {
 	templates := loadTestTemplates(t)
-	accepted := models.CurriculumProposal{ID: 8, Title: "Clarify electricity", Status: "accepted", AuthorName: "Ada"}
+	accepted := curriculum.CurriculumProposal{ID: 8, Title: "Clarify electricity", Status: "accepted", AuthorName: "Ada"}
 	output := renderTemplate(t, templates, "curriculum-modification.html", map[string]any{
 		"ShowProposalHistory":  true,
 		"ProposalHistoryLimit": 10,
@@ -591,25 +592,25 @@ func TestProposalHistoryShowsNewestFirstAndLoadsOlderEntriesOnDemand(t *testing.
 
 func TestCurriculumProposalRendersRebaseResolutionInUnifiedWorkspace(t *testing.T) {
 	templates := loadTestTemplates(t)
-	change := models.CurriculumProposalChange{
+	change := curriculum.CurriculumProposalChange{
 		ID: 31, Kind: "update_content", UnitID: 7, UnitName: "Energy",
 		UnitContent: "Proposed energy content.", PreviousUnitContent: "Original energy content.",
 	}
 	output := renderTemplate(t, templates, "curriculum-modification.html", map[string]any{
 		"CSRFToken": "csrf",
-		"ActiveProposal": &models.CurriculumProposal{
+		"ActiveProposal": &curriculum.CurriculumProposal{
 			ID: 12, Title: "Improve energy", Rationale: "Clarify the unit.", Status: "draft",
-			Changes: []models.CurriculumProposalChange{change},
+			Changes: []curriculum.CurriculumProposalChange{change},
 		},
-		"ProposalRebase": &services.CurriculumProposalRebasePlan{
-			Status: services.ProposalRebaseNeedsReview,
-			Conflicts: []services.CurriculumProposalRebaseConflict{{
+		"ProposalRebase": &curriculum.CurriculumProposalRebasePlan{
+			Status: curriculum.ProposalRebaseNeedsReview,
+			Conflicts: []curriculum.CurriculumProposalRebaseConflict{{
 				Change:       change,
-				AcceptedUnit: &models.Unit{ID: 7, Name: "Energy", Content: "Accepted energy content."},
-				Units:        []models.Unit{{ID: 7, Name: "Energy"}},
-				AcceptedWork: []services.CurriculumProposalRebaseAcceptedWork{{
-					Proposal: models.CurriculumProposal{ID: 11, Title: "Update physics", Status: "accepted"},
-					Changes:  []models.CurriculumProposalChange{{ID: 30, Kind: "update_content", UnitID: 7, UnitName: "Energy"}},
+				AcceptedUnit: &curriculumgraph.Unit{ID: 7, Name: "Energy", Content: "Accepted energy content."},
+				Units:        []curriculumgraph.Unit{{ID: 7, Name: "Energy"}},
+				AcceptedWork: []curriculum.CurriculumProposalRebaseAcceptedWork{{
+					Proposal: curriculum.CurriculumProposal{ID: 11, Title: "Update physics", Status: "accepted"},
+					Changes:  []curriculum.CurriculumProposalChange{{ID: 30, Kind: "update_content", UnitID: 7, UnitName: "Energy"}},
 				}},
 			}},
 		},

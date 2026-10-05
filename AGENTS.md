@@ -2,25 +2,33 @@
 
 ## Architecture
 
-The Go module lives in `app`. The usual dependency flow is:
+The Go module lives in `app`. Packages are organized by domain following
+`docs/implementation/package-dependencies.md`; read it before moving code or
+adding an internal dependency.
 
-`web/REST/MCP adapters → services → db → models`
-
-These four layers are represented by the top-level packages under
-`app/internal`: `server`, `services`, `db` and `models`. Adapter-specific and
-presentation packages belong below `server`.
-
-- Handlers own HTTP concerns: authorization, parsing and responses.
-- A handler may call `db` directly for a simple one-to-one persistence
-  operation.
-- Use a service for business rules, coordinated reads or writes, transactions,
-  side effects, external resources or reuse outside HTTP.
-- Database code uses raw PostgreSQL queries.
-- Schema changes use Goose migrations.
+- `internal/domain/curriculum` owns proposals, history and atomic publication.
+  Its `graph` subpackage owns graph models, published reads and projection locks;
+  `learning` owns progress, evidence, paths and recommendations. Dependencies flow
+  from the parent to both children and from `learning` to `graph`, never upward.
+- `internal/platform/identity` owns accounts, credentials, access flags,
+  invitations, sessions, tokens and authentication workflows.
+- Domain packages are cohesive verticals, not nested models/services/db layers.
+- `internal/infrastructure` contains generic database/migration primitives,
+  process configuration, email delivery and byte storage; no business queries.
+- `internal/server` owns HTTP and presentation. Graph layout belongs in
+  `server/graphview`; session HTTP context and cookies stay in the adapter.
+- Handlers own authorization, parsing and responses. A handler may invoke
+  domain persistence directly for a simple one-to-one operation; coordinated
+  reads/writes, transactions and business rules belong to the owning domain.
+- `cmd/server` wires concrete dependencies and startup; lower packages must
+  not import commands. `cmd/migrate` does not depend on server.
+- Keep web, REST and MCP as sibling adapters; shared workflows belong in the
+  domain. MCP details are in `docs/implementation/mcp.md`.
+- Validate mutable domain state inside the owning transaction after acquiring
+  its locks; use explicit read hydration contracts. See the canonical dependency
+  document for workflow and read constraints.
+- Database code uses raw PostgreSQL. Schema changes use Goose migrations.
 - Read `docs/specification.md` before changing product behaviour.
-- Keep web, REST and MCP as sibling adapters. An adapter must not call another
-  adapter; shared workflows belong in services. MCP details are documented in
-  `docs/implementation/mcp.md`.
 
 ## Repository rules
 

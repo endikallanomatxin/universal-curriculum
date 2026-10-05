@@ -13,8 +13,7 @@ import (
 	"strconv"
 	"strings"
 
-	"universal-curriculum/internal/db"
-	"universal-curriculum/internal/models"
+	"universal-curriculum/internal/platform/identity"
 	"universal-curriculum/internal/server/appinfo"
 )
 
@@ -120,7 +119,7 @@ func (server *Server) requireAPIToken(next http.Handler) http.Handler {
 			writeAPIError(writer, http.StatusUnauthorized, "unauthorized", "A valid bearer token is required.", nil)
 			return
 		}
-		user, err := db.AuthenticateAPIToken(server.Database, parts[1])
+		user, err := identity.AuthenticateAPIToken(server.Database, parts[1])
 		if err != nil {
 			log.Printf("authenticate API token: %v", err)
 			writeAPIInternalError(writer)
@@ -159,12 +158,12 @@ func (server *Server) requireAPIContributor(next http.Handler) http.Handler {
 	}))
 }
 
-func apiUser(request *http.Request) *models.User {
-	user, _ := request.Context().Value(apiUserContextKey{}).(*models.User)
+func apiUser(request *http.Request) *identity.User {
+	user, _ := request.Context().Value(apiUserContextKey{}).(*identity.User)
 	return user
 }
 
-func withAPIUser(request *http.Request, user *models.User) context.Context {
+func withAPIUser(request *http.Request, user *identity.User) context.Context {
 	return context.WithValue(request.Context(), apiUserContextKey{}, user)
 }
 

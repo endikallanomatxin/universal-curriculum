@@ -34,6 +34,8 @@
   overflow: hidden;
 }
 
+.app-shell.is-initial-panel-layout .brand,
+.app-shell.is-initial-panel-layout .brand span,
 .app-shell.is-initial-panel-layout .primary-navigation,
 .app-shell.is-initial-panel-layout .pane-stack,
 .app-shell.is-initial-panel-layout .ui-pane,
@@ -944,8 +946,8 @@ button.primary-menu__link {
 }
 
 ::view-transition-group(*) {
-  animation-duration: 280ms;
-  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  animation-duration: var(--motion-duration);
+  animation-timing-function: var(--motion-easing);
 }
 
 ::view-transition-group(brand-u),
@@ -1121,4 +1123,12 @@ button.primary-menu__link {
     justify-content: flex-start;
   }
 
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
 }

@@ -2,12 +2,10 @@ package main
 
 import (
 	"log"
-
-	"universal-curriculum/internal/server"
 )
 
 func main() {
-	app, err := server.Setup()
+	app, err := setup()
 	if err != nil {
 		log.Fatalf("Set up server: %v", err)
 	}

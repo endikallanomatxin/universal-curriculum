@@ -266,14 +266,22 @@ adjusts scroll position as part of motion cleanup because that could move shell
 ancestors outside the pane group.
 
 Motion must degrade to an immediate, correct layout when View Transitions are
-unavailable and respect `prefers-reduced-motion`.
+unavailable and respect `prefers-reduced-motion`. With reduced motion enabled,
+local recompositions bypass View Transitions and HTMX's `beforeTransition`
+event cancels only the visual transition, preserving the normal swap. Pane
+navigation does not wait for exit choreography, programmatic pane scrolling is
+instant, and View Transition pseudo-elements suppress animations explicitly.
+Read the current media preference at each action so changes apply without a
+reload.
 
 The layout allocator is the one shell script loaded without `defer`. It runs at
 the end of the document, after the pane markup exists but before the browser's
 first complete paint. Because browsers may paint progressively while parsing,
 the shell remains invisible until this calculation marks its layout as ready.
 During that synchronous calculation only, the shell suppresses pane geometry
-interpolation. It flushes the first allocation, measures once more after
+interpolation and logo transitions. The logo must resolve directly to the
+allocated navigation mode before the first visible paint, including a compact
+mode on reload. It flushes the first allocation, measures once more after
 overflow and scrollbar geometry settle, then exposes the shell with negotiated
 widths. A `noscript` fallback keeps the CSS layout visible without JavaScript.
 Pane transitions and document View Transitions remain enabled for every visible
@@ -300,3 +308,7 @@ coalesced into one animation frame, and the allocator only writes geometry when
 its resolved value changed. Viewport changes resize the observed shell; the next
 pass reads the mobile composition signal resolved by CSS. These constraints
 prevent layout writes from feeding an unbounded resize loop.
+
+When local close changes a retained link’s `hx-get`, reprocess that element
+with `htmx.process`: updating the attribute alone leaves HTMX’s registered
+request handler using the old detail URL.

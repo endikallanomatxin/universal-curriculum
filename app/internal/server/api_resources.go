@@ -3,7 +3,7 @@ package server
 import (
 	"time"
 
-	"universal-curriculum/internal/models"
+	"universal-curriculum/internal/domain/curriculum"
 )
 
 type apiProposal struct {
@@ -37,7 +37,7 @@ type apiRecognition struct {
 	TargetUnitIDs []int64 `json:"target_unit_ids"`
 }
 
-func newAPIProposal(proposal models.CurriculumProposal, includeChanges bool) apiProposal {
+func newAPIProposal(proposal curriculum.CurriculumProposal, includeChanges bool) apiProposal {
 	resource := apiProposal{
 		ID: proposal.ID, Title: proposal.Title, Rationale: proposal.Rationale,
 		Status: proposal.Status, BaseProposalID: proposal.BaseProposalID,

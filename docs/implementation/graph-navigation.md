@@ -124,8 +124,10 @@ Immediate co-prerequisites of direct dependents are included when there are no
 more than three. Boundary arrows expose omitted relationships without loading
 the missing nodes.
 
-An unfocused full-curriculum view starts from graph entry points instead of
-rendering every unit at once.
+An unfocused full-curriculum view uses the same bounded learning frontier as
+personal paths, based on recorded progress. Without recorded progress its
+available units are entry points. `view=full` explicitly renders the complete
+curriculum; see `learning-paths.md`.
 
 An open proposal instead starts in a proposal overview. Every unit touched by
 one of its changes is included, including both dependency endpoints and every
@@ -135,3 +137,16 @@ neighbourhood while all affected units remain visible without bringing along
 their own neighbours. Returning to `Proposal overview` removes the focus from
 the URL and restores the initial context. A proposal without changes retains
 the entry-point view so its author can still navigate the curriculum.
+
+## Graph and label width
+
+The shared graph reserves 14rem for unit names, in addition to row padding and
+the document action. Lane spacing compresses to fit the remaining width; node circles retain their
+normal size. The layout must not introduce horizontal
+overflow. Exceptionally narrow panels use the space left after the node and boundary
+gutters for names when 14rem cannot fit; names wrap within that space. The renderer observes
+the graph viewport so resizing panes recalculates the geometry.
+
+Boundary arrows reserve equal gutters on both sides of the graph. In a
+single-lane frontier, nodes are centered between the incoming and outgoing
+arrow endpoints, including when only one direction has hidden relations.

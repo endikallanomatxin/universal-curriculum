@@ -31,10 +31,10 @@
   --space-5: 2rem;
   --space-6: 3rem;
   --sidebar-width: 13rem;
-  --motion-duration: 420ms;
+  --motion-duration: 280ms;
   --motion-easing: cubic-bezier(0.22, 1, 0.36, 1);
-  --panel-motion-duration: 260ms;
-  --panel-motion-easing: cubic-bezier(0.2, 0.7, 0.3, 1);
+  --panel-motion-duration: var(--motion-duration);
+  --panel-motion-easing: var(--motion-easing);
   --panel-motion-distance: 3rem;
   --mobile-panel-composition: 0;
   font-family: var(--font-sans);

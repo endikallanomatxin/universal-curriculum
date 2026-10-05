@@ -7,9 +7,7 @@ import (
 	"net/http"
 	"strings"
 
-	"universal-curriculum/internal/db"
-	"universal-curriculum/internal/models"
-	"universal-curriculum/internal/services"
+	"universal-curriculum/internal/domain/curriculum"
 )
 
 type apiProposalInput struct {
@@ -64,7 +62,7 @@ func (server *Server) apiListProposals(writer http.ResponseWriter, request *http
 		writeAPIError(writer, http.StatusBadRequest, "invalid_query", err.Error(), nil)
 		return
 	}
-	proposals, total, err := db.ListCurriculumProposalsForUser(
+	proposals, total, err := curriculum.ListCurriculumProposalsForUser(
 		server.Database, apiUser(request).ID, apiUser(request).IsAdmin, status, limit, offset,
 	)
 	if err != nil {
@@ -90,14 +88,14 @@ func (server *Server) apiCreateProposal(writer http.ResponseWriter, request *htt
 	if !decodeAPIInput(writer, request, &input) {
 		return
 	}
-	proposal, err := services.CreateCurriculumProposal(
+	proposal, err := curriculum.CreateCurriculumProposal(
 		server.Database, apiUser(request).ID, input.Title, input.Rationale,
 	)
 	if err != nil {
 		server.writeAPICurriculumError(writer, err)
 		return
 	}
-	proposal, err = db.GetCurriculumProposal(server.Database, proposal.ID)
+	proposal, err = curriculum.GetCurriculumProposal(server.Database, proposal.ID)
 	if err != nil {
 		log.Printf("API reload created proposal: %v", err)
 		writeAPIInternalError(writer)
@@ -129,7 +127,7 @@ func (server *Server) apiUpdateProposal(writer http.ResponseWriter, request *htt
 	if !decodeAPIInput(writer, request, &input) {
 		return
 	}
-	if err := services.UpdateCurriculumProposal(
+	if err := curriculum.UpdateCurriculumProposal(
 		server.Database, apiUser(request).ID, proposalID, input.Title, input.Rationale,
 	); err != nil {
 		server.writeAPICurriculumError(writer, err)
@@ -146,7 +144,7 @@ func (server *Server) apiDeleteProposal(writer http.ResponseWriter, request *htt
 	if !ok {
 		return
 	}
-	if err := services.DeleteCurriculumProposal(server.Database, apiUser(request).ID, proposalID); err != nil {
+	if err := curriculum.DeleteCurriculumProposal(server.Database, apiUser(request).ID, proposalID); err != nil {
 		server.writeAPICurriculumError(writer, err)
 		return
 	}
@@ -165,7 +163,7 @@ func (server *Server) apiCreateProposalUnit(writer http.ResponseWriter, request 
 	if !decodeAPIInput(writer, request, &input) {
 		return
 	}
-	unit, err := services.CreateCurriculumUnit(
+	unit, err := curriculum.CreateCurriculumUnit(
 		server.Database, apiUser(request).ID, proposalID, input.Name, input.Content,
 	)
 	if err != nil {
@@ -202,7 +200,7 @@ func (server *Server) apiUpdateProposalUnit(writer http.ResponseWriter, request 
 		writeAPIError(writer, http.StatusBadRequest, "validation_failed", "The request is invalid.", fields)
 		return
 	}
-	if err := services.UpdateCurriculumUnitAndContent(
+	if err := curriculum.UpdateCurriculumUnitAndContent(
 		server.Database, apiUser(request).ID, proposalID, unitID, input.Name, input.Content,
 	); err != nil {
 		server.writeAPICurriculumError(writer, err)
@@ -223,7 +221,7 @@ func (server *Server) apiDeleteProposalUnit(writer http.ResponseWriter, request 
 	if !ok {
 		return
 	}
-	if err := services.DeleteCurriculumUnit(server.Database, apiUser(request).ID, proposalID, unitID); err != nil {
+	if err := curriculum.DeleteCurriculumUnit(server.Database, apiUser(request).ID, proposalID, unitID); err != nil {
 		server.writeAPICurriculumError(writer, err)
 		return
 	}
@@ -246,7 +244,7 @@ func (server *Server) apiAddProposalDependency(writer http.ResponseWriter, reque
 		writeAPIError(writer, http.StatusBadRequest, "validation_failed", "unit_id and prerequisite_id must be positive integers", nil)
 		return
 	}
-	if err := services.AddUnitDependency(server.Database, apiUser(request).ID, proposalID, input.UnitID, input.PrerequisiteID); err != nil {
+	if err := curriculum.AddUnitDependency(server.Database, apiUser(request).ID, proposalID, input.UnitID, input.PrerequisiteID); err != nil {
 		server.writeAPICurriculumError(writer, err)
 		return
 	}
@@ -271,7 +269,7 @@ func (server *Server) apiRemoveProposalDependency(writer http.ResponseWriter, re
 		writeAPIError(writer, http.StatusBadRequest, "invalid_id", "prerequisiteId must be a positive integer", nil)
 		return
 	}
-	if err := services.RemoveUnitDependency(server.Database, apiUser(request).ID, proposalID, unitID, prerequisiteID); err != nil {
+	if err := curriculum.RemoveUnitDependency(server.Database, apiUser(request).ID, proposalID, unitID, prerequisiteID); err != nil {
 		server.writeAPICurriculumError(writer, err)
 		return
 	}
@@ -298,7 +296,7 @@ func (server *Server) apiAddProposalRecognition(writer http.ResponseWriter, requ
 		writeAPIError(writer, http.StatusBadRequest, "validation_failed", err.Error(), nil)
 		return
 	}
-	if err := services.AddCurriculumRecognition(
+	if err := curriculum.AddCurriculumRecognition(
 		server.Database, apiUser(request).ID, proposalID, input.SourceUnitIDs, input.TargetUnitIDs,
 	); err != nil {
 		server.writeAPICurriculumError(writer, err)
@@ -320,7 +318,7 @@ func (server *Server) apiDeleteProposalChange(writer http.ResponseWriter, reques
 		writeAPIError(writer, http.StatusBadRequest, "invalid_id", "changeId must be a positive integer.", nil)
 		return
 	}
-	if err := services.DeleteCurriculumProposalChange(
+	if err := curriculum.DeleteCurriculumProposalChange(
 		server.Database, apiUser(request).ID, proposalID, changeID,
 	); err != nil {
 		server.writeAPICurriculumError(writer, err)
@@ -337,7 +335,7 @@ func (server *Server) apiGetProposalRebase(writer http.ResponseWriter, request *
 	if !ok {
 		return
 	}
-	plan, err := services.PlanCurriculumProposalRebase(request.Context(), server.Database, proposal)
+	plan, err := curriculum.PlanCurriculumProposalRebase(request.Context(), server.Database, proposal)
 	if err != nil {
 		server.writeAPICurriculumError(writer, err)
 		return
@@ -359,7 +357,7 @@ func (server *Server) apiResolveProposalRebase(writer http.ResponseWriter, reque
 	if !decodeAPIInput(writer, request, &input) {
 		return
 	}
-	resolutions := make(map[int64]services.CurriculumProposalRebaseResolution, len(input.Resolutions))
+	resolutions := make(map[int64]curriculum.CurriculumProposalRebaseResolution, len(input.Resolutions))
 	for _, resolution := range input.Resolutions {
 		if resolution.ChangeID <= 0 || resolutions[resolution.ChangeID].Choice != "" {
 			writeAPIError(writer, http.StatusBadRequest, "validation_failed", "resolutions require unique positive change IDs", nil)
@@ -369,11 +367,11 @@ func (server *Server) apiResolveProposalRebase(writer http.ResponseWriter, reque
 			writeAPIError(writer, http.StatusBadRequest, "validation_failed", "resolution choice must be keep, drop or edit", nil)
 			return
 		}
-		resolutions[resolution.ChangeID] = services.CurriculumProposalRebaseResolution{
+		resolutions[resolution.ChangeID] = curriculum.CurriculumProposalRebaseResolution{
 			Choice: resolution.Choice, Content: resolution.Content,
 		}
 	}
-	if err := services.ResolveCurriculumProposalRebase(
+	if err := curriculum.ResolveCurriculumProposalRebase(
 		server.Database, apiUser(request).ID, proposalID, resolutions,
 	); err != nil {
 		server.writeAPICurriculumError(writer, err)
@@ -390,7 +388,7 @@ func (server *Server) apiSubmitProposal(writer http.ResponseWriter, request *htt
 	if !ok {
 		return
 	}
-	if err := services.SubmitCurriculumProposal(server.Database, apiUser(request).ID, proposalID); err != nil {
+	if err := curriculum.SubmitCurriculumProposal(server.Database, apiUser(request).ID, proposalID); err != nil {
 		server.writeAPICurriculumError(writer, err)
 		return
 	}
@@ -405,7 +403,7 @@ func (server *Server) apiAcceptProposal(writer http.ResponseWriter, request *htt
 	if !ok {
 		return
 	}
-	if _, err := services.AcceptCurriculumProposal(server.Database, proposalID); err != nil {
+	if _, err := curriculum.AcceptCurriculumProposal(server.Database, proposalID); err != nil {
 		server.writeAPICurriculumError(writer, err)
 		return
 	}
@@ -420,7 +418,7 @@ func (server *Server) apiRejectProposal(writer http.ResponseWriter, request *htt
 	if !ok {
 		return
 	}
-	if err := services.RejectCurriculumProposal(server.Database, proposalID); err != nil {
+	if err := curriculum.RejectCurriculumProposal(server.Database, proposalID); err != nil {
 		server.writeAPICurriculumError(writer, err)
 		return
 	}
@@ -461,14 +459,14 @@ func apiUnitID(writer http.ResponseWriter, request *http.Request) (int64, bool) 
 	return unitID, true
 }
 
-func (server *Server) apiVisibleProposal(writer http.ResponseWriter, request *http.Request) (*models.CurriculumProposal, bool) {
+func (server *Server) apiVisibleProposal(writer http.ResponseWriter, request *http.Request) (*curriculum.CurriculumProposal, bool) {
 	proposalID, ok := apiProposalID(writer, request)
 	if !ok {
 		return nil, false
 	}
-	proposal, err := services.GetVisibleCurriculumProposal(server.Database, apiUser(request).ID, apiUser(request).IsAdmin, proposalID)
+	proposal, err := curriculum.GetVisibleCurriculumProposal(server.Database, apiUser(request).ID, apiUser(request).IsAdmin, proposalID)
 	if err != nil {
-		if errors.Is(err, services.ErrProposalNotFound) {
+		if errors.Is(err, curriculum.ErrProposalNotFound) {
 			writeAPIError(writer, http.StatusNotFound, "proposal_not_found", "The proposal was not found.", nil)
 			return nil, false
 		}
@@ -479,13 +477,13 @@ func (server *Server) apiVisibleProposal(writer http.ResponseWriter, request *ht
 	return proposal, true
 }
 
-func (server *Server) apiEditableProposal(writer http.ResponseWriter, request *http.Request) (*models.CurriculumProposal, bool) {
+func (server *Server) apiEditableProposal(writer http.ResponseWriter, request *http.Request) (*curriculum.CurriculumProposal, bool) {
 	proposalID, ok := apiProposalID(writer, request)
 	if !ok {
 		return nil, false
 	}
-	proposal, err := services.GetEditableCurriculumProposal(server.Database, apiUser(request).ID, proposalID)
-	if errors.Is(err, services.ErrProposalNotFound) {
+	proposal, err := curriculum.GetEditableCurriculumProposal(server.Database, apiUser(request).ID, proposalID)
+	if errors.Is(err, curriculum.ErrProposalNotFound) {
 		writeAPIError(writer, http.StatusNotFound, "proposal_not_found", "The editable proposal was not found.", nil)
 		return nil, false
 	}
@@ -498,7 +496,7 @@ func (server *Server) apiEditableProposal(writer http.ResponseWriter, request *h
 }
 
 func (server *Server) writeReloadedAPIProposal(writer http.ResponseWriter, proposalID int64, status int) {
-	proposal, err := db.GetCurriculumProposal(server.Database, proposalID)
+	proposal, err := curriculum.GetCurriculumProposal(server.Database, proposalID)
 	if err != nil {
 		log.Printf("API reload proposal: %v", err)
 		writeAPIInternalError(writer)
@@ -512,7 +510,7 @@ func (server *Server) writeReloadedAPIProposal(writer http.ResponseWriter, propo
 }
 
 func (server *Server) writeAPIProposalUnit(ctx context.Context, writer http.ResponseWriter, proposalID, unitID int64, status int) {
-	proposal, err := db.GetCurriculumProposal(server.Database, proposalID)
+	proposal, err := curriculum.GetCurriculumProposal(server.Database, proposalID)
 	if err != nil {
 		log.Printf("API reload proposal unit: %v", err)
 		writeAPIInternalError(writer)
@@ -522,14 +520,14 @@ func (server *Server) writeAPIProposalUnit(ctx context.Context, writer http.Resp
 		writeAPIError(writer, http.StatusNotFound, "proposal_not_found", "The proposal was not found.", nil)
 		return
 	}
-	base, err := services.CurriculumGraphAtProposal(ctx, server.Database, proposal.BaseProposalID)
+	base, err := curriculum.CurriculumGraphAtProposal(ctx, server.Database, proposal.BaseProposalID)
 	if err != nil {
 		log.Printf("API load proposal unit base: %v", err)
 		writeAPIInternalError(writer)
 		return
 	}
-	working := services.CurriculumGraphWithProposal(base, proposal)
-	unit, _, historical, err := services.CurriculumProposalUnit(ctx, server.Database, proposal, unitID)
+	working := curriculum.CurriculumGraphWithProposal(base, proposal)
+	unit, _, historical, err := curriculum.CurriculumProposalUnit(ctx, server.Database, proposal, unitID)
 	if err != nil {
 		log.Printf("API load proposal unit content: %v", err)
 		writeAPIInternalError(writer)
@@ -549,7 +547,7 @@ func (server *Server) writeAPIProposalUnit(ctx context.Context, writer http.Resp
 	writeAPIJSON(writer, status, resource)
 }
 
-func newAPIRebasePlan(plan *services.CurriculumProposalRebasePlan) apiRebasePlan {
+func newAPIRebasePlan(plan *curriculum.CurriculumProposalRebasePlan) apiRebasePlan {
 	resource := apiRebasePlan{
 		Status: plan.Status, AcceptedProposalIDs: []int64{},
 		Conflicts: make([]apiRebaseConflict, 0, len(plan.Conflicts)),
@@ -573,16 +571,16 @@ func newAPIRebasePlan(plan *services.CurriculumProposalRebasePlan) apiRebasePlan
 
 func (server *Server) writeAPICurriculumError(writer http.ResponseWriter, err error) {
 	message, status := curriculumErrorResponse(err)
-	domainCode := services.ClassifyDomainError(err)
+	domainCode := curriculum.ClassifyDomainError(err)
 	code := "validation_failed"
 	switch status {
 	case http.StatusNotFound:
 		code = "not_found"
-		if domainCode == services.DomainErrorProposalNotFound {
+		if domainCode == curriculum.DomainErrorProposalNotFound {
 			code = "proposal_not_found"
-		} else if domainCode == services.DomainErrorUnitNotFound {
+		} else if domainCode == curriculum.DomainErrorUnitNotFound {
 			code = "unit_not_found"
-		} else if domainCode == services.DomainErrorDependencyNotFound {
+		} else if domainCode == curriculum.DomainErrorDependencyNotFound {
 			code = "dependency_not_found"
 		}
 	case http.StatusConflict:

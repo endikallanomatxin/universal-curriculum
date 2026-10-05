@@ -2,8 +2,9 @@ package mcpadapter
 
 import (
 	"time"
-
-	"universal-curriculum/internal/models"
+	"universal-curriculum/internal/domain/curriculum"
+	curriculumgraph "universal-curriculum/internal/domain/curriculum/graph"
+	learning "universal-curriculum/internal/domain/curriculum/learning"
 )
 
 type toolError struct {
@@ -39,7 +40,7 @@ type dependency struct {
 	PrerequisiteID int64 `json:"prerequisite_id"`
 }
 
-type curriculum struct {
+type curriculumDetail struct {
 	ProposalID   *int64       `json:"proposal_id,omitempty"`
 	Units        []unit       `json:"units"`
 	Dependencies []dependency `json:"dependencies"`
@@ -51,7 +52,7 @@ type curriculumOverview struct {
 	Dependencies []dependency  `json:"dependencies"`
 }
 
-func curriculumOverviewRepresentation(graph *models.CurriculumGraph, proposalID *int64) curriculumOverview {
+func curriculumOverviewRepresentation(graph *curriculumgraph.CurriculumGraph, proposalID *int64) curriculumOverview {
 	result := curriculumOverview{
 		ProposalID: proposalID, Units: make([]unitSummary, 0, len(graph.Units)),
 		Dependencies: make([]dependency, 0, len(graph.Dependencies)),
@@ -67,7 +68,7 @@ func curriculumOverviewRepresentation(graph *models.CurriculumGraph, proposalID 
 	return result
 }
 
-func unitRepresentation(model models.Unit, dependencies []models.UnitDependency) unit {
+func unitRepresentation(model curriculumgraph.Unit, dependencies []curriculumgraph.UnitDependency) unit {
 	result := unit{
 		unitSummary: newUnitSummary(model), Content: model.Content,
 		PrerequisiteIDs: []int64{}, DependentIDs: []int64{},
@@ -159,12 +160,12 @@ type rebaseConflict struct {
 	AcceptedProposalIDs []int64 `json:"accepted_proposal_ids"`
 }
 
-func newUnitSummary(model models.Unit) unitSummary {
+func newUnitSummary(model curriculumgraph.Unit) unitSummary {
 	return unitSummary{ID: model.ID, Name: model.Name, Retired: model.Retired}
 }
 
-func curriculumRepresentation(graph *models.CurriculumGraph, proposalID *int64) curriculum {
-	result := curriculum{ProposalID: proposalID, Units: []unit{}, Dependencies: []dependency{}}
+func curriculumRepresentation(graph *curriculumgraph.CurriculumGraph, proposalID *int64) curriculumDetail {
+	result := curriculumDetail{ProposalID: proposalID, Units: []unit{}, Dependencies: []dependency{}}
 	indexes := make(map[int64]int, len(graph.Units))
 	for _, model := range graph.Units {
 		indexes[model.ID] = len(result.Units)
@@ -194,7 +195,7 @@ func curriculumRepresentation(graph *models.CurriculumGraph, proposalID *int64) 
 	return result
 }
 
-func newLearningPath(model models.LearningPath) learningPath {
+func newLearningPath(model learning.LearningPath) learningPath {
 	result := learningPath{
 		ID: model.ID, Name: model.Name, TargetUnits: make([]unitSummary, 0, len(model.Units)),
 		CreatedAt: model.CreatedAt.UTC().Format(time.RFC3339), UpdatedAt: model.UpdatedAt.UTC().Format(time.RFC3339),
@@ -205,7 +206,7 @@ func newLearningPath(model models.LearningPath) learningPath {
 	return result
 }
 
-func newProposal(model models.CurriculumProposal, includeChanges bool) proposal {
+func newProposal(model curriculum.CurriculumProposal, includeChanges bool) proposal {
 	result := proposal{
 		ID: model.ID, Title: model.Title, Rationale: model.Rationale, Status: model.Status,
 		BaseProposalID: model.BaseProposalID, AuthorIDs: append([]int64{}, model.AuthorIDs...),

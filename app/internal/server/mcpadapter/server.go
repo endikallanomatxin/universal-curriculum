@@ -10,11 +10,12 @@ import (
 	"strconv"
 	"strings"
 
+	"universal-curriculum/internal/platform/identity"
+
 	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/modelcontextprotocol/go-sdk/auth"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"universal-curriculum/internal/db"
-	"universal-curriculum/internal/models"
+
 	"universal-curriculum/internal/server/appinfo"
 )
 
@@ -50,9 +51,9 @@ func NewHandler(database *sql.DB, baseURL string) http.Handler {
 		PropagateRequestCancellation: true,
 	})
 	verifier := func(_ context.Context, token string, _ *http.Request) (*auth.TokenInfo, error) {
-		user, err := db.AuthenticateAPIToken(database, token)
+		user, err := identity.AuthenticateAPIToken(database, token)
 		if err == nil && user == nil {
-			user, err = db.AuthenticateOAuthAccessToken(database, token, resourceURL)
+			user, err = identity.AuthenticateOAuthAccessToken(database, token, resourceURL)
 		}
 		if err != nil {
 			log.Printf("authenticate MCP token: %v", err)
@@ -119,20 +120,20 @@ func newPermissionServer(application *adapter, contributor, admin bool) *mcp.Ser
 	return server
 }
 
-func userFromTokenInfo(info *auth.TokenInfo) *models.User {
+func userFromTokenInfo(info *auth.TokenInfo) *identity.User {
 	if info == nil {
-		return &models.User{}
+		return &identity.User{}
 	}
-	user, _ := info.Extra["user"].(*models.User)
+	user, _ := info.Extra["user"].(*identity.User)
 	if user == nil {
-		return &models.User{}
+		return &identity.User{}
 	}
 	return user
 }
 
-func userFromRequest(request *mcp.CallToolRequest) *models.User {
+func userFromRequest(request *mcp.CallToolRequest) *identity.User {
 	if request == nil || request.Extra == nil {
-		return &models.User{}
+		return &identity.User{}
 	}
 	return userFromTokenInfo(request.Extra.TokenInfo)
 }
@@ -198,7 +199,7 @@ func internalFailure[T any](operation string, err error) (*mcp.CallToolResult, t
 	return failed[T]("internal_error", "The operation could not be completed.", nil)
 }
 
-func requireAdmin[T any](request *mcp.CallToolRequest) (*mcp.CallToolResult, toolOutput[T], error, *models.User) {
+func requireAdmin[T any](request *mcp.CallToolRequest) (*mcp.CallToolResult, toolOutput[T], error, *identity.User) {
 	user := userFromRequest(request)
 	if user.IsAdmin {
 		return nil, toolOutput[T]{}, nil, user
@@ -207,7 +208,7 @@ func requireAdmin[T any](request *mcp.CallToolRequest) (*mcp.CallToolResult, too
 	return result, output, err, nil
 }
 
-func requireContributor[T any](request *mcp.CallToolRequest) (*mcp.CallToolResult, toolOutput[T], error, *models.User) {
+func requireContributor[T any](request *mcp.CallToolRequest) (*mcp.CallToolResult, toolOutput[T], error, *identity.User) {
 	user := userFromRequest(request)
 	if user.CanContribute() {
 		return nil, toolOutput[T]{}, nil, user

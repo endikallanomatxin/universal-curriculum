@@ -3,12 +3,13 @@ package server
 import (
 	"strconv"
 	"strings"
-
-	"universal-curriculum/internal/models"
+	curriculumgraph "universal-curriculum/internal/domain/curriculum/graph"
+	learning "universal-curriculum/internal/domain/curriculum/learning"
+	"universal-curriculum/internal/server/graphview"
 )
 
 type curriculumGraphNodeView struct {
-	models.CurriculumGraphNode
+	graphview.CurriculumGraphNode
 	NavigateURL        string
 	ContentURL         string
 	ProposalState      string
@@ -35,14 +36,14 @@ type unitCompletionUpdateView struct {
 }
 
 type curriculumGraphEdgeView struct {
-	models.CurriculumGraphEdge
+	graphview.CurriculumGraphEdge
 	ProposalState string
 }
 
 type curriculumGraphView struct {
 	IDPrefix    string
 	Description string
-	Layout      *models.CurriculumGraphLayout
+	Layout      *graphview.CurriculumGraphLayout
 	Nodes       []curriculumGraphNodeView
 	Edges       []curriculumGraphEdgeView
 }
@@ -81,10 +82,10 @@ func curriculumUnitURLs(
 func newCurriculumGraphView(
 	idPrefix string,
 	description string,
-	layout *models.CurriculumGraphLayout,
-	focusedUnit *models.Unit,
+	layout *graphview.CurriculumGraphLayout,
+	focusedUnit *curriculumgraph.Unit,
 	targetUnitIDs map[int64]bool,
-	completionStatuses map[int64]models.UnitCompletionStatus,
+	completionStatuses map[int64]learning.UnitCompletionStatus,
 	hasProgress bool,
 	navigateURL func(int64) string,
 	contentURL func(int64) string,
@@ -121,7 +122,7 @@ func newCurriculumGraphView(
 func newUnitNavigationSearchView(
 	id string,
 	label string,
-	units []models.Unit,
+	units []curriculumgraph.Unit,
 	unitURL func(int64) string,
 ) unitNavigationSearchView {
 	view := unitNavigationSearchView{

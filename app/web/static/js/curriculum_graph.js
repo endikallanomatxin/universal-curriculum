@@ -50,21 +50,31 @@
     }
 
     function draw() {
-      const sampleAnchor = root.querySelector("[data-curriculum-anchor]");
-      const anchorWidth = sampleAnchor ? sampleAnchor.getBoundingClientRect().width : 12;
-      const laneSpacing = Math.ceil(anchorWidth / 2 + 9);
-      const contentGap = parseFloat(getComputedStyle(root).getPropertyValue("--curriculum-content-gap")) || 2;
-      const boundaryGutter = boundaries.some(function (boundary) {
-        return boundary.direction === "dependents";
-      }) ? 34 : 0;
+      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+      const anchorWidth = (root.clientWidth <= 32 * rem ? 1.1 : 1.2) * rem;
+      const preferredLaneSpacing = Math.ceil(anchorWidth + 9);
+      const rootStyle = getComputedStyle(root);
+      const preferredBoundaryGutter = boundaries.length > 0 ? 22 : 0;
       const nodeLaneCount = Math.max(1, ...Array.from(nodes.values()).map(function (item) {
         return (Number(item.dataset.nodeLane) || 0) + 1;
       }));
-      const graphWidth = 8 + contentGap + Math.ceil(anchorWidth) +
-        (nodeLaneCount - 1) * laneSpacing + boundaryGutter;
+      const row = root.querySelector(".curriculum-graph__row");
+      const rowStyle = row ? getComputedStyle(row) : null;
+      const item = root.querySelector(".curriculum-graph__item");
+      const currentGraphWidth = item ? parseFloat(getComputedStyle(item).gridTemplateColumns) : 0;
+      const rowPadding = rowStyle ? Math.max(0, parseFloat(rowStyle.paddingLeft) - currentGraphWidth) + parseFloat(rowStyle.paddingRight) : 72;
+      const labelMinimum = parseFloat(rootStyle.getPropertyValue("--curriculum-label-min-width")) * rem || 14 * rem;
+      const usableWidth = Math.max(0, root.clientWidth - rowPadding);
+      // Reserve readable text first; exceptionally narrow panels share the
+      // available width instead of imposing a minimum wider than the panel.
+      const labelWidth = Math.min(labelMinimum, Math.max(0, usableWidth - 8 - anchorWidth - 2 * preferredBoundaryGutter));
+      const graphBudget = Math.max(0, usableWidth - labelWidth);
+      const fixedGraphWidth = 8 + anchorWidth + 2 * preferredBoundaryGutter;
+      const graphWidth = Math.min(graphBudget, fixedGraphWidth + (nodeLaneCount - 1) * preferredLaneSpacing);
+      const laneSpacing = nodeLaneCount > 1 ? Math.max(0, graphWidth - fixedGraphWidth) / (nodeLaneCount - 1) : preferredLaneSpacing;
       root.style.setProperty("--curriculum-graph-width", graphWidth + "px");
       root.style.setProperty("--curriculum-lane-spacing", laneSpacing + "px");
-      root.style.setProperty("--curriculum-boundary-gutter", boundaryGutter + "px");
+      root.style.setProperty("--curriculum-boundary-gutter", preferredBoundaryGutter + "px");
 
       window.requestAnimationFrame(function () {
         const layoutBox = layout.getBoundingClientRect();
@@ -466,7 +476,7 @@
           const nodeEdgeX = point.x + (isPrerequisite ? -point.width / 2 : point.width / 2);
           const outerX = isPrerequisite
             ? 4
-            : Math.max(nodeEdgeX + 16, graphWidth - 4);
+            : graphWidth - 4;
           const y = point.y;
           const startX = isPrerequisite ? outerX : nodeEdgeX;
           const endX = isPrerequisite ? nodeEdgeX : outerX;
@@ -600,7 +610,7 @@
       if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
     });
 
-    if (window.ResizeObserver) new ResizeObserver(scheduleDraw).observe(layout);
+    if (window.ResizeObserver) new ResizeObserver(scheduleDraw).observe(root);
     else window.addEventListener("resize", scheduleDraw);
     scheduleDraw();
   }
