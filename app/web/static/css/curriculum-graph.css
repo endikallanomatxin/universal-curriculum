@@ -170,7 +170,7 @@
   grid-row: 1;
   height: 1.2rem;
   justify-self: end;
-  margin-right: calc(var(--curriculum-content-gap) + var(--curriculum-boundary-gutter) + var(--curriculum-node-lane) * var(--curriculum-lane-spacing));
+  margin-right: calc(4px + var(--curriculum-boundary-gutter) + var(--curriculum-node-lane) * var(--curriculum-lane-spacing));
   width: 1.2rem;
   z-index: 4;
 }

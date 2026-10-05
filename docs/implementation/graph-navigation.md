@@ -146,3 +146,7 @@ normal size. The layout must not introduce horizontal
 overflow. Exceptionally narrow panels use the space left after the node and boundary
 gutters for names when 14rem cannot fit; names wrap within that space. The renderer observes
 the graph viewport so resizing panes recalculates the geometry.
+
+Boundary arrows reserve equal gutters on both sides of the graph. In a
+single-lane frontier, nodes are centered between the incoming and outgoing
+arrow endpoints, including when only one direction has hidden relations.
