@@ -5,15 +5,15 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-
 	"universal-curriculum/internal/domain/curriculum"
+	curriculumgraph "universal-curriculum/internal/domain/curriculum/graph"
 	"universal-curriculum/internal/server/graphview"
 )
 
 type curriculumUnitView struct {
-	curriculum.Unit
-	Prerequisites   []curriculum.Unit
-	Dependents      []curriculum.Unit
+	curriculumgraph.Unit
+	Prerequisites   []curriculumgraph.Unit
+	Dependents      []curriculumgraph.Unit
 	Lane            float64
 	HasContentDiff  bool
 	PreviousContent string
@@ -23,11 +23,11 @@ type curriculumUnitView struct {
 type curriculumModificationPageData struct {
 	userPageData
 	Units                   []curriculumUnitView
-	Dependencies            []curriculum.UnitDependency
+	Dependencies            []curriculumgraph.UnitDependency
 	Graph                   *graphview.CurriculumGraphLayout
 	GraphView               curriculumGraphView
 	GraphSearch             unitNavigationSearchView
-	FocusedUnit             *curriculum.Unit
+	FocusedUnit             *curriculumgraph.Unit
 	ContentUnit             *curriculumUnitView
 	DraftProposals          []curriculumDraftProposalView
 	ReviewedProposals       []curriculum.CurriculumProposal
@@ -148,7 +148,7 @@ func applyUnitContentDiff(unit *curriculumUnitView, proposal *curriculum.Curricu
 	}
 }
 
-func curriculumUnitRelations(graph *curriculum.CurriculumGraph, unitID int64) (prerequisites, dependents []curriculum.Unit) {
+func curriculumUnitRelations(graph *curriculumgraph.CurriculumGraph, unitID int64) (prerequisites, dependents []curriculumgraph.Unit) {
 	if graph == nil {
 		return nil, nil
 	}
@@ -167,17 +167,17 @@ func curriculumUnitRelations(graph *curriculum.CurriculumGraph, unitID int64) (p
 	return prerequisites, dependents
 }
 
-func curriculumGraphWithProposal(graph *curriculum.CurriculumGraph, proposal *curriculum.CurriculumProposal) *curriculum.CurriculumGraph {
+func curriculumGraphWithProposal(graph *curriculumgraph.CurriculumGraph, proposal *curriculum.CurriculumProposal) *curriculumgraph.CurriculumGraph {
 	return curriculum.CurriculumGraphWithProposal(graph, proposal)
 }
 
-func curriculumGraphWithRemovedDependencies(working, published *curriculum.CurriculumGraph, proposal *curriculum.CurriculumProposal) *curriculum.CurriculumGraph {
+func curriculumGraphWithRemovedDependencies(working, published *curriculumgraph.CurriculumGraph, proposal *curriculum.CurriculumProposal) *curriculumgraph.CurriculumGraph {
 	if working == nil || proposal == nil {
 		return working
 	}
 	visual := working.Clone()
-	publishedDependencies := make(map[[2]int64]curriculum.UnitDependency)
-	publishedUnits := make(map[int64]curriculum.Unit)
+	publishedDependencies := make(map[[2]int64]curriculumgraph.UnitDependency)
+	publishedUnits := make(map[int64]curriculumgraph.Unit)
 	if published != nil {
 		for _, unit := range published.Units {
 			publishedUnits[unit.ID] = unit
@@ -208,7 +208,7 @@ func curriculumGraphWithRemovedDependencies(working, published *curriculum.Curri
 		key := [2]int64{*change.PrerequisiteID, change.UnitID}
 		dependency, exists := publishedDependencies[key]
 		if !exists {
-			dependency = curriculum.UnitDependency{PrerequisiteID: key[0], UnitID: key[1]}
+			dependency = curriculumgraph.UnitDependency{PrerequisiteID: key[0], UnitID: key[1]}
 		}
 		if !visual.HasDependency(key[1], key[0]) {
 			visual.Dependencies = append(visual.Dependencies, dependency)
@@ -300,7 +300,7 @@ func applyProposalGraphStates(view *curriculumGraphView, proposal *curriculum.Cu
 	}
 }
 
-func applyCurriculumChangeLabels(proposal *curriculum.CurriculumProposal, graph *curriculum.CurriculumGraph) {
+func applyCurriculumChangeLabels(proposal *curriculum.CurriculumProposal, graph *curriculumgraph.CurriculumGraph) {
 	if proposal == nil || graph == nil {
 		return
 	}
@@ -472,11 +472,11 @@ func visibleRebaseProposal(plan *curriculum.CurriculumProposalRebasePlan, propos
 	return nil
 }
 
-func curriculumUnitViews(graph *curriculum.CurriculumGraph, layout *graphview.CurriculumGraphLayout) []curriculumUnitView {
+func curriculumUnitViews(graph *curriculumgraph.CurriculumGraph, layout *graphview.CurriculumGraphLayout) []curriculumUnitView {
 	if graph == nil {
 		return nil
 	}
-	unitsByID := make(map[int64]curriculum.Unit, len(graph.Units))
+	unitsByID := make(map[int64]curriculumgraph.Unit, len(graph.Units))
 	viewsByID := make(map[int64]*curriculumUnitView, len(graph.Units))
 	views := make([]curriculumUnitView, len(graph.Units))
 	for index, unit := range graph.Units {

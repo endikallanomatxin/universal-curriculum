@@ -1,14 +1,13 @@
-package curriculum
+package learning
 
 import (
 	"database/sql"
-	"errors"
 	"fmt"
+
+	curriculumgraph "universal-curriculum/internal/domain/curriculum/graph"
 
 	pgdatabase "universal-curriculum/internal/infrastructure/database"
 )
-
-var ErrUnitNotFound = errors.New("curriculum unit not found")
 
 func CompletedUnitIDs(q pgdatabase.QueryExecutor, userID int64) (map[int64]bool, error) {
 	statuses, err := UnitCompletionStatuses(q, userID)
@@ -109,7 +108,7 @@ func SetUnitCompleted(database *sql.DB, userID, unitID int64, completed bool) er
 		return fmt.Errorf("begin curriculum progress change: %w", err)
 	}
 	defer tx.Rollback()
-	if _, err := LockCurrentCurriculumProposalShared(tx); err != nil {
+	if _, err := curriculumgraph.LockCurrentCurriculumProposalShared(tx); err != nil {
 		return err
 	}
 	if completed {
@@ -118,7 +117,7 @@ func SetUnitCompleted(database *sql.DB, userID, unitID int64, completed bool) er
 			return fmt.Errorf("validate completed curriculum unit: %w", err)
 		}
 		if !exists {
-			return ErrUnitNotFound
+			return curriculumgraph.ErrUnitNotFound
 		}
 	}
 	if !completed {

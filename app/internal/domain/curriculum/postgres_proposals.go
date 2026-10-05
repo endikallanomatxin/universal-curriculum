@@ -7,38 +7,12 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	curriculumgraph "universal-curriculum/internal/domain/curriculum/graph"
 
 	pgdatabase "universal-curriculum/internal/infrastructure/database"
 
 	"github.com/lib/pq"
 )
-
-func LockCurrentCurriculumProposal(q pgdatabase.QueryExecutor) (*int64, error) {
-	return currentCurriculumProposalID(q, "FOR UPDATE", "lock curriculum projection")
-}
-
-func LockCurrentCurriculumProposalShared(q pgdatabase.QueryExecutor) (*int64, error) {
-	return currentCurriculumProposalID(q, "FOR SHARE", "share curriculum projection")
-}
-
-func GetCurrentCurriculumProposalID(q pgdatabase.QueryExecutor) (*int64, error) {
-	return currentCurriculumProposalID(q, "", "get curriculum projection")
-}
-
-func currentCurriculumProposalID(q pgdatabase.QueryExecutor, lock, operation string) (*int64, error) {
-	var proposalID sql.NullInt64
-	if err := q.QueryRow(`
-		SELECT proposal_id
-		FROM curriculum_projection_state
-		WHERE singleton = TRUE
-	` + lock).Scan(&proposalID); err != nil {
-		return nil, fmt.Errorf("%s: %w", operation, err)
-	}
-	if !proposalID.Valid {
-		return nil, nil
-	}
-	return &proposalID.Int64, nil
-}
 
 func LockCurriculumProposal(q pgdatabase.QueryExecutor, proposalID int64) (bool, error) {
 	var id int64
@@ -130,7 +104,7 @@ func GetCurriculumUnitAtProposal(
 	ctx context.Context,
 	q pgdatabase.ContextualQueryExecutor,
 	proposalID, unitID int64,
-) (*Unit, error) {
+) (*curriculumgraph.Unit, error) {
 	rows, err := q.QueryContext(ctx, `
 		WITH RECURSIVE lineage AS (
 			SELECT id, base_proposal_id, 0 AS depth
@@ -160,7 +134,7 @@ func GetCurriculumUnitAtProposal(
 		return nil, fmt.Errorf("load curriculum unit history: %w", err)
 	}
 	defer rows.Close()
-	var unit *Unit
+	var unit *curriculumgraph.Unit
 	for rows.Next() {
 		var kind, name, content string
 		if err := rows.Scan(&kind, &name, &content); err != nil {
@@ -168,7 +142,7 @@ func GetCurriculumUnitAtProposal(
 		}
 		switch kind {
 		case "create_unit":
-			unit = &Unit{ID: unitID, Name: name, Content: content}
+			unit = &curriculumgraph.Unit{ID: unitID, Name: name, Content: content}
 		case "rename_unit":
 			if unit != nil {
 				unit.Name = name
@@ -191,7 +165,7 @@ func GetCurriculumUnitDependenciesAtProposal(
 	ctx context.Context,
 	q pgdatabase.ContextualQueryExecutor,
 	proposalID, unitID int64,
-) ([]UnitDependency, error) {
+) ([]curriculumgraph.UnitDependency, error) {
 	rows, err := q.QueryContext(ctx, `
 		WITH RECURSIVE lineage AS (
 			SELECT id, base_proposal_id, 0 AS depth
@@ -245,9 +219,9 @@ func GetCurriculumUnitDependenciesAtProposal(
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterate curriculum unit dependency history: %w", err)
 	}
-	dependencies := make([]UnitDependency, 0, len(edges))
+	dependencies := make([]curriculumgraph.UnitDependency, 0, len(edges))
 	for edge := range edges {
-		dependencies = append(dependencies, UnitDependency{UnitID: edge[0], PrerequisiteID: edge[1]})
+		dependencies = append(dependencies, curriculumgraph.UnitDependency{UnitID: edge[0], PrerequisiteID: edge[1]})
 	}
 	sort.Slice(dependencies, func(i, j int) bool {
 		if dependencies[i].UnitID == dependencies[j].UnitID {
@@ -262,7 +236,7 @@ func GetCurriculumGraphAtProposal(
 	ctx context.Context,
 	q pgdatabase.ContextualQueryExecutor,
 	proposalID int64,
-) (*CurriculumGraph, error) {
+) (*curriculumgraph.CurriculumGraph, error) {
 	rows, err := q.QueryContext(ctx, `
 		WITH RECURSIVE lineage AS (
 			SELECT id, base_proposal_id, 0 AS depth
@@ -296,7 +270,7 @@ func GetCurriculumGraphAtProposal(
 		return nil, fmt.Errorf("load historical curriculum graph: %w", err)
 	}
 	defer rows.Close()
-	units := make(map[int64]Unit)
+	units := make(map[int64]curriculumgraph.Unit)
 	dependencies := make(map[[2]int64]bool)
 	for rows.Next() {
 		var kind, name string
@@ -306,7 +280,7 @@ func GetCurriculumGraphAtProposal(
 		}
 		switch kind {
 		case "create_unit":
-			units[unitID] = Unit{ID: unitID, Name: name}
+			units[unitID] = curriculumgraph.Unit{ID: unitID, Name: name}
 		case "rename_unit":
 			if unit, exists := units[unitID]; exists {
 				unit.Name = name
@@ -328,7 +302,7 @@ func GetCurriculumGraphAtProposal(
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterate historical curriculum graph: %w", err)
 	}
-	graph := &CurriculumGraph{Units: make([]Unit, 0, len(units))}
+	graph := &curriculumgraph.CurriculumGraph{Units: make([]curriculumgraph.Unit, 0, len(units))}
 	for _, unit := range units {
 		graph.Units = append(graph.Units, unit)
 	}
@@ -345,7 +319,7 @@ func GetCurriculumGraphAtProposal(
 		if !dependentExists || !prerequisiteExists {
 			continue
 		}
-		graph.Dependencies = append(graph.Dependencies, UnitDependency{
+		graph.Dependencies = append(graph.Dependencies, curriculumgraph.UnitDependency{
 			UnitID: edge[0], UnitName: dependent.Name,
 			PrerequisiteID: edge[1], PrerequisiteName: prerequisite.Name,
 		})

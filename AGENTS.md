@@ -6,8 +6,10 @@ The Go module lives in `app`. Packages are organized by domain following
 `docs/implementation/package-dependencies.md`; read it before moving code or
 adding an internal dependency.
 
-- `internal/domain/curriculum` owns curriculum models, rules, workflows,
-  raw PostgreSQL and curriculum-dependent progress and learning paths.
+- `internal/domain/curriculum` owns proposals, history and atomic publication.
+  Its `graph` subpackage owns graph models, published reads and projection locks;
+  `learning` owns progress, evidence, paths and recommendations. Dependencies flow
+  from the parent to both children and from `learning` to `graph`, never upward.
 - `internal/platform/identity` owns accounts, credentials, access flags,
   invitations, sessions, tokens and authentication workflows.
 - Domain packages are cohesive verticals, not nested models/services/db layers.

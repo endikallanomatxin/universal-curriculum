@@ -7,8 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-
 	"universal-curriculum/internal/domain/curriculum"
+	curriculumgraph "universal-curriculum/internal/domain/curriculum/graph"
 	"universal-curriculum/internal/platform/identity"
 	"universal-curriculum/internal/server/graphview"
 )
@@ -364,13 +364,13 @@ func TestCurriculumProposalRendersRecognitionWorkflowAndPublishWarning(t *testin
 			Changes: []curriculum.CurriculumProposalChange{{
 				ID: 13, Kind: "recognition",
 				Recognition: &curriculum.Recognition{
-					Sources: []curriculum.Unit{{ID: 1, Name: "Old foundations"}},
-					Targets: []curriculum.Unit{{ID: 2, Name: "New foundations"}},
+					Sources: []curriculumgraph.Unit{{ID: 1, Name: "Old foundations"}},
+					Targets: []curriculumgraph.Unit{{ID: 2, Name: "New foundations"}},
 				},
 			}},
 		},
-		"RecognitionSources": []curriculum.Unit{{ID: 1, Name: "Old foundations"}},
-		"RecognitionTargets": []curriculum.Unit{{ID: 2, Name: "New foundations"}},
+		"RecognitionSources": []curriculumgraph.Unit{{ID: 1, Name: "Old foundations"}},
+		"RecognitionTargets": []curriculumgraph.Unit{{ID: 2, Name: "New foundations"}},
 		"PublishWarning":     "One unit has no recognized successor. Publish anyway?",
 	})
 
@@ -606,8 +606,8 @@ func TestCurriculumProposalRendersRebaseResolutionInUnifiedWorkspace(t *testing.
 			Status: curriculum.ProposalRebaseNeedsReview,
 			Conflicts: []curriculum.CurriculumProposalRebaseConflict{{
 				Change:       change,
-				AcceptedUnit: &curriculum.Unit{ID: 7, Name: "Energy", Content: "Accepted energy content."},
-				Units:        []curriculum.Unit{{ID: 7, Name: "Energy"}},
+				AcceptedUnit: &curriculumgraph.Unit{ID: 7, Name: "Energy", Content: "Accepted energy content."},
+				Units:        []curriculumgraph.Unit{{ID: 7, Name: "Energy"}},
 				AcceptedWork: []curriculum.CurriculumProposalRebaseAcceptedWork{{
 					Proposal: curriculum.CurriculumProposal{ID: 11, Title: "Update physics", Status: "accepted"},
 					Changes:  []curriculum.CurriculumProposalChange{{ID: 30, Kind: "update_content", UnitID: 7, UnitName: "Energy"}},

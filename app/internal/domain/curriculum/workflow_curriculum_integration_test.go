@@ -4,7 +4,8 @@ import (
 	"context"
 	"errors"
 	"testing"
-
+	curriculumgraph "universal-curriculum/internal/domain/curriculum/graph"
+	learning "universal-curriculum/internal/domain/curriculum/learning"
 	"universal-curriculum/internal/testutil"
 )
 
@@ -120,7 +121,7 @@ func TestCurriculumProposalCollectsChangesAndPublishesAtomically(t *testing.T) {
 		t.Fatalf("cycle between proposed units error = %v, want %v", err, ErrDependencyCycle)
 	}
 	// Draft changes do not mutate the published projection.
-	graph, err := GetCurriculumGraphWithContent(database)
+	graph, err := curriculumgraph.GetCurriculumGraphWithContent(database)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -132,7 +133,7 @@ func TestCurriculumProposalCollectsChangesAndPublishesAtomically(t *testing.T) {
 	if _, err := submitAndAcceptCurriculumProposal(database, authorID, proposal.ID); err != nil {
 		t.Fatal(err)
 	}
-	overview, err := GetCurriculumGraph(database)
+	overview, err := curriculumgraph.GetCurriculumGraph(database)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -140,13 +141,13 @@ func TestCurriculumProposalCollectsChangesAndPublishesAtomically(t *testing.T) {
 		!overview.Units[0].CreatedAt.IsZero() || !overview.Units[1].UpdatedAt.IsZero() || len(overview.Dependencies) != 1 {
 		t.Fatalf("lightweight curriculum graph = %#v", overview)
 	}
-	learningPath, err := CreateLearningPath(
+	learningPath, err := learning.CreateLearningPath(
 		database, authorID, "Algebra goal", []int64{algebra.ID},
 	)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := SetUnitCompleted(database, authorID, foundations.ID, true); err != nil {
+	if err := learning.SetUnitCompleted(database, authorID, foundations.ID, true); err != nil {
 		t.Fatal(err)
 	}
 	invalidProposal, err := CreateCurriculumProposal(
@@ -321,18 +322,18 @@ func TestCurriculumProposalCollectsChangesAndPublishesAtomically(t *testing.T) {
 	if _, err := submitAndAcceptCurriculumProposal(database, authorID, staleProposal.ID); err != nil {
 		t.Fatalf("publish automatically rebased proposal: %v", err)
 	}
-	graph, err = GetCurriculumGraphWithContent(database)
+	graph, err = curriculumgraph.GetCurriculumGraphWithContent(database)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(graph.Units) != 2 || len(graph.Dependencies) != 1 {
 		t.Fatalf("unexpected published graph: %#v", graph)
 	}
-	completedUnitIDs, err := CompletedUnitIDs(database, authorID)
+	completedUnitIDs, err := learning.CompletedUnitIDs(database, authorID)
 	if err != nil || !completedUnitIDs[foundations.ID] {
 		t.Fatalf("curriculum publication did not preserve completion: ids=%v err=%v", completedUnitIDs, err)
 	}
-	persistedPath, err := GetLearningPath(database, authorID, learningPath.ID)
+	persistedPath, err := learning.GetLearningPath(database, authorID, learningPath.ID)
 	if err != nil || persistedPath == nil || len(persistedPath.Units) != 1 || persistedPath.Units[0].ID != algebra.ID {
 		t.Fatalf("curriculum rebuild did not preserve the learning path: path=%#v err=%v", persistedPath, err)
 	}
@@ -343,10 +344,10 @@ func TestCurriculumProposalCollectsChangesAndPublishesAtomically(t *testing.T) {
 	if _, err := database.Exec(`DELETE FROM curriculum_proposals WHERE id = $1`, proposal.ID); err == nil {
 		t.Fatal("accepted proposal was deleted")
 	}
-	if err := SetUnitCompleted(database, authorID, foundations.ID, false); err != nil {
+	if err := learning.SetUnitCompleted(database, authorID, foundations.ID, false); err != nil {
 		t.Fatal(err)
 	}
-	completedUnitIDs, err = CompletedUnitIDs(database, authorID)
+	completedUnitIDs, err = learning.CompletedUnitIDs(database, authorID)
 	if err != nil || completedUnitIDs[foundations.ID] {
 		t.Fatalf("unit remained completed after returning it to pending: ids=%v err=%v", completedUnitIDs, err)
 	}
@@ -358,7 +359,7 @@ func TestCurriculumProposalCollectsChangesAndPublishesAtomically(t *testing.T) {
 		t.Fatalf("direct completion count = %d err=%v, want no row after returning to pending", completionCount, err)
 	}
 
-	if err := SetUnitCompleted(database, authorID, algebra.ID, true); err != nil {
+	if err := learning.SetUnitCompleted(database, authorID, algebra.ID, true); err != nil {
 		t.Fatal(err)
 	}
 	var creationChangeID, completionProposalID int64
@@ -412,8 +413,8 @@ func TestCurriculumProposalCollectsChangesAndPublishesAtomically(t *testing.T) {
 		normalizedRetirement.Changes[1].Recognition.Targets[0].ID != replacement.ID {
 		t.Fatalf("unit deletion did not remove superseded changes: proposal=%#v err=%v", normalizedRetirement, err)
 	}
-	if err := UpdateCurriculumUnit(database, authorID, retirement.ID, algebra.ID, "Renamed after deletion"); err != ErrUnitNotFound {
-		t.Fatalf("rename deleted unit error = %v, want %v", err, ErrUnitNotFound)
+	if err := UpdateCurriculumUnit(database, authorID, retirement.ID, algebra.ID, "Renamed after deletion"); err != curriculumgraph.ErrUnitNotFound {
+		t.Fatalf("rename deleted unit error = %v, want %v", err, curriculumgraph.ErrUnitNotFound)
 	}
 	if _, err := submitAndAcceptCurriculumProposal(database, authorID, retirement.ID); err != nil {
 		t.Fatal(err)
@@ -424,26 +425,26 @@ func TestCurriculumProposalCollectsChangesAndPublishesAtomically(t *testing.T) {
 	`, recognitionChangeID); err == nil {
 		t.Fatal("accepted recognition target was deleted")
 	}
-	persistedPath, err = GetLearningPath(database, authorID, learningPath.ID)
+	persistedPath, err = learning.GetLearningPath(database, authorID, learningPath.ID)
 	if err != nil || persistedPath == nil || len(persistedPath.Units) != 1 ||
 		persistedPath.Units[0].ID != replacement.ID || persistedPath.Units[0].Retired {
 		t.Fatalf("recognition did not migrate the learning path target: path=%#v err=%v", persistedPath, err)
 	}
-	completedUnitIDs, err = CompletedUnitIDs(database, authorID)
+	completedUnitIDs, err = learning.CompletedUnitIDs(database, authorID)
 	if err != nil || !completedUnitIDs[algebra.ID] || !completedUnitIDs[replacement.ID] {
 		t.Fatalf("retiring a unit did not preserve and recognition progress: ids=%v err=%v", completedUnitIDs, err)
 	}
-	completionStatuses, err := UnitCompletionStatuses(database, authorID)
+	completionStatuses, err := learning.UnitCompletionStatuses(database, authorID)
 	if err != nil ||
 		!completionStatuses[algebra.ID].Direct ||
 		completionStatuses[replacement.ID].Direct ||
 		!completionStatuses[replacement.ID].Recognized {
 		t.Fatalf("direct and recognized progress were conflated: statuses=%v err=%v", completionStatuses, err)
 	}
-	if err := SetUnitCompleted(database, authorID, foundations.ID, true); err != nil {
+	if err := learning.SetUnitCompleted(database, authorID, foundations.ID, true); err != nil {
 		t.Fatal(err)
 	}
-	if err := SetUnitCompleted(database, coauthorID, replacement.ID, true); err != nil {
+	if err := learning.SetUnitCompleted(database, coauthorID, replacement.ID, true); err != nil {
 		t.Fatal(err)
 	}
 	var sameProposalUserID int64
@@ -452,7 +453,7 @@ func TestCurriculumProposalCollectsChangesAndPublishesAtomically(t *testing.T) {
 	`).Scan(&sameProposalUserID); err != nil {
 		t.Fatal(err)
 	}
-	if err := SetUnitCompleted(database, sameProposalUserID, foundations.ID, true); err != nil {
+	if err := learning.SetUnitCompleted(database, sameProposalUserID, foundations.ID, true); err != nil {
 		t.Fatal(err)
 	}
 	advancedProposal, err := CreateCurriculumProposal(
@@ -479,7 +480,7 @@ func TestCurriculumProposalCollectsChangesAndPublishesAtomically(t *testing.T) {
 	); err != nil {
 		t.Fatal(err)
 	}
-	activeRecognitionPath, err := CreateLearningPath(
+	activeRecognitionPath, err := learning.CreateLearningPath(
 		database, sameProposalUserID, "Foundations goal", []int64{foundations.ID},
 	)
 	if err != nil {
@@ -488,7 +489,7 @@ func TestCurriculumProposalCollectsChangesAndPublishesAtomically(t *testing.T) {
 	if _, err := submitAndAcceptCurriculumProposal(database, authorID, advancedProposal.ID); err != nil {
 		t.Fatal(err)
 	}
-	persistedPath, err = GetLearningPath(database, sameProposalUserID, activeRecognitionPath.ID)
+	persistedPath, err = learning.GetLearningPath(database, sameProposalUserID, activeRecognitionPath.ID)
 	if err != nil || persistedPath == nil || len(persistedPath.Units) != 3 {
 		t.Fatalf("active recognition sources and targets were not preserved in the learning path: path=%#v err=%v", persistedPath, err)
 	}
@@ -499,11 +500,11 @@ func TestCurriculumProposalCollectsChangesAndPublishesAtomically(t *testing.T) {
 	if !pathTargetIDs[foundations.ID] || !pathTargetIDs[replacement.ID] || !pathTargetIDs[advanced.ID] {
 		t.Fatalf("recognition did not add every target for a path containing one merge source: ids=%v", pathTargetIDs)
 	}
-	completedUnitIDs, err = CompletedUnitIDs(database, authorID)
+	completedUnitIDs, err = learning.CompletedUnitIDs(database, authorID)
 	if err != nil || !completedUnitIDs[advanced.ID] {
 		t.Fatalf("recognition did not flow through an earlier proposal: ids=%v err=%v", completedUnitIDs, err)
 	}
-	completedUnitIDs, err = CompletedUnitIDs(database, sameProposalUserID)
+	completedUnitIDs, err = learning.CompletedUnitIDs(database, sameProposalUserID)
 	if err != nil || !completedUnitIDs[replacement.ID] || completedUnitIDs[advanced.ID] {
 		t.Fatalf("recognitions in one proposal fed one another: ids=%v err=%v", completedUnitIDs, err)
 	}
@@ -519,49 +520,49 @@ func TestCurriculumProposalCollectsChangesAndPublishesAtomically(t *testing.T) {
 	`, lateEvidenceUserID, foundations.ID, replacement.ID, retirement.ID); err != nil {
 		t.Fatal(err)
 	}
-	if err := MaterializeCurriculumRecognitions(database, advancedProposal.ID); err != nil {
+	if err := learning.MaterializeCurriculumRecognitions(database, advancedProposal.ID); err != nil {
 		t.Fatal(err)
 	}
-	completedUnitIDs, err = CompletedUnitIDs(database, lateEvidenceUserID)
+	completedUnitIDs, err = learning.CompletedUnitIDs(database, lateEvidenceUserID)
 	if err != nil || !completedUnitIDs[advanced.ID] {
 		t.Fatalf("late historical evidence did not catch up through recognition: ids=%v err=%v", completedUnitIDs, err)
 	}
-	if err := SetUnitCompleted(database, coauthorID, replacement.ID, true); err != nil {
+	if err := learning.SetUnitCompleted(database, coauthorID, replacement.ID, true); err != nil {
 		t.Fatal(err)
 	}
-	completedUnitIDs, err = CompletedUnitIDs(database, coauthorID)
+	completedUnitIDs, err = learning.CompletedUnitIDs(database, coauthorID)
 	if err != nil || !completedUnitIDs[replacement.ID] || completedUnitIDs[advanced.ID] {
 		t.Fatalf("recognition was applied without every source: ids=%v err=%v", completedUnitIDs, err)
 	}
-	if err := SetUnitCompleted(database, coauthorID, foundations.ID, true); err != nil {
+	if err := learning.SetUnitCompleted(database, coauthorID, foundations.ID, true); err != nil {
 		t.Fatal(err)
 	}
-	completedUnitIDs, err = CompletedUnitIDs(database, coauthorID)
+	completedUnitIDs, err = learning.CompletedUnitIDs(database, coauthorID)
 	if err != nil || completedUnitIDs[advanced.ID] {
 		t.Fatalf("later source completion activated an earlier recognition: ids=%v err=%v", completedUnitIDs, err)
 	}
-	if err := SetUnitCompleted(database, authorID, algebra.ID, false); err != nil {
+	if err := learning.SetUnitCompleted(database, authorID, algebra.ID, false); err != nil {
 		t.Fatal(err)
 	}
-	completedUnitIDs, err = CompletedUnitIDs(database, authorID)
+	completedUnitIDs, err = learning.CompletedUnitIDs(database, authorID)
 	if err != nil || completedUnitIDs[algebra.ID] || !completedUnitIDs[replacement.ID] || completedUnitIDs[advanced.ID] {
 		t.Fatalf("unsupported recognized progress survived returning its source to pending: ids=%v err=%v", completedUnitIDs, err)
 	}
-	if err := SetUnitCompleted(database, authorID, replacement.ID, false); err != nil {
+	if err := learning.SetUnitCompleted(database, authorID, replacement.ID, false); err != nil {
 		t.Fatal(err)
 	}
-	completedUnitIDs, err = CompletedUnitIDs(database, authorID)
+	completedUnitIDs, err = learning.CompletedUnitIDs(database, authorID)
 	if err != nil || completedUnitIDs[replacement.ID] || completedUnitIDs[advanced.ID] {
 		t.Fatalf("recognized completion did not softly return to pending: ids=%v err=%v", completedUnitIDs, err)
 	}
-	if err := MaterializeCurriculumRecognitions(database, advancedProposal.ID); err != nil {
+	if err := learning.MaterializeCurriculumRecognitions(database, advancedProposal.ID); err != nil {
 		t.Fatal(err)
 	}
-	completedUnitIDs, err = CompletedUnitIDs(database, authorID)
+	completedUnitIDs, err = learning.CompletedUnitIDs(database, authorID)
 	if err != nil || !completedUnitIDs[replacement.ID] || completedUnitIDs[advanced.ID] {
 		t.Fatalf("explicit replay did not regenerate soft recognition correctly: ids=%v err=%v", completedUnitIDs, err)
 	}
-	if err := SetUnitCompleted(database, authorID, replacement.ID, true); err != nil {
+	if err := learning.SetUnitCompleted(database, authorID, replacement.ID, true); err != nil {
 		t.Fatal(err)
 	}
 	contentRevision, err := CreateCurriculumProposal(
@@ -579,14 +580,14 @@ func TestCurriculumProposalCollectsChangesAndPublishesAtomically(t *testing.T) {
 	if _, err := submitAndAcceptCurriculumProposal(database, authorID, contentRevision.ID); err != nil {
 		t.Fatal(err)
 	}
-	completionStatuses, err = UnitCompletionStatuses(database, authorID)
+	completionStatuses, err = learning.UnitCompletionStatuses(database, authorID)
 	if err != nil || completionStatuses[replacement.ID].Direct || !completionStatuses[replacement.ID].Recognized {
 		t.Fatalf("modified completion was not convalidated: statuses=%v err=%v", completionStatuses, err)
 	}
-	if err := SetUnitCompleted(database, authorID, replacement.ID, true); err != nil {
+	if err := learning.SetUnitCompleted(database, authorID, replacement.ID, true); err != nil {
 		t.Fatal(err)
 	}
-	completionStatuses, err = UnitCompletionStatuses(database, authorID)
+	completionStatuses, err = learning.UnitCompletionStatuses(database, authorID)
 	if err != nil || !completionStatuses[replacement.ID].Direct || completionStatuses[replacement.ID].Recognized {
 		t.Fatalf("current-version completion was not refreshed: statuses=%v err=%v", completionStatuses, err)
 	}

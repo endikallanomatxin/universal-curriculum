@@ -1,4 +1,4 @@
-package curriculum
+package graph
 
 import "testing"
 

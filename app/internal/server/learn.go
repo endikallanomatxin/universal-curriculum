@@ -7,8 +7,9 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
-
 	"universal-curriculum/internal/domain/curriculum"
+	curriculumgraph "universal-curriculum/internal/domain/curriculum/graph"
+	learning "universal-curriculum/internal/domain/curriculum/learning"
 	"universal-curriculum/internal/server/graphview"
 )
 
@@ -17,16 +18,16 @@ type learnPageData struct {
 	Graph               *graphview.CurriculumGraphLayout
 	GraphView           curriculumGraphView
 	GraphSearch         unitNavigationSearchView
-	FocusedUnit         *curriculum.Unit
-	ContentUnit         *curriculum.Unit
-	Paths               []curriculum.LearningPath
-	SelectedPath        *curriculum.LearningPath
-	EditingPath         *curriculum.LearningPath
-	AllUnits            []curriculum.Unit
-	NavigableUnits      []curriculum.Unit
+	FocusedUnit         *curriculumgraph.Unit
+	ContentUnit         *curriculumgraph.Unit
+	Paths               []learning.LearningPath
+	SelectedPath        *learning.LearningPath
+	EditingPath         *learning.LearningPath
+	AllUnits            []curriculumgraph.Unit
+	NavigableUnits      []curriculumgraph.Unit
 	TargetUnitIDs       map[int64]bool
 	CompletedUnitIDs    map[int64]bool
-	CompletionStatuses  map[int64]curriculum.UnitCompletionStatus
+	CompletionStatuses  map[int64]learning.UnitCompletionStatus
 	ContentCompletion   *unitCompletionView
 	PathSaveStatus      learningPathSaveStatusView
 	ExploreAll          bool
@@ -55,7 +56,7 @@ func (server *Server) learn(writer http.ResponseWriter, request *http.Request) {
 		http.Error(writer, "Unable to load user", http.StatusInternalServerError)
 		return
 	}
-	published, err := curriculum.GetCurriculumGraph(server.Database)
+	published, err := curriculumgraph.GetCurriculumGraph(server.Database)
 	if err != nil {
 		log.Printf("load learn curriculum: %v", err)
 		http.Error(writer, "Unable to load curriculum", http.StatusInternalServerError)
@@ -67,13 +68,13 @@ func (server *Server) learn(writer http.ResponseWriter, request *http.Request) {
 	}
 	userID, authenticated := SessionUserID(request)
 	if authenticated {
-		data.Paths, err = curriculum.ListLearningPaths(server.Database, userID)
+		data.Paths, err = learning.ListLearningPaths(server.Database, userID)
 		if err != nil {
 			log.Printf("list learning paths: %v", err)
 			http.Error(writer, "Unable to load learning paths", http.StatusInternalServerError)
 			return
 		}
-		data.CompletionStatuses, err = curriculum.UnitCompletionStatuses(server.Database, userID)
+		data.CompletionStatuses, err = learning.UnitCompletionStatuses(server.Database, userID)
 		if err != nil {
 			log.Printf("list completed units: %v", err)
 			http.Error(writer, "Unable to load progress", http.StatusInternalServerError)
@@ -110,7 +111,7 @@ func (server *Server) learn(writer http.ResponseWriter, request *http.Request) {
 	}
 
 	pathValue := request.URL.Query().Get("path")
-	var visibleGraph *curriculum.CurriculumGraph
+	var visibleGraph *curriculumgraph.CurriculumGraph
 	switch {
 	case pathValue == "":
 		server.render(writer, "learn.html", data)
@@ -126,14 +127,14 @@ func (server *Server) learn(writer http.ResponseWriter, request *http.Request) {
 		targetIDs, targetUnitIDs := combinedLearningPathTargets(data.Paths)
 		data.CombinePaths, data.ShowGraph = true, true
 		data.TargetUnitIDs = targetUnitIDs
-		visibleGraph = curriculum.CurriculumPathSubgraph(published, targetIDs)
+		visibleGraph = learning.CurriculumPathSubgraph(published, targetIDs)
 	default:
 		pathID, parseErr := strconv.ParseInt(pathValue, 10, 64)
 		if parseErr != nil || pathID <= 0 || !authenticated {
 			http.Error(writer, "Learning path not found", http.StatusNotFound)
 			return
 		}
-		data.SelectedPath, err = curriculum.GetLearningPath(server.Database, userID, pathID)
+		data.SelectedPath, err = learning.GetLearningPath(server.Database, userID, pathID)
 		if err != nil {
 			log.Printf("get learning path: %v", err)
 			http.Error(writer, "Unable to load learning path", http.StatusInternalServerError)
@@ -149,7 +150,7 @@ func (server *Server) learn(writer http.ResponseWriter, request *http.Request) {
 			targetIDs = append(targetIDs, unit.ID)
 			data.TargetUnitIDs[unit.ID] = true
 		}
-		visibleGraph = curriculum.CurriculumPathSubgraph(published, targetIDs)
+		visibleGraph = learning.CurriculumPathSubgraph(published, targetIDs)
 		data.ShowGraph = true
 	}
 	data.FullPath = request.URL.Query().Get("view") == "full"
@@ -172,7 +173,7 @@ func (server *Server) learn(writer http.ResponseWriter, request *http.Request) {
 		}
 		for _, unit := range visibleGraph.Units {
 			if unit.ID == contentID {
-				data.ContentUnit, err = curriculum.GetUnit(server.Database, contentID)
+				data.ContentUnit, err = curriculumgraph.GetUnit(server.Database, contentID)
 				if err != nil {
 					log.Printf("load curriculum unit content: %v", err)
 					http.Error(writer, "Unable to load curriculum unit", http.StatusInternalServerError)
@@ -269,7 +270,7 @@ func (server *Server) learn(writer http.ResponseWriter, request *http.Request) {
 	server.render(writer, "learn.html", data)
 }
 
-func combinedLearningPathTargets(paths []curriculum.LearningPath) ([]int64, map[int64]bool) {
+func combinedLearningPathTargets(paths []learning.LearningPath) ([]int64, map[int64]bool) {
 	var ids []int64
 	targets := make(map[int64]bool)
 	for _, path := range paths {
@@ -304,7 +305,7 @@ func (server *Server) setUnitCompletion(writer http.ResponseWriter, request *htt
 		http.Error(writer, "Invalid completion value", http.StatusBadRequest)
 		return
 	}
-	unit, err := curriculum.GetUnit(server.Database, unitID)
+	unit, err := curriculumgraph.GetUnit(server.Database, unitID)
 	if err != nil {
 		log.Printf("get unit for completion: %v", err)
 		http.Error(writer, "Unable to update progress", http.StatusInternalServerError)
@@ -315,8 +316,8 @@ func (server *Server) setUnitCompletion(writer http.ResponseWriter, request *htt
 		return
 	}
 	userID, _ := SessionUserID(request)
-	completionStatus, err := curriculum.SetUnitProgress(server.Database, userID, unitID, completedValue == "true")
-	if errors.Is(err, curriculum.ErrUnitNotFound) {
+	completionStatus, err := learning.SetUnitProgress(server.Database, userID, unitID, completedValue == "true")
+	if errors.Is(err, curriculumgraph.ErrUnitNotFound) {
 		http.Error(writer, "Curriculum unit not found", http.StatusNotFound)
 		return
 	}
@@ -352,7 +353,7 @@ func (server *Server) setUnitCompletion(writer http.ResponseWriter, request *htt
 }
 
 func completedUnitIDsFromStatuses(
-	statuses map[int64]curriculum.UnitCompletionStatus,
+	statuses map[int64]learning.UnitCompletionStatus,
 ) map[int64]bool {
 	ids := make(map[int64]bool, len(statuses))
 	for unitID, status := range statuses {
@@ -368,7 +369,7 @@ func (server *Server) createLearningPath(writer http.ResponseWriter, request *ht
 		return
 	}
 	userID, _ := SessionUserID(request)
-	path, err := curriculum.CreateLearningPath(
+	path, err := learning.CreateLearningPath(
 		server.Database, userID, request.FormValue("name"),
 		parseLearningPathUnitIDs(request.Form["unit_ids"]),
 	)
@@ -389,7 +390,7 @@ func (server *Server) updateLearningPath(writer http.ResponseWriter, request *ht
 		return
 	}
 	userID, _ := SessionUserID(request)
-	err = curriculum.UpdateLearningPath(
+	err = learning.UpdateLearningPath(
 		server.Database, userID, pathID, request.FormValue("name"),
 		parseLearningPathUnitIDs(request.Form["unit_ids"]),
 	)
@@ -401,7 +402,7 @@ func (server *Server) updateLearningPath(writer http.ResponseWriter, request *ht
 			return
 		}
 		status := http.StatusBadRequest
-		if errors.Is(err, curriculum.ErrLearningPathNotFound) {
+		if errors.Is(err, learning.ErrLearningPathNotFound) {
 			status = http.StatusNotFound
 		}
 		http.Error(writer, learningPathError(err), status)
@@ -424,7 +425,7 @@ func (server *Server) deleteLearningPath(writer http.ResponseWriter, request *ht
 		return
 	}
 	userID, _ := SessionUserID(request)
-	ok, err := curriculum.DeleteLearningPath(server.Database, userID, pathID)
+	ok, err := learning.DeleteLearningPath(server.Database, userID, pathID)
 	if err != nil {
 		log.Printf("delete learning path: %v", err)
 		http.Error(writer, "Unable to delete learning path", http.StatusInternalServerError)

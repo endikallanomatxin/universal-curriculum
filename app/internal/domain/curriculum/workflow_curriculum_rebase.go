@@ -8,6 +8,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	curriculumgraph "universal-curriculum/internal/domain/curriculum/graph"
 
 	pgdatabase "universal-curriculum/internal/infrastructure/database"
 )
@@ -39,8 +40,8 @@ func (plan *CurriculumProposalRebasePlan) NeedsReview() bool {
 
 type CurriculumProposalRebaseConflict struct {
 	Change       CurriculumProposalChange
-	AcceptedUnit *Unit
-	Units        []Unit
+	AcceptedUnit *curriculumgraph.Unit
+	Units        []curriculumgraph.Unit
 	AcceptedWork []CurriculumProposalRebaseAcceptedWork
 }
 
@@ -64,9 +65,9 @@ func CurriculumGraphAtProposal(
 	ctx context.Context,
 	database *sql.DB,
 	proposalID *int64,
-) (*CurriculumGraph, error) {
+) (*curriculumgraph.CurriculumGraph, error) {
 	if proposalID == nil {
-		return &CurriculumGraph{}, nil
+		return &curriculumgraph.CurriculumGraph{}, nil
 	}
 	return GetCurriculumGraphAtProposal(ctx, database, *proposalID)
 }
@@ -96,14 +97,14 @@ func PlanCurriculumProposalRebase(
 		return nil, ErrProposalNotFound
 	}
 	proposal = storedProposal
-	currentProposalID, err := GetCurrentCurriculumProposalID(q)
+	currentProposalID, err := curriculumgraph.GetCurrentCurriculumProposalID(q)
 	if err != nil {
 		return nil, err
 	}
 	if sameOptionalID(proposal.BaseProposalID, currentProposalID) {
 		return currentCurriculumProposalRebasePlan(currentProposalID), nil
 	}
-	graph, err := GetCurriculumGraphWithContent(q)
+	graph, err := curriculumgraph.GetCurriculumGraphWithContent(q)
 	if err != nil {
 		return nil, err
 	}
@@ -126,7 +127,7 @@ func TryAutoRebaseCurriculumProposal(
 	if sameOptionalID(proposal.BaseProposalID, currentProposalID) {
 		return currentCurriculumProposalRebasePlan(currentProposalID), nil
 	}
-	graph, err := GetCurriculumGraphWithContent(tx)
+	graph, err := curriculumgraph.GetCurriculumGraphWithContent(tx)
 	if err != nil {
 		return nil, err
 	}
@@ -199,7 +200,7 @@ func ResolveCurriculumProposalRebase(
 	if sameOptionalID(proposal.BaseProposalID, currentProposalID) {
 		return nil
 	}
-	graph, err := GetCurriculumGraphWithContent(tx)
+	graph, err := curriculumgraph.GetCurriculumGraphWithContent(tx)
 	if err != nil {
 		return err
 	}
@@ -292,7 +293,7 @@ func loadProposalRebaseState(
 	tx *sql.Tx,
 	proposalID int64,
 ) (*CurriculumProposal, *int64, error) {
-	currentProposalID, err := LockCurrentCurriculumProposalShared(tx)
+	currentProposalID, err := curriculumgraph.LockCurrentCurriculumProposalShared(tx)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -324,7 +325,7 @@ func planCurriculumProposalRebase(
 	q *sql.Tx,
 	proposal *CurriculumProposal,
 	currentProposalID *int64,
-	currentGraph *CurriculumGraph,
+	currentGraph *curriculumgraph.CurriculumGraph,
 ) (*CurriculumProposalRebasePlan, error) {
 	plan := currentCurriculumProposalRebasePlan(currentProposalID)
 	if sameOptionalID(proposal.BaseProposalID, currentProposalID) {
@@ -353,13 +354,13 @@ func planCurriculumProposalRebase(
 	for _, change := range proposal.Changes {
 		proposalIndexes := make(map[int]bool)
 		conflictingUnitIDs := make(map[int64]bool)
-		var units []Unit
+		var units []curriculumgraph.Unit
 		for _, unitID := range curriculumChangeUnitIDs(change) {
 			indexes := upstreamTouches[unitID]
 			if len(indexes) == 0 {
 				continue
 			}
-			units = append(units, Unit{ID: unitID, Name: names[unitID]})
+			units = append(units, curriculumgraph.Unit{ID: unitID, Name: names[unitID]})
 			conflictingUnitIDs[unitID] = true
 			for _, proposalIndex := range indexes {
 				proposalIndexes[proposalIndex] = true
@@ -489,7 +490,7 @@ func curriculumChangeTouchesAnyUnit(
 	return false
 }
 
-func normalizeProposalForRebase(proposal *CurriculumProposal, current *CurriculumGraph) {
+func normalizeProposalForRebase(proposal *CurriculumProposal, current *curriculumgraph.CurriculumGraph) {
 	created := make(map[int64]bool)
 	for _, change := range proposal.Changes {
 		if change.Kind == "create_unit" {
@@ -527,7 +528,7 @@ func normalizeProposalForRebase(proposal *CurriculumProposal, current *Curriculu
 }
 
 func curriculumRebaseUnitNames(
-	current *CurriculumGraph,
+	current *curriculumgraph.CurriculumGraph,
 	proposal *CurriculumProposal,
 	accepted []CurriculumProposal,
 ) map[int64]string {

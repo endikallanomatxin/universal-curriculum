@@ -4,6 +4,8 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+
+	curriculumgraph "universal-curriculum/internal/domain/curriculum/graph"
 )
 
 func AddCurriculumRecognition(
@@ -40,7 +42,7 @@ func addCurriculumRecognition(
 			}
 		}
 	}
-	base, err := GetCurriculumGraph(tx)
+	base, err := curriculumgraph.GetCurriculumGraph(tx)
 	if err != nil {
 		return err
 	}
@@ -49,14 +51,14 @@ func addCurriculumRecognition(
 	for _, unitID := range sourceUnitIDs {
 		unit := base.Unit(unitID)
 		if unit == nil {
-			return ErrUnitNotFound
+			return curriculumgraph.ErrUnitNotFound
 		}
 		recognition.Sources = append(recognition.Sources, *unit)
 	}
 	for _, unitID := range targetUnitIDs {
 		unit := result.Unit(unitID)
 		if unit == nil {
-			return ErrUnitNotFound
+			return curriculumgraph.ErrUnitNotFound
 		}
 		recognition.Targets = append(recognition.Targets, *unit)
 	}

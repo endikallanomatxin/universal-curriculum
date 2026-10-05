@@ -1,9 +1,11 @@
-package curriculum
+package learning
 
 import (
 	"database/sql"
 	"errors"
 	"fmt"
+
+	curriculumgraph "universal-curriculum/internal/domain/curriculum/graph"
 
 	pgdatabase "universal-curriculum/internal/infrastructure/database"
 )
@@ -47,7 +49,7 @@ func ListLearningPaths(database *sql.DB, userID int64) ([]LearningPath, error) {
 			paths = append(paths, path)
 		}
 		if unitID.Valid {
-			paths[index].Units = append(paths[index].Units, Unit{
+			paths[index].Units = append(paths[index].Units, curriculumgraph.Unit{
 				ID:      unitID.Int64,
 				Name:    unitName.String,
 				Retired: unitRetired.Bool,
@@ -93,7 +95,7 @@ func GetLearningPath(q pgdatabase.QueryExecutor, userID, pathID int64) (*Learnin
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var unit Unit
+		var unit curriculumgraph.Unit
 		if err := rows.Scan(
 			&unit.ID, &unit.Name, &unit.Content, &unit.CreatedAt, &unit.UpdatedAt, &unit.Retired,
 		); err != nil {

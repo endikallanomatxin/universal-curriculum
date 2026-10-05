@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	curriculumgraph "universal-curriculum/internal/domain/curriculum/graph"
 	"universal-curriculum/internal/testutil"
 )
 
@@ -31,12 +32,12 @@ func (reader *publishingCurriculumReader) Query(query string, args ...any) (*sql
 func TestCurriculumSnapshotRemainsCoherentAcrossPublication(t *testing.T) {
 	fixture := testutil.OpenPostgresDatabase(t, "curriculum_snapshot")
 	database := testutil.OpenConcurrentPostgresDatabase(t, fixture)
-	graph, publicationID, err := GetCurriculumSnapshot(database)
+	graph, publicationID, err := curriculumgraph.GetCurriculumSnapshot(database)
 	if err != nil || publicationID != nil || len(graph.Units) != 0 || len(graph.Dependencies) != 0 {
 		t.Fatalf("initial snapshot = %#v, publication = %v, err = %v", graph, publicationID, err)
 	}
 	authorID, sourceID := publishIntegrationUnit(t, fixture)
-	oldID, err := GetCurrentCurriculumProposalID(database)
+	oldID, err := curriculumgraph.GetCurrentCurriculumProposalID(database)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -58,11 +59,11 @@ func TestCurriculumSnapshotRemainsCoherentAcrossPublication(t *testing.T) {
 		_, err := AcceptCurriculumProposal(database, proposal.ID)
 		return err
 	}}
-	graph, publicationID, err = GetCurriculumSnapshot(reader)
+	graph, publicationID, err = curriculumgraph.GetCurriculumSnapshot(reader)
 	if err != nil || !sameOptionalID(publicationID, oldID) || len(graph.Units) != 1 || len(graph.Dependencies) != 0 {
 		t.Fatalf("interrupted snapshot = %#v, publication = %v, err = %v", graph, publicationID, err)
 	}
-	graph, publicationID, err = GetCurriculumSnapshot(database)
+	graph, publicationID, err = curriculumgraph.GetCurriculumSnapshot(database)
 	if err != nil || publicationID == nil || *publicationID != proposal.ID || len(graph.Units) != 2 || !graph.HasDependency(target.ID, sourceID) {
 		t.Fatalf("published snapshot = %#v, publication = %v, err = %v", graph, publicationID, err)
 	}
@@ -200,7 +201,7 @@ func TestSearchCurriculumProposalUnitsUsesBaseAndWorkingStates(t *testing.T) {
 	}
 }
 
-func unitIDsContain(units []Unit, id int64) bool {
+func unitIDsContain(units []curriculumgraph.Unit, id int64) bool {
 	for _, unit := range units {
 		if unit.ID == id {
 			return true

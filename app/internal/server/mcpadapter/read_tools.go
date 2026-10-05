@@ -2,12 +2,10 @@ package mcpadapter
 
 import (
 	"context"
-
-	"universal-curriculum/internal/domain/curriculum"
+	curriculumgraph "universal-curriculum/internal/domain/curriculum/graph"
+	"universal-curriculum/internal/server/guidance"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-
-	"universal-curriculum/internal/server/guidance"
 )
 
 type emptyInput struct{}
@@ -69,7 +67,7 @@ func (application *adapter) getAuthoringGuidance(
 func (application *adapter) getCurriculum(
 	_ context.Context, _ *mcp.CallToolRequest, _ emptyInput,
 ) (*mcp.CallToolResult, toolOutput[curriculumOverview], error) {
-	graph, proposalID, err := curriculum.GetCurriculumSnapshot(application.database)
+	graph, proposalID, err := curriculumgraph.GetCurriculumSnapshot(application.database)
 	if err != nil {
 		return internalFailure[curriculumOverview]("get curriculum", err)
 	}
@@ -82,7 +80,7 @@ func (application *adapter) searchUnits(
 	if input.Limit == 0 {
 		input.Limit = 25
 	}
-	models, total, err := curriculum.SearchCurriculumUnits(application.database, input.Query, input.Limit, input.Offset)
+	models, total, err := curriculumgraph.SearchCurriculumUnits(application.database, input.Query, input.Limit, input.Offset)
 	if err != nil {
 		return internalFailure[searchUnitsOutput]("search units", err)
 	}
@@ -99,14 +97,14 @@ func (application *adapter) searchUnits(
 func (application *adapter) getUnit(
 	_ context.Context, _ *mcp.CallToolRequest, input getUnitInput,
 ) (*mcp.CallToolResult, toolOutput[unit], error) {
-	model, err := curriculum.GetUnit(application.database, input.UnitID)
+	model, err := curriculumgraph.GetUnit(application.database, input.UnitID)
 	if err != nil {
 		return internalFailure[unit]("get unit", err)
 	}
 	if model == nil {
 		return failed[unit]("unit_not_found", "The published curriculum unit was not found.", nil)
 	}
-	dependencies, err := curriculum.GetUnitDependencies(application.database, input.UnitID)
+	dependencies, err := curriculumgraph.GetUnitDependencies(application.database, input.UnitID)
 	if err != nil {
 		return internalFailure[unit]("get unit relationships", err)
 	}

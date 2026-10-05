@@ -9,8 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-
 	"universal-curriculum/internal/domain/curriculum"
+	curriculumgraph "universal-curriculum/internal/domain/curriculum/graph"
 	"universal-curriculum/internal/platform/identity"
 	"universal-curriculum/internal/server/views"
 )
@@ -198,7 +198,7 @@ func loadCurriculumModificationIntegrationTemplates(t *testing.T) *template.Temp
 	return templates
 }
 
-func createCurriculumModificationFixture(t *testing.T, database *sql.DB) (*identity.User, *curriculum.Unit) {
+func createCurriculumModificationFixture(t *testing.T, database *sql.DB) (*identity.User, *curriculumgraph.Unit) {
 	t.Helper()
 	user, err := identity.RegisterLocalUser(database, "Curriculum Editor", "editor@example.com", "long-enough-password")
 	if err != nil {

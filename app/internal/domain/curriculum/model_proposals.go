@@ -1,6 +1,10 @@
 package curriculum
 
-import "time"
+import (
+	"time"
+
+	curriculumgraph "universal-curriculum/internal/domain/curriculum/graph"
+)
 
 type CurriculumProposal struct {
 	ID               int64
@@ -43,6 +47,6 @@ type CurriculumProposalChange struct {
 }
 
 type Recognition struct {
-	Sources []Unit
-	Targets []Unit
+	Sources []curriculumgraph.Unit
+	Targets []curriculumgraph.Unit
 }

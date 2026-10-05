@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	curriculumgraph "universal-curriculum/internal/domain/curriculum/graph"
 )
 
 var (
@@ -40,8 +41,8 @@ func (err *UnitIsPrerequisiteError) Error() string {
 }
 
 type RecognitionCoverageWarning struct {
-	CreatedWithoutSource []Unit
-	DeletedWithoutTarget []Unit
+	CreatedWithoutSource []curriculumgraph.Unit
+	DeletedWithoutTarget []curriculumgraph.Unit
 }
 
 func CurriculumRecognitionCoverage(
@@ -68,13 +69,13 @@ func CurriculumRecognitionCoverage(
 		switch change.Kind {
 		case "create_unit":
 			if !incoming[change.UnitID] {
-				warning.CreatedWithoutSource = append(warning.CreatedWithoutSource, Unit{
+				warning.CreatedWithoutSource = append(warning.CreatedWithoutSource, curriculumgraph.Unit{
 					ID: change.UnitID, Name: change.UnitName,
 				})
 			}
 		case "delete_unit":
 			if !outgoing[change.UnitID] {
-				warning.DeletedWithoutTarget = append(warning.DeletedWithoutTarget, Unit{
+				warning.DeletedWithoutTarget = append(warning.DeletedWithoutTarget, curriculumgraph.Unit{
 					ID: change.UnitID, Name: change.UnitName,
 				})
 			}
@@ -93,7 +94,7 @@ func CreateCurriculumProposal(database *sql.DB, authorID int64, title, rationale
 		return nil, err
 	}
 	defer tx.Rollback()
-	baseProposalID, err := GetCurrentCurriculumProposalID(tx)
+	baseProposalID, err := curriculumgraph.GetCurrentCurriculumProposalID(tx)
 	if err != nil {
 		return nil, err
 	}
@@ -135,7 +136,7 @@ func DeleteCurriculumProposal(database *sql.DB, authorID, proposalID int64) erro
 	return nil
 }
 
-func CreateCurriculumUnit(database *sql.DB, authorID, proposalID int64, name, content string) (*Unit, error) {
+func CreateCurriculumUnit(database *sql.DB, authorID, proposalID int64, name, content string) (*curriculumgraph.Unit, error) {
 	name, err := validateUnitName(name)
 	if err != nil {
 		return nil, err
@@ -161,7 +162,7 @@ func CreateCurriculumUnit(database *sql.DB, authorID, proposalID int64, name, co
 	if err := tx.Commit(); err != nil {
 		return nil, fmt.Errorf("commit curriculum unit creation: %w", err)
 	}
-	return &Unit{ID: change.UnitID, Name: name, Content: content}, nil
+	return &curriculumgraph.Unit{ID: change.UnitID, Name: name, Content: content}, nil
 }
 
 func UpdateCurriculumUnit(database *sql.DB, authorID, proposalID, unitID int64, name string) error {
@@ -217,7 +218,7 @@ func updateCurriculumUnitFields(
 		}
 	}
 	if deleted {
-		return ErrUnitNotFound
+		return curriculumgraph.ErrUnitNotFound
 	}
 	if creation != nil {
 		finalName, finalContent := creation.UnitName, creation.UnitContent
@@ -264,12 +265,12 @@ func updateCurriculumUnitFields(
 		}
 		return nil
 	}
-	baseline, err := GetUnit(tx, unitID)
+	baseline, err := curriculumgraph.GetUnit(tx, unitID)
 	if err != nil {
 		return err
 	}
 	if baseline == nil {
-		return ErrUnitNotFound
+		return curriculumgraph.ErrUnitNotFound
 	}
 	updates := []struct {
 		kind   string
@@ -333,15 +334,15 @@ func DeleteCurriculumUnit(database *sql.DB, authorID, proposalID, unitID int64) 
 	}
 	for _, change := range proposal.Changes {
 		if change.Kind == "delete_unit" && change.UnitID == unitID {
-			return ErrUnitNotFound
+			return curriculumgraph.ErrUnitNotFound
 		}
 	}
-	graph, err := GetCurriculumGraph(tx)
+	graph, err := curriculumgraph.GetCurriculumGraph(tx)
 	if err != nil {
 		return err
 	}
 	workingGraph := CurriculumGraphWithProposal(graph, proposal)
-	var unit *Unit
+	var unit *curriculumgraph.Unit
 	for index := range workingGraph.Units {
 		if workingGraph.Units[index].ID == unitID {
 			unit = &workingGraph.Units[index]
@@ -349,7 +350,7 @@ func DeleteCurriculumUnit(database *sql.DB, authorID, proposalID, unitID int64) 
 		}
 	}
 	if unit == nil {
-		return ErrUnitNotFound
+		return curriculumgraph.ErrUnitNotFound
 	}
 	var dependentNames []string
 	for _, dependency := range workingGraph.Dependencies {
@@ -361,7 +362,7 @@ func DeleteCurriculumUnit(database *sql.DB, authorID, proposalID, unitID int64) 
 		return &UnitIsPrerequisiteError{DependentNames: dependentNames}
 	}
 	if graph.Unit(unitID) == nil {
-		return ErrUnitNotFound
+		return curriculumgraph.ErrUnitNotFound
 	}
 	for _, change := range proposal.Changes {
 		supersededUnitChange := change.UnitID == unitID &&
@@ -415,7 +416,7 @@ func deleteDraftCreatedUnit(tx *sql.Tx, proposal *CurriculumProposal, authorID i
 
 func AddUnitDependency(database *sql.DB, authorID, proposalID, unitID, prerequisiteID int64) error {
 	if unitID <= 0 || prerequisiteID <= 0 {
-		return ErrUnitNotFound
+		return curriculumgraph.ErrUnitNotFound
 	}
 	if unitID == prerequisiteID {
 		return ErrDependencyCycle
@@ -425,7 +426,7 @@ func AddUnitDependency(database *sql.DB, authorID, proposalID, unitID, prerequis
 
 func RemoveUnitDependency(database *sql.DB, authorID, proposalID, unitID, prerequisiteID int64) error {
 	if unitID <= 0 || prerequisiteID <= 0 {
-		return ErrUnitNotFound
+		return curriculumgraph.ErrUnitNotFound
 	}
 	return setUnitDependency(database, authorID, proposalID, unitID, prerequisiteID, false)
 }
@@ -455,13 +456,13 @@ func setUnitDependency(database *sql.DB, authorID, proposalID, unitID, prerequis
 		return err
 	}
 	defer tx.Rollback()
-	graph, err := GetCurriculumGraph(tx)
+	graph, err := curriculumgraph.GetCurriculumGraph(tx)
 	if err != nil {
 		return err
 	}
 	workingGraph := CurriculumGraphWithProposal(graph, proposal)
 	if workingGraph.Unit(unitID) == nil || workingGraph.Unit(prerequisiteID) == nil {
-		return ErrUnitNotFound
+		return curriculumgraph.ErrUnitNotFound
 	}
 	exists := workingGraph.HasDependency(unitID, prerequisiteID)
 	if desired {
@@ -561,13 +562,13 @@ func sameOptionalID(left, right *int64) bool {
 // values by replaying a proposal over its frozen base. These values are never
 // persisted in proposal change payloads.
 func PopulateCurriculumProposalPreviousState(
-	base *CurriculumGraph,
+	base *curriculumgraph.CurriculumGraph,
 	proposal *CurriculumProposal,
 ) {
 	if base == nil || proposal == nil {
 		return
 	}
-	units := make(map[int64]Unit, len(base.Units))
+	units := make(map[int64]curriculumgraph.Unit, len(base.Units))
 	for _, unit := range base.Units {
 		units[unit.ID] = unit
 	}
@@ -576,7 +577,7 @@ func PopulateCurriculumProposalPreviousState(
 		unit, exists := units[change.UnitID]
 		switch change.Kind {
 		case "create_unit":
-			units[change.UnitID] = Unit{
+			units[change.UnitID] = curriculumgraph.Unit{
 				ID: change.UnitID, Name: change.UnitName, Content: change.UnitContent,
 			}
 		case "rename_unit":
@@ -652,7 +653,7 @@ func beginDraftMutation(
 		_ = tx.Rollback()
 		return nil, nil, err
 	}
-	currentProposalID, err := LockCurrentCurriculumProposalShared(tx)
+	currentProposalID, err := curriculumgraph.LockCurrentCurriculumProposalShared(tx)
 	if err != nil {
 		return fail(err)
 	}
@@ -673,7 +674,7 @@ func beginDraftMutation(
 	if sameOptionalID(proposal.BaseProposalID, currentProposalID) {
 		return tx, proposal, nil
 	}
-	graph, err := GetCurriculumGraphWithContent(tx)
+	graph, err := curriculumgraph.GetCurriculumGraphWithContent(tx)
 	if err != nil {
 		return fail(err)
 	}

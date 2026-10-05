@@ -4,8 +4,9 @@ import (
 	"context"
 	"errors"
 	"sort"
-
 	"universal-curriculum/internal/domain/curriculum"
+	curriculumgraph "universal-curriculum/internal/domain/curriculum/graph"
+	learning "universal-curriculum/internal/domain/curriculum/learning"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -74,7 +75,7 @@ func (application *adapter) getLearningPaths(
 	_ context.Context, request *mcp.CallToolRequest, _ emptyInput,
 ) (*mcp.CallToolResult, toolOutput[learningPathsOutput], error) {
 	user := userFromRequest(request)
-	models, err := curriculum.ListLearningPaths(application.database, user.ID)
+	models, err := learning.ListLearningPaths(application.database, user.ID)
 	if err != nil {
 		return internalFailure[learningPathsOutput]("list learning paths", err)
 	}
@@ -89,13 +90,13 @@ func (application *adapter) createLearningPath(
 	_ context.Context, request *mcp.CallToolRequest, input createLearningPathInput,
 ) (*mcp.CallToolResult, toolOutput[learningPath], error) {
 	user := userFromRequest(request)
-	created, err := curriculum.CreateLearningPath(
+	created, err := learning.CreateLearningPath(
 		application.database, user.ID, input.Name, input.TargetUnitIDs,
 	)
 	if err != nil {
 		return learningPathFailure[learningPath]("create learning path", err)
 	}
-	created, err = curriculum.GetLearningPath(application.database, user.ID, created.ID)
+	created, err = learning.GetLearningPath(application.database, user.ID, created.ID)
 	if err != nil {
 		return internalFailure[learningPath]("reload created learning path", err)
 	}
@@ -106,13 +107,13 @@ func (application *adapter) updateLearningPath(
 	_ context.Context, request *mcp.CallToolRequest, input updateLearningPathInput,
 ) (*mcp.CallToolResult, toolOutput[learningPath], error) {
 	user := userFromRequest(request)
-	err := curriculum.UpdateLearningPath(
+	err := learning.UpdateLearningPath(
 		application.database, user.ID, input.LearningPathID, input.Name, input.TargetUnitIDs,
 	)
 	if err != nil {
 		return learningPathFailure[learningPath]("update learning path", err)
 	}
-	updated, err := curriculum.GetLearningPath(application.database, user.ID, input.LearningPathID)
+	updated, err := learning.GetLearningPath(application.database, user.ID, input.LearningPathID)
 	if err != nil {
 		return internalFailure[learningPath]("reload updated learning path", err)
 	}
@@ -123,7 +124,7 @@ func (application *adapter) deleteLearningPath(
 	_ context.Context, request *mcp.CallToolRequest, input deleteLearningPathInput,
 ) (*mcp.CallToolResult, toolOutput[deleteOutput], error) {
 	user := userFromRequest(request)
-	deleted, err := curriculum.DeleteLearningPath(application.database, user.ID, input.LearningPathID)
+	deleted, err := learning.DeleteLearningPath(application.database, user.ID, input.LearningPathID)
 	if err != nil {
 		return internalFailure[deleteOutput]("delete learning path", err)
 	}
@@ -137,7 +138,7 @@ func (application *adapter) getProgress(
 	_ context.Context, request *mcp.CallToolRequest, _ emptyInput,
 ) (*mcp.CallToolResult, toolOutput[progressOutput], error) {
 	user := userFromRequest(request)
-	statuses, err := curriculum.UnitCompletionStatuses(application.database, user.ID)
+	statuses, err := learning.UnitCompletionStatuses(application.database, user.ID)
 	if err != nil {
 		return internalFailure[progressOutput]("get progress", err)
 	}
@@ -158,10 +159,10 @@ func (application *adapter) setProgress(
 	_ context.Context, request *mcp.CallToolRequest, input setProgressInput,
 ) (*mcp.CallToolResult, toolOutput[progress], error) {
 	user := userFromRequest(request)
-	status, err := curriculum.SetUnitProgress(
+	status, err := learning.SetUnitProgress(
 		application.database, user.ID, input.UnitID, input.Completed,
 	)
-	if errors.Is(err, curriculum.ErrUnitNotFound) {
+	if errors.Is(err, curriculumgraph.ErrUnitNotFound) {
 		return failed[progress]("unit_not_found", "The published curriculum unit was not found.", nil)
 	}
 	if err != nil {
@@ -177,7 +178,7 @@ func (application *adapter) getRecommendations(
 	_ context.Context, request *mcp.CallToolRequest, _ emptyInput,
 ) (*mcp.CallToolResult, toolOutput[recommendationsOutput], error) {
 	user := userFromRequest(request)
-	models, err := curriculum.LearningRecommendations(application.database, user.ID)
+	models, err := learning.LearningRecommendations(application.database, user.ID)
 	if err != nil {
 		return internalFailure[recommendationsOutput]("get recommendations", err)
 	}

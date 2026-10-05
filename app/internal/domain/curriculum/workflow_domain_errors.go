@@ -1,6 +1,10 @@
 package curriculum
 
-import "errors"
+import (
+	"errors"
+	curriculumgraph "universal-curriculum/internal/domain/curriculum/graph"
+	learning "universal-curriculum/internal/domain/curriculum/learning"
+)
 
 // DomainErrorCode identifies expected business failures without coupling
 // adapters to the concrete sentinel or typed error that produced them.
@@ -39,7 +43,7 @@ func ClassifyDomainError(err error) DomainErrorCode {
 	switch {
 	case errors.As(err, &prerequisite):
 		return DomainErrorUnitIsPrerequisite
-	case errors.Is(err, ErrUnitNotFound):
+	case errors.Is(err, curriculumgraph.ErrUnitNotFound):
 		return DomainErrorUnitNotFound
 	case errors.Is(err, ErrUnitNameRequired):
 		return DomainErrorUnitNameRequired
@@ -77,13 +81,13 @@ func ClassifyDomainError(err error) DomainErrorCode {
 		return DomainErrorRecognitionTargetsRequired
 	case errors.Is(err, ErrProposalInvalid):
 		return DomainErrorProposalInvalid
-	case errors.Is(err, ErrLearningPathNotFound):
+	case errors.Is(err, learning.ErrLearningPathNotFound):
 		return DomainErrorLearningPathNotFound
-	case errors.Is(err, ErrLearningPathNameRequired):
+	case errors.Is(err, learning.ErrLearningPathNameRequired):
 		return DomainErrorLearningPathNameRequired
-	case errors.Is(err, ErrLearningPathNameTooLong):
+	case errors.Is(err, learning.ErrLearningPathNameTooLong):
 		return DomainErrorLearningPathNameTooLong
-	case errors.Is(err, ErrLearningPathUnitsRequired):
+	case errors.Is(err, learning.ErrLearningPathUnitsRequired):
 		return DomainErrorLearningPathUnitsRequired
 	default:
 		return DomainErrorUnknown

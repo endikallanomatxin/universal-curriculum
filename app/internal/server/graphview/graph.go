@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"sort"
 	"strings"
-
 	"universal-curriculum/internal/domain/curriculum"
+	curriculumgraph "universal-curriculum/internal/domain/curriculum/graph"
 )
 
 var ErrCurriculumUnitNotFound = errors.New("curriculum unit not found")
@@ -25,14 +25,14 @@ type CurriculumGraphLayoutHints struct {
 	AnchorID *int64
 }
 
-func CurriculumNeighborhood(graph *curriculum.CurriculumGraph, focusID *int64) (*curriculum.CurriculumGraph, *curriculum.Unit, []CurriculumGraphBoundary, error) {
-	neighborhood := &curriculum.CurriculumGraph{}
+func CurriculumNeighborhood(graph *curriculumgraph.CurriculumGraph, focusID *int64) (*curriculumgraph.CurriculumGraph, *curriculumgraph.Unit, []CurriculumGraphBoundary, error) {
+	neighborhood := &curriculumgraph.CurriculumGraph{}
 	if graph == nil {
 		return neighborhood, nil, nil, nil
 	}
-	index := curriculum.IndexCurriculumGraph(graph)
+	index := curriculumgraph.IndexCurriculumGraph(graph)
 	included := make(map[int64]bool)
-	var focus *curriculum.Unit
+	var focus *curriculumgraph.Unit
 	if focusID == nil {
 		for _, unit := range graph.Units {
 			if len(index.Prerequisites(unit.ID)) == 0 {
@@ -83,22 +83,22 @@ func CurriculumNeighborhood(graph *curriculum.CurriculumGraph, focusID *int64) (
 // stable context. Its overview adds their immediate graph neighbours; once a
 // unit is focused, only that unit contributes its navigable neighbourhood.
 func CurriculumProposalNeighborhood(
-	graph *curriculum.CurriculumGraph,
+	graph *curriculumgraph.CurriculumGraph,
 	proposal *curriculum.CurriculumProposal,
 	focusID *int64,
-) (*curriculum.CurriculumGraph, *curriculum.Unit, []CurriculumGraphBoundary, error) {
+) (*curriculumgraph.CurriculumGraph, *curriculumgraph.Unit, []CurriculumGraphBoundary, error) {
 	if proposal == nil {
 		return CurriculumNeighborhood(graph, focusID)
 	}
 	if graph == nil {
-		return &curriculum.CurriculumGraph{}, nil, nil, nil
+		return &curriculumgraph.CurriculumGraph{}, nil, nil, nil
 	}
 
 	included := proposalAffectedUnitIDs(proposal)
 	if len(included) == 0 {
 		return CurriculumNeighborhood(graph, focusID)
 	}
-	var focus *curriculum.Unit
+	var focus *curriculumgraph.Unit
 	if focusID != nil {
 		neighborhood, focusedUnit, _, err := CurriculumNeighborhood(graph, focusID)
 		if err != nil {
@@ -149,8 +149,8 @@ func proposalAffectedUnitIDs(proposal *curriculum.CurriculumProposal) map[int64]
 	return ids
 }
 
-func curriculumSubgraph(graph *curriculum.CurriculumGraph, included map[int64]bool) *curriculum.CurriculumGraph {
-	visible := &curriculum.CurriculumGraph{}
+func curriculumSubgraph(graph *curriculumgraph.CurriculumGraph, included map[int64]bool) *curriculumgraph.CurriculumGraph {
+	visible := &curriculumgraph.CurriculumGraph{}
 	for _, unit := range graph.Units {
 		if included[unit.ID] {
 			visible.Units = append(visible.Units, unit)
@@ -165,8 +165,8 @@ func curriculumSubgraph(graph *curriculum.CurriculumGraph, included map[int64]bo
 }
 
 func CurriculumGraphBoundaries(
-	graph *curriculum.CurriculumGraph,
-	visible *curriculum.CurriculumGraph,
+	graph *curriculumgraph.CurriculumGraph,
+	visible *curriculumgraph.CurriculumGraph,
 ) []CurriculumGraphBoundary {
 	if graph == nil || visible == nil {
 		return nil
@@ -175,7 +175,7 @@ func CurriculumGraphBoundaries(
 	for _, unit := range visible.Units {
 		visibleIDs[unit.ID] = true
 	}
-	index := curriculum.IndexCurriculumGraph(graph)
+	index := curriculumgraph.IndexCurriculumGraph(graph)
 	var boundaries []CurriculumGraphBoundary
 	for _, unit := range visible.Units {
 		hiddenPrerequisites := countHiddenCurriculumNeighbors(index.Prerequisites(unit.ID), visibleIDs)
@@ -205,7 +205,7 @@ func includeCurriculumNeighbors(included map[int64]bool, candidates []int64, lim
 	return selected
 }
 
-func includeSecondCurriculumNeighbors(included map[int64]bool, first []int64, index *curriculum.CurriculumGraphIndex, limit int) []int64 {
+func includeSecondCurriculumNeighbors(included map[int64]bool, first []int64, index *curriculumgraph.CurriculumGraphIndex, limit int) []int64 {
 	selected := make([]int64, 0, limit)
 	added := 0
 	for _, firstID := range first {
@@ -234,7 +234,7 @@ func countHiddenCurriculumNeighbors(candidates []int64, included map[int64]bool)
 	return count
 }
 
-func BuildCurriculumGraphLayout(graph *curriculum.CurriculumGraph) (*CurriculumGraphLayout, error) {
+func BuildCurriculumGraphLayout(graph *curriculumgraph.CurriculumGraph) (*CurriculumGraphLayout, error) {
 	return BuildCurriculumGraphLayoutWithHints(graph, CurriculumGraphLayoutHints{})
 }
 
@@ -249,7 +249,7 @@ func cloneCurriculumGraphLayout(layout *CurriculumGraphLayout) *CurriculumGraphL
 	return &clone
 }
 
-func BuildCurriculumGraphLayoutWithHints(graph *curriculum.CurriculumGraph, hints CurriculumGraphLayoutHints) (*CurriculumGraphLayout, error) {
+func BuildCurriculumGraphLayoutWithHints(graph *curriculumgraph.CurriculumGraph, hints CurriculumGraphLayoutHints) (*CurriculumGraphLayout, error) {
 	layout := &CurriculumGraphLayout{}
 	if graph == nil {
 		return layout, nil

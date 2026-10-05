@@ -6,8 +6,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-
-	"universal-curriculum/internal/domain/curriculum"
+	curriculumgraph "universal-curriculum/internal/domain/curriculum/graph"
+	learning "universal-curriculum/internal/domain/curriculum/learning"
 	"universal-curriculum/internal/server/graphview"
 	"universal-curriculum/internal/server/views"
 )
@@ -15,18 +15,18 @@ import (
 func TestCurriculumGraphViewPreparesConsumerSpecificNodes(t *testing.T) {
 	layout := &graphview.CurriculumGraphLayout{
 		Nodes: []graphview.CurriculumGraphNode{
-			{Unit: curriculum.Unit{ID: 1, Name: "Foundations"}},
-			{Unit: curriculum.Unit{ID: 2, Name: "Algebra"}},
+			{Unit: curriculumgraph.Unit{ID: 1, Name: "Foundations"}},
+			{Unit: curriculumgraph.Unit{ID: 2, Name: "Algebra"}},
 		},
 	}
-	focused := &curriculum.Unit{ID: 2}
+	focused := &curriculumgraph.Unit{ID: 2}
 	view := newCurriculumGraphView(
 		"test",
 		"Description",
 		layout,
 		focused,
 		map[int64]bool{1: true},
-		map[int64]curriculum.UnitCompletionStatus{2: {Direct: true}},
+		map[int64]learning.UnitCompletionStatus{2: {Direct: true}},
 		true,
 		func(id int64) string { return "/units/" + strconv.FormatInt(id, 10) },
 		func(id int64) string { return "/units/" + strconv.FormatInt(id, 10) + "/content" },
@@ -49,7 +49,7 @@ func TestUnitNavigationSearchViewPreparesURLs(t *testing.T) {
 	view := newUnitNavigationSearchView(
 		"results",
 		"Find a unit",
-		[]curriculum.Unit{{ID: 7, Name: "Geometry"}},
+		[]curriculumgraph.Unit{{ID: 7, Name: "Geometry"}},
 		func(id int64) string { return "/unit/7" },
 	)
 	if len(view.Options) != 1 || view.Options[0].Name != "Geometry" || view.Options[0].URL != "/unit/7" {
@@ -77,9 +77,9 @@ func TestCurriculumUnitURLsPreserveContentViewerState(t *testing.T) {
 }
 
 func TestCombinedLearningPathTargetsDeduplicatesUnits(t *testing.T) {
-	ids, targets := combinedLearningPathTargets([]curriculum.LearningPath{
-		{Units: []curriculum.Unit{{ID: 1}, {ID: 2}}},
-		{Units: []curriculum.Unit{{ID: 2}, {ID: 3}}},
+	ids, targets := combinedLearningPathTargets([]learning.LearningPath{
+		{Units: []curriculumgraph.Unit{{ID: 1}, {ID: 2}}},
+		{Units: []curriculumgraph.Unit{{ID: 2}, {ID: 3}}},
 	})
 
 	if len(ids) != 3 || ids[0] != 1 || ids[1] != 2 || ids[2] != 3 {
@@ -110,11 +110,11 @@ func TestSharedCurriculumGraphTemplateRendersPreparedView(t *testing.T) {
 		"test-graph",
 		"Graph description",
 		&graphview.CurriculumGraphLayout{
-			Nodes: []graphview.CurriculumGraphNode{{Unit: curriculum.Unit{ID: 1, Name: "Foundations"}}},
+			Nodes: []graphview.CurriculumGraphNode{{Unit: curriculumgraph.Unit{ID: 1, Name: "Foundations"}}},
 		},
-		&curriculum.Unit{ID: 1},
+		&curriculumgraph.Unit{ID: 1},
 		nil,
-		map[int64]curriculum.UnitCompletionStatus{1: {Direct: true}},
+		map[int64]learning.UnitCompletionStatus{1: {Direct: true}},
 		true,
 		func(int64) string { return "/learn?unit=1" },
 		func(int64) string { return "/learn?unit=1&content=1" },

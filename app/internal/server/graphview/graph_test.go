@@ -4,13 +4,13 @@ import (
 	"errors"
 	"slices"
 	"testing"
-
 	"universal-curriculum/internal/domain/curriculum"
+	curriculumgraph "universal-curriculum/internal/domain/curriculum/graph"
 )
 
 func TestCurriculumProposalOverviewShowsAffectedUnitsAndImmediateContext(t *testing.T) {
-	graph := &curriculum.CurriculumGraph{
-		Units: []curriculum.Unit{
+	graph := &curriculumgraph.CurriculumGraph{
+		Units: []curriculumgraph.Unit{
 			{ID: 1, Name: "Earlier"},
 			{ID: 2, Name: "Prerequisite"},
 			{ID: 3, Name: "Changed"},
@@ -18,7 +18,7 @@ func TestCurriculumProposalOverviewShowsAffectedUnitsAndImmediateContext(t *test
 			{ID: 5, Name: "Later"},
 			{ID: 6, Name: "Other changed"},
 		},
-		Dependencies: []curriculum.UnitDependency{
+		Dependencies: []curriculumgraph.UnitDependency{
 			{PrerequisiteID: 1, UnitID: 2},
 			{PrerequisiteID: 2, UnitID: 3},
 			{PrerequisiteID: 3, UnitID: 4},
@@ -44,15 +44,15 @@ func TestCurriculumProposalOverviewShowsAffectedUnitsAndImmediateContext(t *test
 }
 
 func TestFocusedProposalGraphKeepsAffectedUnitsWithoutTheirNeighbours(t *testing.T) {
-	graph := &curriculum.CurriculumGraph{
-		Units: []curriculum.Unit{
+	graph := &curriculumgraph.CurriculumGraph{
+		Units: []curriculumgraph.Unit{
 			{ID: 1, Name: "Focus"},
 			{ID: 2, Name: "Focus dependent"},
 			{ID: 3, Name: "Affected prerequisite"},
 			{ID: 4, Name: "Affected"},
 			{ID: 5, Name: "Affected dependent"},
 		},
-		Dependencies: []curriculum.UnitDependency{
+		Dependencies: []curriculumgraph.UnitDependency{
 			{PrerequisiteID: 1, UnitID: 2},
 			{PrerequisiteID: 3, UnitID: 4},
 			{PrerequisiteID: 4, UnitID: 5},
@@ -78,8 +78,8 @@ func TestProposalAffectedUnitsIncludeDependencyAndRecognitionMembers(t *testing.
 	proposal := &curriculum.CurriculumProposal{Changes: []curriculum.CurriculumProposalChange{
 		{Kind: "add_dependency", UnitID: 3, PrerequisiteID: &prerequisiteID},
 		{Kind: "recognition", Recognition: &curriculum.Recognition{
-			Sources: []curriculum.Unit{{ID: 4}, {ID: 5}},
-			Targets: []curriculum.Unit{{ID: 6}, {ID: 7}},
+			Sources: []curriculumgraph.Unit{{ID: 4}, {ID: 5}},
+			Targets: []curriculumgraph.Unit{{ID: 6}, {ID: 7}},
 		}},
 	}}
 
@@ -91,7 +91,7 @@ func TestProposalAffectedUnitsIncludeDependencyAndRecognitionMembers(t *testing.
 	}
 }
 
-func assertCurriculumUnitIDs(t *testing.T, graph *curriculum.CurriculumGraph, want []int64) {
+func assertCurriculumUnitIDs(t *testing.T, graph *curriculumgraph.CurriculumGraph, want []int64) {
 	t.Helper()
 	got := make([]int64, 0, len(graph.Units))
 	for _, unit := range graph.Units {
@@ -103,14 +103,14 @@ func assertCurriculumUnitIDs(t *testing.T, graph *curriculum.CurriculumGraph, wa
 }
 
 func TestBuildCurriculumGraphLayoutOrdersDependenciesFirst(t *testing.T) {
-	graph := &curriculum.CurriculumGraph{
-		Units: []curriculum.Unit{
+	graph := &curriculumgraph.CurriculumGraph{
+		Units: []curriculumgraph.Unit{
 			{ID: 3, Name: "Calculus"},
 			{ID: 1, Name: "Foundations"},
 			{ID: 4, Name: "Probability"},
 			{ID: 2, Name: "Algebra"},
 		},
-		Dependencies: []curriculum.UnitDependency{
+		Dependencies: []curriculumgraph.UnitDependency{
 			{UnitID: 2, PrerequisiteID: 1},
 			{UnitID: 3, PrerequisiteID: 2},
 			{UnitID: 4, PrerequisiteID: 1},
@@ -135,14 +135,14 @@ func TestBuildCurriculumGraphLayoutOrdersDependenciesFirst(t *testing.T) {
 }
 
 func TestBuildCurriculumGraphLayoutKeepsConnectedBranchesTogether(t *testing.T) {
-	graph := &curriculum.CurriculumGraph{
-		Units: []curriculum.Unit{
+	graph := &curriculumgraph.CurriculumGraph{
+		Units: []curriculumgraph.Unit{
 			{ID: 1, Name: "Alpha root"},
 			{ID: 2, Name: "Zebra child"},
 			{ID: 3, Name: "Zebra grandchild"},
 			{ID: 4, Name: "Beta unrelated root"},
 		},
-		Dependencies: []curriculum.UnitDependency{
+		Dependencies: []curriculumgraph.UnitDependency{
 			{UnitID: 2, PrerequisiteID: 1},
 			{UnitID: 3, PrerequisiteID: 2},
 		},
@@ -165,13 +165,13 @@ func TestBuildCurriculumGraphLayoutKeepsConnectedBranchesTogether(t *testing.T) 
 }
 
 func TestBuildCurriculumGraphLayoutUsesPreviousOrderAsAStartingPoint(t *testing.T) {
-	graph := &curriculum.CurriculumGraph{
-		Units: []curriculum.Unit{
+	graph := &curriculumgraph.CurriculumGraph{
+		Units: []curriculumgraph.Unit{
 			{ID: 1, Name: "Root"},
 			{ID: 2, Name: "Alpha child"},
 			{ID: 3, Name: "Beta child"},
 		},
-		Dependencies: []curriculum.UnitDependency{
+		Dependencies: []curriculumgraph.UnitDependency{
 			{UnitID: 2, PrerequisiteID: 1},
 			{UnitID: 3, PrerequisiteID: 1},
 		},
@@ -193,7 +193,7 @@ func TestBuildCurriculumGraphLayoutUsesPreviousOrderAsAStartingPoint(t *testing.
 }
 
 func TestPreferredCurriculumOrderPreservesContinuityWithinQualityBand(t *testing.T) {
-	nodes := []CurriculumGraphNode{{Unit: curriculum.Unit{ID: 1}}}
+	nodes := []CurriculumGraphNode{{Unit: curriculumgraph.Unit{ID: 1}}}
 	candidates := []curriculumOrderCandidate{
 		{nodes: nodes, score: curriculumOrderScore{Crossings: 0, EdgeSpan: 10, Movement: 20}, key: "structural"},
 		{nodes: nodes, score: curriculumOrderScore{Crossings: 0, EdgeSpan: 11, Movement: 2}, key: "continuous"},
@@ -208,7 +208,7 @@ func TestPreferredCurriculumOrderPreservesContinuityWithinQualityBand(t *testing
 }
 
 func TestPreferredCurriculumOrderRejectsMovementOutsideQualityBand(t *testing.T) {
-	nodes := []CurriculumGraphNode{{Unit: curriculum.Unit{ID: 1}}}
+	nodes := []CurriculumGraphNode{{Unit: curriculumgraph.Unit{ID: 1}}}
 	candidates := []curriculumOrderCandidate{
 		{nodes: nodes, score: curriculumOrderScore{Crossings: 0, EdgeSpan: 10, Movement: 20}, key: "structural"},
 		{nodes: nodes, score: curriculumOrderScore{Crossings: 0, EdgeSpan: 12, Movement: 0}, key: "continuous"},
@@ -225,8 +225,8 @@ func TestPreferredCurriculumLanesRejectWiderContinuousLayout(t *testing.T) {
 	fresh := &CurriculumGraphLayout{
 		LaneCount: 2,
 		Nodes: []CurriculumGraphNode{
-			{Unit: curriculum.Unit{ID: 1}, Lane: 0},
-			{Unit: curriculum.Unit{ID: 2}, Lane: 1},
+			{Unit: curriculumgraph.Unit{ID: 1}, Lane: 0},
+			{Unit: curriculumgraph.Unit{ID: 2}, Lane: 1},
 		},
 	}
 	continuous := cloneCurriculumGraphLayout(fresh)
@@ -247,15 +247,15 @@ func TestPreferredCurriculumLanesKeepTheFocusedUnitStable(t *testing.T) {
 	anchorMoved := &CurriculumGraphLayout{
 		LaneCount: 2,
 		Nodes: []CurriculumGraphNode{
-			{Unit: curriculum.Unit{ID: 1}, Lane: 1},
-			{Unit: curriculum.Unit{ID: 2}, Lane: 0},
+			{Unit: curriculumgraph.Unit{ID: 1}, Lane: 1},
+			{Unit: curriculumgraph.Unit{ID: 2}, Lane: 0},
 		},
 	}
 	otherMoved := &CurriculumGraphLayout{
 		LaneCount: 2,
 		Nodes: []CurriculumGraphNode{
-			{Unit: curriculum.Unit{ID: 1}, Lane: 0},
-			{Unit: curriculum.Unit{ID: 2}, Lane: 1},
+			{Unit: curriculumgraph.Unit{ID: 1}, Lane: 0},
+			{Unit: curriculumgraph.Unit{ID: 2}, Lane: 1},
 		},
 	}
 	previous := map[int64]float64{1: 0, 2: 0}
@@ -275,10 +275,10 @@ func TestCurriculumGraphMovementWeightsIncludeImmediateNeighbors(t *testing.T) {
 	anchorID := int64(2)
 	graph := &CurriculumGraphLayout{
 		Nodes: []CurriculumGraphNode{
-			{Unit: curriculum.Unit{ID: 1}},
-			{Unit: curriculum.Unit{ID: 2}},
-			{Unit: curriculum.Unit{ID: 3}},
-			{Unit: curriculum.Unit{ID: 4}},
+			{Unit: curriculumgraph.Unit{ID: 1}},
+			{Unit: curriculumgraph.Unit{ID: 2}},
+			{Unit: curriculumgraph.Unit{ID: 3}},
+			{Unit: curriculumgraph.Unit{ID: 4}},
 		},
 		Edges: []CurriculumGraphEdge{
 			{PrerequisiteID: 1, DependentID: 2},
@@ -297,10 +297,10 @@ func TestStabilizeCurriculumNodeLanesMovesOnlyToClearPreviousLanes(t *testing.T)
 	layout := &CurriculumGraphLayout{
 		LaneCount: 3,
 		Nodes: []CurriculumGraphNode{
-			{Unit: curriculum.Unit{ID: 1}, Lane: 0},
-			{Unit: curriculum.Unit{ID: 2}, Lane: 0},
-			{Unit: curriculum.Unit{ID: 3}, Lane: 2},
-			{Unit: curriculum.Unit{ID: 4}, Lane: 2},
+			{Unit: curriculumgraph.Unit{ID: 1}, Lane: 0},
+			{Unit: curriculumgraph.Unit{ID: 2}, Lane: 0},
+			{Unit: curriculumgraph.Unit{ID: 3}, Lane: 2},
+			{Unit: curriculumgraph.Unit{ID: 4}, Lane: 2},
 		},
 		Edges: []CurriculumGraphEdge{{PrerequisiteID: 1, DependentID: 4, Lane: 1}},
 	}
@@ -316,14 +316,14 @@ func TestStabilizeCurriculumNodeLanesMovesOnlyToClearPreviousLanes(t *testing.T)
 }
 
 func TestBuildCurriculumGraphLayoutImprovesCrossingPreviousOrder(t *testing.T) {
-	graph := &curriculum.CurriculumGraph{
-		Units: []curriculum.Unit{
+	graph := &curriculumgraph.CurriculumGraph{
+		Units: []curriculumgraph.Unit{
 			{ID: 1, Name: "First root"},
 			{ID: 2, Name: "Second root"},
 			{ID: 3, Name: "First result"},
 			{ID: 4, Name: "Second result"},
 		},
-		Dependencies: []curriculum.UnitDependency{
+		Dependencies: []curriculumgraph.UnitDependency{
 			{UnitID: 3, PrerequisiteID: 1},
 			{UnitID: 4, PrerequisiteID: 2},
 		},
@@ -363,8 +363,8 @@ func TestLargeCurriculumLayoutsSkipCombinatorialOrderSearch(t *testing.T) {
 }
 
 func TestBuildCurriculumGraphLayoutOptimizesDenseNeighborhood(t *testing.T) {
-	graph := &curriculum.CurriculumGraph{
-		Units: []curriculum.Unit{
+	graph := &curriculumgraph.CurriculumGraph{
+		Units: []curriculumgraph.Unit{
 			{ID: 1, Name: "Mathematical reasoning"},
 			{ID: 2, Name: "Algebraic foundations"},
 			{ID: 3, Name: "Propositional logic"},
@@ -374,7 +374,7 @@ func TestBuildCurriculumGraphLayoutOptimizesDenseNeighborhood(t *testing.T) {
 			{ID: 15, Name: "Operating systems"},
 			{ID: 27, Name: "Continuous delivery"},
 		},
-		Dependencies: []curriculum.UnitDependency{
+		Dependencies: []curriculumgraph.UnitDependency{
 			{UnitID: 2, PrerequisiteID: 1},
 			{UnitID: 13, PrerequisiteID: 1},
 			{UnitID: 3, PrerequisiteID: 1},
@@ -414,9 +414,9 @@ func TestBuildCurriculumGraphLayoutOptimizesDenseNeighborhood(t *testing.T) {
 }
 
 func TestBuildCurriculumGraphLayoutRejectsCycles(t *testing.T) {
-	graph := &curriculum.CurriculumGraph{
-		Units: []curriculum.Unit{{ID: 1, Name: "One"}, {ID: 2, Name: "Two"}},
-		Dependencies: []curriculum.UnitDependency{
+	graph := &curriculumgraph.CurriculumGraph{
+		Units: []curriculumgraph.Unit{{ID: 1, Name: "One"}, {ID: 2, Name: "Two"}},
+		Dependencies: []curriculumgraph.UnitDependency{
 			{UnitID: 2, PrerequisiteID: 1},
 			{UnitID: 1, PrerequisiteID: 2},
 		},
@@ -429,11 +429,11 @@ func TestBuildCurriculumGraphLayoutRejectsCycles(t *testing.T) {
 func TestAssignCurriculumNodeLanesAvoidsEdgesCrossingTheNodeRow(t *testing.T) {
 	layout := &CurriculumGraphLayout{
 		Nodes: []CurriculumGraphNode{
-			{Unit: curriculum.Unit{ID: 1}, Lane: 0},
-			{Unit: curriculum.Unit{ID: 2}, Lane: 1},
-			{Unit: curriculum.Unit{ID: 3}},
-			{Unit: curriculum.Unit{ID: 4}},
-			{Unit: curriculum.Unit{ID: 5}},
+			{Unit: curriculumgraph.Unit{ID: 1}, Lane: 0},
+			{Unit: curriculumgraph.Unit{ID: 2}, Lane: 1},
+			{Unit: curriculumgraph.Unit{ID: 3}},
+			{Unit: curriculumgraph.Unit{ID: 4}},
+			{Unit: curriculumgraph.Unit{ID: 5}},
 		},
 		Edges: []CurriculumGraphEdge{
 			{PrerequisiteID: 1, DependentID: 5, Lane: 1},
@@ -450,8 +450,8 @@ func TestAssignCurriculumNodeLanesAvoidsEdgesCrossingTheNodeRow(t *testing.T) {
 }
 
 func TestBuildCurriculumGraphLayoutKeepsUnitsOffRenderedDependencyLanes(t *testing.T) {
-	graph := &curriculum.CurriculumGraph{
-		Units: []curriculum.Unit{
+	graph := &curriculumgraph.CurriculumGraph{
+		Units: []curriculumgraph.Unit{
 			{ID: 5, Name: "Foundations of Logic"},
 			{ID: 6, Name: "Set Theory"},
 			{ID: 7, Name: "Functions and Relations"},
@@ -461,7 +461,7 @@ func TestBuildCurriculumGraphLayoutKeepsUnitsOffRenderedDependencyLanes(t *testi
 			{ID: 11, Name: "Probability Basics"},
 			{ID: 12, Name: "Introduction to Programming"},
 		},
-		Dependencies: []curriculum.UnitDependency{
+		Dependencies: []curriculumgraph.UnitDependency{
 			{UnitID: 12, PrerequisiteID: 5},
 			{UnitID: 6, PrerequisiteID: 5},
 			{UnitID: 7, PrerequisiteID: 6},
@@ -510,14 +510,14 @@ func assertNoCurriculumNodeLaneCollisions(t *testing.T, layout *CurriculumGraphL
 }
 
 func TestCurriculumNeighborhood(t *testing.T) {
-	graph := &curriculum.CurriculumGraph{
-		Units: []curriculum.Unit{
+	graph := &curriculumgraph.CurriculumGraph{
+		Units: []curriculumgraph.Unit{
 			{ID: 1, Name: "Foundations"},
 			{ID: 2, Name: "Algebra"},
 			{ID: 3, Name: "Calculus"},
 			{ID: 4, Name: "Geometry"},
 		},
-		Dependencies: []curriculum.UnitDependency{
+		Dependencies: []curriculumgraph.UnitDependency{
 			{UnitID: 2, PrerequisiteID: 1},
 			{UnitID: 3, PrerequisiteID: 2},
 		},
@@ -556,10 +556,10 @@ func TestCurriculumNeighborhood(t *testing.T) {
 }
 
 func TestCurriculumNeighborhoodTruncatesWideBranches(t *testing.T) {
-	graph := &curriculum.CurriculumGraph{Units: []curriculum.Unit{{ID: 1, Name: "Focus"}}}
+	graph := &curriculumgraph.CurriculumGraph{Units: []curriculumgraph.Unit{{ID: 1, Name: "Focus"}}}
 	for id := int64(2); id <= 8; id++ {
-		graph.Units = append(graph.Units, curriculum.Unit{ID: id, Name: "Dependent"})
-		graph.Dependencies = append(graph.Dependencies, curriculum.UnitDependency{
+		graph.Units = append(graph.Units, curriculumgraph.Unit{ID: id, Name: "Dependent"})
+		graph.Dependencies = append(graph.Dependencies, curriculumgraph.UnitDependency{
 			UnitID: id, PrerequisiteID: 1,
 		})
 	}
@@ -579,15 +579,15 @@ func TestCurriculumNeighborhoodTruncatesWideBranches(t *testing.T) {
 }
 
 func TestCurriculumNeighborhoodIncludesForwardCoPrerequisitesButNotUpstreamSiblings(t *testing.T) {
-	graph := &curriculum.CurriculumGraph{
-		Units: []curriculum.Unit{
+	graph := &curriculumgraph.CurriculumGraph{
+		Units: []curriculumgraph.Unit{
 			{ID: 1, Name: "Shared foundation"},
 			{ID: 2, Name: "Focus"},
 			{ID: 3, Name: "Upstream sibling"},
 			{ID: 4, Name: "Other requirement"},
 			{ID: 5, Name: "Immediate next unit"},
 		},
-		Dependencies: []curriculum.UnitDependency{
+		Dependencies: []curriculumgraph.UnitDependency{
 			{UnitID: 2, PrerequisiteID: 1},
 			{UnitID: 3, PrerequisiteID: 1},
 			{UnitID: 5, PrerequisiteID: 2},
@@ -615,8 +615,8 @@ func TestCurriculumNeighborhoodIncludesForwardCoPrerequisitesButNotUpstreamSibli
 }
 
 func TestCurriculumNeighborhoodUsesOneUpstreamAndTwoDownstreamLevels(t *testing.T) {
-	graph := &curriculum.CurriculumGraph{
-		Units: []curriculum.Unit{
+	graph := &curriculumgraph.CurriculumGraph{
+		Units: []curriculumgraph.Unit{
 			{ID: 1, Name: "Third upstream"},
 			{ID: 2, Name: "Second upstream"},
 			{ID: 3, Name: "First upstream"},
@@ -628,7 +628,7 @@ func TestCurriculumNeighborhoodUsesOneUpstreamAndTwoDownstreamLevels(t *testing.
 		},
 	}
 	for id := int64(2); id <= 8; id++ {
-		graph.Dependencies = append(graph.Dependencies, curriculum.UnitDependency{
+		graph.Dependencies = append(graph.Dependencies, curriculumgraph.UnitDependency{
 			UnitID: id, PrerequisiteID: id - 1,
 		})
 	}

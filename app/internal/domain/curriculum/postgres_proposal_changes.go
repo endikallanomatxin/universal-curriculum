@@ -4,6 +4,8 @@ import (
 	"database/sql"
 	"fmt"
 
+	curriculumgraph "universal-curriculum/internal/domain/curriculum/graph"
+
 	pgdatabase "universal-curriculum/internal/infrastructure/database"
 )
 
@@ -184,7 +186,7 @@ func loadCurriculumRecognitionMembers(
 		if !exists {
 			return fmt.Errorf("recognition member references unknown proposal change %d", changeID)
 		}
-		unit := Unit{ID: unitID, Name: name}
+		unit := curriculumgraph.Unit{ID: unitID, Name: name}
 		if role == "source" {
 			changes[index].Recognition.Sources = append(
 				changes[index].Recognition.Sources, unit,

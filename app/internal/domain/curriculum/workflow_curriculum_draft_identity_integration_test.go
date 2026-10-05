@@ -2,7 +2,7 @@ package curriculum
 
 import (
 	"testing"
-
+	curriculumgraph "universal-curriculum/internal/domain/curriculum/graph"
 	"universal-curriculum/internal/testutil"
 )
 
@@ -82,7 +82,7 @@ func TestDraftUnitIdentityCleanupAndAutomaticRebase(t *testing.T) {
 	if _, err := submitAndAcceptCurriculumProposal(database, authorID, rebasedCreation.ID); err != nil {
 		t.Fatal(err)
 	}
-	publishedRebasedUnit, err := GetUnit(database, rebasedUnit.ID)
+	publishedRebasedUnit, err := curriculumgraph.GetUnit(database, rebasedUnit.ID)
 	if err != nil || publishedRebasedUnit == nil || publishedRebasedUnit.Name != "Rebased final name" || publishedRebasedUnit.Content != "Rebased final content." {
 		t.Fatalf("published rebased unit = %#v err=%v", publishedRebasedUnit, err)
 	}

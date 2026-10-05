@@ -1,4 +1,4 @@
-package curriculum
+package graph
 
 import "time"
 
@@ -9,15 +9,6 @@ type Unit struct {
 	Retired   bool
 	CreatedAt time.Time
 	UpdatedAt time.Time
-}
-
-type UnitCompletionStatus struct {
-	Direct     bool
-	Recognized bool
-}
-
-func (status UnitCompletionStatus) Completed() bool {
-	return status.Direct || status.Recognized
 }
 
 type UnitDependency struct {

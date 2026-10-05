@@ -1,7 +1,11 @@
 # Curriculum domain
 
-- Own models, graph invariants, proposals, publication, progress, goals and their
-  PostgreSQL together; see `docs/implementation/package-dependencies.md`.
+- Follow the package ownership and dependency edges in
+  `docs/implementation/package-dependencies.md`: parent coordinates proposals
+  and publication, `graph` owns published reads and locks, `learning` owns
+  progress and paths. Children must not import the parent.
+- Publication passes one transaction to learning evidence/target migration and
+  graph projection writes; never commit a child operation independently.
 - Keep coordinated mutations atomic. Acquire the projection lock before draft,
   progress or path locks; validate mutable state inside that transaction.
 - New completions and path targets must refer to units published after the

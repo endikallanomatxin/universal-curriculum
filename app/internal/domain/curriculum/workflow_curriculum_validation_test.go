@@ -3,10 +3,11 @@ package curriculum
 import (
 	"errors"
 	"testing"
+	curriculumgraph "universal-curriculum/internal/domain/curriculum/graph"
 )
 
 func TestPopulateCurriculumProposalPreviousStateReplaysBase(t *testing.T) {
-	base := &CurriculumGraph{Units: []Unit{{
+	base := &curriculumgraph.CurriculumGraph{Units: []curriculumgraph.Unit{{
 		ID: 1, Name: "Foundations", Content: "Original notes.",
 	}}}
 	proposal := &CurriculumProposal{Changes: []CurriculumProposalChange{
@@ -78,8 +79,8 @@ func TestValidateCurriculumProposalAcceptsRecognitionAcrossResultingState(t *tes
 		{
 			ID: 11, Kind: "recognition",
 			Recognition: &Recognition{
-				Sources: []Unit{{ID: 1}, {ID: 3}},
-				Targets: []Unit{{ID: 10}},
+				Sources: []curriculumgraph.Unit{{ID: 1}, {ID: 3}},
+				Targets: []curriculumgraph.Unit{{ID: 10}},
 			},
 		},
 	}}
@@ -174,8 +175,8 @@ func TestValidateCurriculumProposalRejectsIncoherentChanges(t *testing.T) {
 				{
 					ID: 11, Kind: "recognition",
 					Recognition: &Recognition{
-						Sources: []Unit{{ID: 10}},
-						Targets: []Unit{{ID: 1}},
+						Sources: []curriculumgraph.Unit{{ID: 10}},
+						Targets: []curriculumgraph.Unit{{ID: 1}},
 					},
 				},
 			},
@@ -185,8 +186,8 @@ func TestValidateCurriculumProposalRejectsIncoherentChanges(t *testing.T) {
 			changes: []CurriculumProposalChange{{
 				ID: 10, Kind: "recognition",
 				Recognition: &Recognition{
-					Sources: []Unit{{ID: 1}},
-					Targets: []Unit{{ID: 99}},
+					Sources: []curriculumgraph.Unit{{ID: 1}},
+					Targets: []curriculumgraph.Unit{{ID: 99}},
 				},
 			}},
 		},
@@ -195,8 +196,8 @@ func TestValidateCurriculumProposalRejectsIncoherentChanges(t *testing.T) {
 			changes: []CurriculumProposalChange{{
 				ID: 10, Kind: "recognition",
 				Recognition: &Recognition{
-					Sources: []Unit{{ID: 1}, {ID: 1}},
-					Targets: []Unit{{ID: 2}},
+					Sources: []curriculumgraph.Unit{{ID: 1}, {ID: 1}},
+					Targets: []curriculumgraph.Unit{{ID: 2}},
 				},
 			}},
 		},
@@ -224,8 +225,8 @@ func TestCurriculumRecognitionCoverageOnlyWarnsForUnmappedStructuralChanges(t *t
 		{
 			ID: 14, Kind: "recognition",
 			Recognition: &Recognition{
-				Sources: []Unit{{ID: 1}},
-				Targets: []Unit{{ID: 10}},
+				Sources: []curriculumgraph.Unit{{ID: 1}},
+				Targets: []curriculumgraph.Unit{{ID: 10}},
 			},
 		},
 	}}
@@ -240,14 +241,14 @@ func TestCurriculumRecognitionCoverageOnlyWarnsForUnmappedStructuralChanges(t *t
 	}
 }
 
-func validationTestGraph() *CurriculumGraph {
-	return &CurriculumGraph{
-		Units: []Unit{
+func validationTestGraph() *curriculumgraph.CurriculumGraph {
+	return &curriculumgraph.CurriculumGraph{
+		Units: []curriculumgraph.Unit{
 			{ID: 1, Name: "Foundations", Content: "Learn the basics."},
 			{ID: 2, Name: "Algebra", Content: "Learn variables."},
 			{ID: 3, Name: "Geometry", Content: "Learn shapes."},
 		},
-		Dependencies: []UnitDependency{{
+		Dependencies: []curriculumgraph.UnitDependency{{
 			UnitID: 2, PrerequisiteID: 1,
 		}},
 	}

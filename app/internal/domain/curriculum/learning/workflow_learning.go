@@ -1,7 +1,9 @@
-package curriculum
+package learning
 
 import (
 	"database/sql"
+
+	curriculumgraph "universal-curriculum/internal/domain/curriculum/graph"
 )
 
 // LearningRecommendations applies the platform's curriculum and recorded
@@ -11,7 +13,7 @@ func LearningRecommendations(database *sql.DB, userID int64) ([]LearningRecommen
 	if err != nil {
 		return nil, err
 	}
-	graph, err := GetCurriculumGraph(database)
+	graph, err := curriculumgraph.GetCurriculumGraph(database)
 	if err != nil {
 		return nil, err
 	}
@@ -52,12 +54,12 @@ func SetUnitProgress(
 	// The browser/API pending operation keeps its existing current-unit scope;
 	// persistence can still remove historical evidence during recovery workflows.
 	if !completed {
-		unit, err := GetUnit(database, unitID)
+		unit, err := curriculumgraph.GetUnit(database, unitID)
 		if err != nil {
 			return UnitCompletionStatus{}, err
 		}
 		if unit == nil {
-			return UnitCompletionStatus{}, ErrUnitNotFound
+			return UnitCompletionStatus{}, curriculumgraph.ErrUnitNotFound
 		}
 	}
 	if err := SetUnitCompleted(database, userID, unitID, completed); err != nil {

@@ -3,6 +3,9 @@ package curriculum
 import (
 	"database/sql"
 	"fmt"
+
+	curriculumgraph "universal-curriculum/internal/domain/curriculum/graph"
+	learning "universal-curriculum/internal/domain/curriculum/learning"
 )
 
 func SubmitCurriculumProposal(
@@ -17,7 +20,7 @@ func SubmitCurriculumProposal(
 	if len(proposal.Changes) == 0 {
 		return ErrProposalEmpty
 	}
-	graph, err := GetCurriculumGraphWithContent(tx)
+	graph, err := curriculumgraph.GetCurriculumGraphWithContent(tx)
 	if err != nil {
 		return err
 	}
@@ -41,7 +44,7 @@ func AcceptCurriculumProposal(database *sql.DB, proposalID int64) (CurriculumPro
 		return summary, err
 	}
 	defer tx.Rollback()
-	currentProposalID, err := LockCurrentCurriculumProposal(tx)
+	currentProposalID, err := curriculumgraph.LockCurrentCurriculumProposal(tx)
 	if err != nil {
 		return summary, err
 	}
@@ -69,10 +72,10 @@ func AcceptCurriculumProposal(database *sql.DB, proposalID int64) (CurriculumPro
 	if !ok {
 		return summary, ErrProposalNotFound
 	}
-	if err := MaterializeCurriculumRecognitions(tx, proposalID); err != nil {
+	if err := learning.MaterializeCurriculumRecognitions(tx, proposalID); err != nil {
 		return summary, err
 	}
-	if err := MigrateLearningPathTargets(tx, proposalID); err != nil {
+	if err := learning.MigrateLearningPathTargets(tx, proposalID); err != nil {
 		return summary, err
 	}
 	if err := ApplyCurriculumProposalToProjection(tx, proposalID, proposal.Changes); err != nil {

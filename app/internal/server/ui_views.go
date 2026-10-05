@@ -3,8 +3,8 @@ package server
 import (
 	"strconv"
 	"strings"
-
-	"universal-curriculum/internal/domain/curriculum"
+	curriculumgraph "universal-curriculum/internal/domain/curriculum/graph"
+	learning "universal-curriculum/internal/domain/curriculum/learning"
 	"universal-curriculum/internal/server/graphview"
 )
 
@@ -83,9 +83,9 @@ func newCurriculumGraphView(
 	idPrefix string,
 	description string,
 	layout *graphview.CurriculumGraphLayout,
-	focusedUnit *curriculum.Unit,
+	focusedUnit *curriculumgraph.Unit,
 	targetUnitIDs map[int64]bool,
-	completionStatuses map[int64]curriculum.UnitCompletionStatus,
+	completionStatuses map[int64]learning.UnitCompletionStatus,
 	hasProgress bool,
 	navigateURL func(int64) string,
 	contentURL func(int64) string,
@@ -122,7 +122,7 @@ func newCurriculumGraphView(
 func newUnitNavigationSearchView(
 	id string,
 	label string,
-	units []curriculum.Unit,
+	units []curriculumgraph.Unit,
 	unitURL func(int64) string,
 ) unitNavigationSearchView {
 	view := unitNavigationSearchView{

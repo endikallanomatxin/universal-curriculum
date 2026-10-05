@@ -2,11 +2,11 @@ package graphview
 
 import (
 	"testing"
-	"universal-curriculum/internal/domain/curriculum"
+	curriculumgraph "universal-curriculum/internal/domain/curriculum/graph"
 )
 
 func TestLearningFrontierOnlyShowsReadyUnits(t *testing.T) {
-	graph := &curriculum.CurriculumGraph{Units: []curriculum.Unit{{ID: 1}, {ID: 2}, {ID: 3}, {ID: 4}}, Dependencies: []curriculum.UnitDependency{{UnitID: 3, PrerequisiteID: 1}, {UnitID: 3, PrerequisiteID: 2}, {UnitID: 4, PrerequisiteID: 3}}}
+	graph := &curriculumgraph.CurriculumGraph{Units: []curriculumgraph.Unit{{ID: 1}, {ID: 2}, {ID: 3}, {ID: 4}}, Dependencies: []curriculumgraph.UnitDependency{{UnitID: 3, PrerequisiteID: 1}, {UnitID: 3, PrerequisiteID: 2}, {UnitID: 4, PrerequisiteID: 3}}}
 	visible, boundaries, available, shown, pending := LearningFrontier(graph, map[int64]bool{1: true})
 	if available != 1 || shown != 1 || pending != 3 {
 		t.Fatalf("unexpected readiness: %d %d %d", available, shown, pending)
@@ -28,10 +28,10 @@ func TestLearningFrontierOnlyShowsReadyUnits(t *testing.T) {
 }
 
 func TestLearningFrontierBoundsLargePaths(t *testing.T) {
-	graph := &curriculum.CurriculumGraph{}
+	graph := &curriculumgraph.CurriculumGraph{}
 	for i := int64(1); i <= 20; i++ {
-		graph.Units = append(graph.Units, curriculum.Unit{ID: i}, curriculum.Unit{ID: i + 20})
-		graph.Dependencies = append(graph.Dependencies, curriculum.UnitDependency{UnitID: i + 20, PrerequisiteID: i})
+		graph.Units = append(graph.Units, curriculumgraph.Unit{ID: i}, curriculumgraph.Unit{ID: i + 20})
+		graph.Dependencies = append(graph.Dependencies, curriculumgraph.UnitDependency{UnitID: i + 20, PrerequisiteID: i})
 	}
 	visible, _, available, shown, pending := LearningFrontier(graph, nil)
 	if len(visible.Units) != 12 || available != 20 || shown != 12 || pending != 40 {

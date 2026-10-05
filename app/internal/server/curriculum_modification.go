@@ -5,8 +5,10 @@ import (
 	"log"
 	"net/http"
 	"strconv"
-
 	"universal-curriculum/internal/domain/curriculum"
+	curriculumgraph "universal-curriculum/internal/domain/curriculum/graph"
+	learning "universal-curriculum/internal/domain/curriculum/learning"
+
 	pgdatabase "universal-curriculum/internal/infrastructure/database"
 	"universal-curriculum/internal/platform/identity"
 	"universal-curriculum/internal/server/graphview"
@@ -85,13 +87,13 @@ func (server *Server) renderCurriculumModification(writer http.ResponseWriter, r
 		http.Error(writer, "Unable to load curriculum editor", http.StatusInternalServerError)
 		return
 	}
-	graph, err := curriculum.GetCurriculumGraph(pgdatabase.WithContext(request.Context(), server.Database))
+	graph, err := curriculumgraph.GetCurriculumGraph(pgdatabase.WithContext(request.Context(), server.Database))
 	if err != nil {
 		log.Printf("load curriculum graph: %v", err)
 		http.Error(writer, "Unable to load curriculum", http.StatusInternalServerError)
 		return
 	}
-	completionStatuses, err := curriculum.UnitCompletionStatuses(server.Database, userID)
+	completionStatuses, err := learning.UnitCompletionStatuses(server.Database, userID)
 	if err != nil {
 		log.Printf("load curriculum completion indicators: %v", err)
 		http.Error(writer, "Unable to load progress", http.StatusInternalServerError)
@@ -139,7 +141,7 @@ func (server *Server) renderCurriculumModification(writer http.ResponseWriter, r
 		curriculum.PopulateCurriculumProposalPreviousState(proposalBaseGraph, activeProposal)
 	}
 	var reviewedProposal *curriculum.CurriculumProposal
-	var reviewedBaseGraph, reviewedWorkingGraph *curriculum.CurriculumGraph
+	var reviewedBaseGraph, reviewedWorkingGraph *curriculumgraph.CurriculumGraph
 	if reviewedValue := request.URL.Query().Get("review-proposal"); reviewedValue != "" {
 		reviewedID, parseErr := parsePositiveID(reviewedValue)
 		if parseErr != nil {
@@ -225,7 +227,7 @@ func (server *Server) renderCurriculumModification(writer http.ResponseWriter, r
 		return
 	}
 	draftViews := make([]curriculumDraftProposalView, 0, len(draftProposals))
-	currentProposalID, err := curriculum.GetCurrentCurriculumProposalID(pgdatabase.WithContext(request.Context(), server.Database))
+	currentProposalID, err := curriculumgraph.GetCurrentCurriculumProposalID(pgdatabase.WithContext(request.Context(), server.Database))
 	if err != nil {
 		log.Printf("load current curriculum proposal: %v", err)
 		http.Error(writer, "Unable to inspect draft proposals", http.StatusInternalServerError)

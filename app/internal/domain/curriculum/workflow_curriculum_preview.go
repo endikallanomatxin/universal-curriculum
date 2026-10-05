@@ -1,6 +1,10 @@
 package curriculum
 
-func CurriculumGraphWithProposal(graph *CurriculumGraph, proposal *CurriculumProposal) *CurriculumGraph {
+import (
+	curriculumgraph "universal-curriculum/internal/domain/curriculum/graph"
+)
+
+func CurriculumGraphWithProposal(graph *curriculumgraph.CurriculumGraph, proposal *CurriculumProposal) *curriculumgraph.CurriculumGraph {
 	if graph == nil || proposal == nil {
 		return graph
 	}
@@ -14,7 +18,7 @@ func CurriculumGraphWithProposal(graph *CurriculumGraph, proposal *CurriculumPro
 		case "create_unit":
 			if _, exists := unitIndexes[change.UnitID]; !exists {
 				unitIndexes[change.UnitID] = len(preview.Units)
-				preview.Units = append(preview.Units, Unit{
+				preview.Units = append(preview.Units, curriculumgraph.Unit{
 					ID: change.UnitID, Name: change.UnitName, Content: change.UnitContent,
 				})
 			}
@@ -43,7 +47,7 @@ func CurriculumGraphWithProposal(graph *CurriculumGraph, proposal *CurriculumPro
 			preview.Dependencies = filtered
 		case "add_dependency":
 			if change.PrerequisiteID != nil && !preview.HasDependency(change.UnitID, *change.PrerequisiteID) {
-				dependency := UnitDependency{
+				dependency := curriculumgraph.UnitDependency{
 					UnitID: change.UnitID, PrerequisiteID: *change.PrerequisiteID,
 				}
 				if index, exists := unitIndexes[change.UnitID]; exists {
@@ -69,8 +73,8 @@ func CurriculumGraphWithProposal(graph *CurriculumGraph, proposal *CurriculumPro
 	return preview
 }
 
-func curriculumDependencyCreatesCycle(graph *CurriculumGraph, unitID, prerequisiteID int64) bool {
-	index := IndexCurriculumGraph(graph)
+func curriculumDependencyCreatesCycle(graph *curriculumgraph.CurriculumGraph, unitID, prerequisiteID int64) bool {
+	index := curriculumgraph.IndexCurriculumGraph(graph)
 	pending := []int64{unitID}
 	visited := make(map[int64]bool)
 	for len(pending) > 0 {

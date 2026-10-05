@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	curriculumgraph "universal-curriculum/internal/domain/curriculum/graph"
+	learning "universal-curriculum/internal/domain/curriculum/learning"
 	"universal-curriculum/internal/testutil"
 )
 
@@ -26,7 +28,7 @@ func stagedRecognitionPublication(t *testing.T, database *sql.DB, completed bool
 		t.Fatal(err)
 	}
 	if completed {
-		if err := SetUnitCompleted(database, authorID, sourceID, true); err != nil {
+		if err := learning.SetUnitCompleted(database, authorID, sourceID, true); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -49,7 +51,7 @@ func stagedRecognitionPublication(t *testing.T, database *sql.DB, completed bool
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = tx.Rollback() })
-	if _, err := LockCurrentCurriculumProposal(tx); err != nil {
+	if _, err := curriculumgraph.LockCurrentCurriculumProposal(tx); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := LockCurriculumProposal(tx, proposal.ID); err != nil {
@@ -58,10 +60,10 @@ func stagedRecognitionPublication(t *testing.T, database *sql.DB, completed bool
 	if _, err := AcceptSubmittedCurriculumProposal(tx, proposal.ID); err != nil {
 		t.Fatal(err)
 	}
-	if err := MaterializeCurriculumRecognitions(tx, proposal.ID); err != nil {
+	if err := learning.MaterializeCurriculumRecognitions(tx, proposal.ID); err != nil {
 		t.Fatal(err)
 	}
-	if err := MigrateLearningPathTargets(tx, proposal.ID); err != nil {
+	if err := learning.MigrateLearningPathTargets(tx, proposal.ID); err != nil {
 		t.Fatal(err)
 	}
 	if err := ApplyCurriculumProposalToProjection(tx, proposal.ID, proposal.Changes); err != nil {
@@ -74,7 +76,7 @@ func TestLearningPathChangesCannotRestoreRetiredTargetsDuringPublication(t *test
 	fixture := testutil.OpenPostgresDatabase(t, "path_publication")
 	database := testutil.OpenConcurrentPostgresDatabase(t, fixture)
 	userID, sourceID := publishIntegrationUnit(t, fixture)
-	path, err := CreateLearningPath(fixture, userID, "Existing goal", []int64{sourceID})
+	path, err := learning.CreateLearningPath(fixture, userID, "Existing goal", []int64{sourceID})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,7 +106,7 @@ func TestLearningPathChangesCannotRestoreRetiredTargetsDuringPublication(t *test
 		t.Fatal(err)
 	}
 	defer tx.Rollback()
-	if _, err := LockCurrentCurriculumProposal(tx); err != nil {
+	if _, err := curriculumgraph.LockCurrentCurriculumProposal(tx); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := LockCurriculumProposal(tx, proposal.ID); err != nil {
@@ -113,18 +115,20 @@ func TestLearningPathChangesCannotRestoreRetiredTargetsDuringPublication(t *test
 	if _, err := AcceptSubmittedCurriculumProposal(tx, proposal.ID); err != nil {
 		t.Fatal(err)
 	}
-	if err := MaterializeCurriculumRecognitions(tx, proposal.ID); err != nil {
+	if err := learning.MaterializeCurriculumRecognitions(tx, proposal.ID); err != nil {
 		t.Fatal(err)
 	}
-	if err := MigrateLearningPathTargets(tx, proposal.ID); err != nil {
+	if err := learning.MigrateLearningPathTargets(tx, proposal.ID); err != nil {
 		t.Fatal(err)
 	}
 	results := make(chan error, 2)
 	go func() {
-		_, err := CreateLearningPath(database, userID, "Late goal", []int64{sourceID})
+		_, err := learning.CreateLearningPath(database, userID, "Late goal", []int64{sourceID})
 		results <- err
 	}()
-	go func() { results <- UpdateLearningPath(database, userID, path.ID, "Stale edit", []int64{sourceID}) }()
+	go func() {
+		results <- learning.UpdateLearningPath(database, userID, path.ID, "Stale edit", []int64{sourceID})
+	}()
 	select {
 	case err := <-results:
 		t.Fatalf("path mutation finished before publication committed: %v", err)
@@ -139,14 +143,14 @@ func TestLearningPathChangesCannotRestoreRetiredTargetsDuringPublication(t *test
 	for range 2 {
 		select {
 		case err := <-results:
-			if !errors.Is(err, ErrUnitNotFound) {
+			if !errors.Is(err, curriculumgraph.ErrUnitNotFound) {
 				t.Fatalf("stale target mutation error = %v, want ErrUnitNotFound", err)
 			}
 		case <-time.After(2 * time.Second):
 			t.Fatal("path mutation did not resume after publication")
 		}
 	}
-	paths, err := ListLearningPaths(fixture, userID)
+	paths, err := learning.ListLearningPaths(fixture, userID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -166,7 +170,7 @@ func TestProgressChangesWaitForPublication(t *testing.T) {
 			database := testutil.OpenConcurrentPostgresDatabase(t, fixture)
 			tx, userID, sourceID, targetID, proposalID := stagedRecognitionPublication(t, fixture, !completed)
 			result := make(chan error, 1)
-			go func() { result <- SetUnitCompleted(database, userID, sourceID, completed) }()
+			go func() { result <- learning.SetUnitCompleted(database, userID, sourceID, completed) }()
 			select {
 			case err := <-result:
 				t.Fatalf("progress changed before publication committed: %v", err)
@@ -183,7 +187,7 @@ func TestProgressChangesWaitForPublication(t *testing.T) {
 			case <-time.After(2 * time.Second):
 				t.Fatal("progress change did not resume after publication")
 			}
-			statuses, err := UnitCompletionStatuses(fixture, userID)
+			statuses, err := learning.UnitCompletionStatuses(fixture, userID)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -223,35 +227,35 @@ func TestReaffirmingCompletionPreservesHistoricalRecognitionEvidence(t *testing.
 	if _, err := submitAndAcceptCurriculumProposal(database, userID, proposal.ID); err != nil {
 		t.Fatal(err)
 	}
-	status, err := SetUnitProgress(database, userID, sourceID, true)
+	status, err := learning.SetUnitProgress(database, userID, sourceID, true)
 	if err != nil || !status.Direct {
 		t.Fatalf("reaffirm source = %#v, err = %v", status, err)
 	}
 	for _, completed := range []bool{true, false} {
-		if _, err := SetUnitProgress(database, userID, unrelated.ID, completed); err != nil {
+		if _, err := learning.SetUnitProgress(database, userID, unrelated.ID, completed); err != nil {
 			t.Fatal(err)
 		}
 	}
 	assertTarget := func(want bool) {
 		t.Helper()
-		statuses, err := UnitCompletionStatuses(database, userID)
+		statuses, err := learning.UnitCompletionStatuses(database, userID)
 		if err != nil || statuses[targetID].Recognized != want {
 			t.Fatalf("target recognition = %#v, want %v, err = %v", statuses[targetID], want, err)
 		}
 	}
 	assertTarget(true)
-	if err := RebuildUserCurriculumRecognitions(database, userID); err != nil {
+	if err := learning.RebuildUserCurriculumRecognitions(database, userID); err != nil {
 		t.Fatal(err)
 	}
 	assertTarget(true)
-	if _, err := SetUnitProgress(database, userID, sourceID, false); err != nil {
+	if _, err := learning.SetUnitProgress(database, userID, sourceID, false); err != nil {
 		t.Fatal(err)
 	}
 	assertTarget(false)
-	if _, err := SetUnitProgress(database, userID, sourceID, true); err != nil {
+	if _, err := learning.SetUnitProgress(database, userID, sourceID, true); err != nil {
 		t.Fatal(err)
 	}
-	if err := RebuildUserCurriculumRecognitions(database, userID); err != nil {
+	if err := learning.RebuildUserCurriculumRecognitions(database, userID); err != nil {
 		t.Fatal(err)
 	}
 	assertTarget(false)
@@ -280,7 +284,7 @@ func TestCompletingUnitRetiredDuringPublicationReturnsNotFound(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer tx.Rollback()
-	if _, err := LockCurrentCurriculumProposal(tx); err != nil {
+	if _, err := curriculumgraph.LockCurrentCurriculumProposal(tx); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := LockCurriculumProposal(tx, proposal.ID); err != nil {
@@ -294,7 +298,7 @@ func TestCompletingUnitRetiredDuringPublicationReturnsNotFound(t *testing.T) {
 	}
 	result := make(chan error, 1)
 	go func() {
-		_, err := SetUnitProgress(database, userID, unitID, true)
+		_, err := learning.SetUnitProgress(database, userID, unitID, true)
 		result <- err
 	}()
 	select {
@@ -307,17 +311,17 @@ func TestCompletingUnitRetiredDuringPublicationReturnsNotFound(t *testing.T) {
 	}
 	select {
 	case err := <-result:
-		if !errors.Is(err, ErrUnitNotFound) {
+		if !errors.Is(err, curriculumgraph.ErrUnitNotFound) {
 			t.Fatalf("completion of retired unit error = %v, want ErrUnitNotFound", err)
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("completion did not resume after publication")
 	}
-	statuses, err := UnitCompletionStatuses(fixture, userID)
+	statuses, err := learning.UnitCompletionStatuses(fixture, userID)
 	if err != nil || statuses[unitID].Completed() {
 		t.Fatalf("retired unit acquired completion: %#v, err = %v", statuses, err)
 	}
-	if _, err := SetUnitProgress(database, userID, unitID, true); !errors.Is(err, ErrUnitNotFound) {
+	if _, err := learning.SetUnitProgress(database, userID, unitID, true); !errors.Is(err, curriculumgraph.ErrUnitNotFound) {
 		t.Fatalf("already retired unit completion error = %v", err)
 	}
 }

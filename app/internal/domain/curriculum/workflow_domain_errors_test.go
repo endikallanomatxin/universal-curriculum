@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"testing"
+	curriculumgraph "universal-curriculum/internal/domain/curriculum/graph"
+	learning "universal-curriculum/internal/domain/curriculum/learning"
 )
 
 func TestClassifyDomainError(t *testing.T) {
@@ -11,7 +13,7 @@ func TestClassifyDomainError(t *testing.T) {
 		err  error
 		want DomainErrorCode
 	}{
-		{ErrUnitNotFound, DomainErrorUnitNotFound},
+		{curriculumgraph.ErrUnitNotFound, DomainErrorUnitNotFound},
 		{ErrUnitNameRequired, DomainErrorUnitNameRequired},
 		{ErrUnitNameTooLong, DomainErrorUnitNameTooLong},
 		{ErrUnitContentRequired, DomainErrorUnitContentRequired},
@@ -31,10 +33,10 @@ func TestClassifyDomainError(t *testing.T) {
 		{ErrRecognitionSourcesRequired, DomainErrorRecognitionSourcesRequired},
 		{ErrRecognitionTargetsRequired, DomainErrorRecognitionTargetsRequired},
 		{ErrProposalInvalid, DomainErrorProposalInvalid},
-		{ErrLearningPathNotFound, DomainErrorLearningPathNotFound},
-		{ErrLearningPathNameRequired, DomainErrorLearningPathNameRequired},
-		{ErrLearningPathNameTooLong, DomainErrorLearningPathNameTooLong},
-		{ErrLearningPathUnitsRequired, DomainErrorLearningPathUnitsRequired},
+		{learning.ErrLearningPathNotFound, DomainErrorLearningPathNotFound},
+		{learning.ErrLearningPathNameRequired, DomainErrorLearningPathNameRequired},
+		{learning.ErrLearningPathNameTooLong, DomainErrorLearningPathNameTooLong},
+		{learning.ErrLearningPathUnitsRequired, DomainErrorLearningPathUnitsRequired},
 		{errors.New("unexpected"), DomainErrorUnknown},
 	}
 	for _, test := range tests {

@@ -3,6 +3,7 @@ package curriculum
 import (
 	"slices"
 	"testing"
+	curriculumgraph "universal-curriculum/internal/domain/curriculum/graph"
 )
 
 func TestCurriculumProposalRebaseFootprintIncludesRelationshipEndpoints(t *testing.T) {
@@ -29,8 +30,8 @@ func TestCurriculumProposalRebaseFootprintIncludesRelationshipEndpoints(t *testi
 			change: CurriculumProposalChange{
 				Kind: "recognition",
 				Recognition: &Recognition{
-					Sources: []Unit{{ID: 1}, {ID: 2}},
-					Targets: []Unit{{ID: 2}, {ID: 3}},
+					Sources: []curriculumgraph.Unit{{ID: 1}, {ID: 2}},
+					Targets: []curriculumgraph.Unit{{ID: 2}, {ID: 3}},
 				},
 			},
 			want: []int64{1, 2, 3},

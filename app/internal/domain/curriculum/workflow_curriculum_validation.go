@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	curriculumgraph "universal-curriculum/internal/domain/curriculum/graph"
 )
 
 var ErrProposalInvalid = errors.New("curriculum proposal is invalid")
@@ -31,7 +32,7 @@ type curriculumDependencyKey struct {
 }
 
 type curriculumProposalValidationState struct {
-	units               map[int64]Unit
+	units               map[int64]curriculumgraph.Unit
 	dependencies        map[curriculumDependencyKey]struct{}
 	createdUnits        map[int64]bool
 	renamedUnits        map[int64]bool
@@ -42,7 +43,7 @@ type curriculumProposalValidationState struct {
 	recognitions        map[string]bool
 }
 
-func validateCurriculumProposal(base *CurriculumGraph, proposal *CurriculumProposal) error {
+func validateCurriculumProposal(base *curriculumgraph.CurriculumGraph, proposal *CurriculumProposal) error {
 	if base == nil {
 		return invalidProposal("the base curriculum is unavailable")
 	}
@@ -50,7 +51,7 @@ func validateCurriculumProposal(base *CurriculumGraph, proposal *CurriculumPropo
 		return ErrProposalEmpty
 	}
 	state := &curriculumProposalValidationState{
-		units:               make(map[int64]Unit, len(base.Units)),
+		units:               make(map[int64]curriculumgraph.Unit, len(base.Units)),
 		dependencies:        make(map[curriculumDependencyKey]struct{}, len(base.Dependencies)),
 		createdUnits:        make(map[int64]bool),
 		renamedUnits:        make(map[int64]bool),
@@ -250,7 +251,7 @@ func (state *curriculumProposalValidationState) createUnit(change CurriculumProp
 	if _, exists := state.units[change.UnitID]; exists || state.createdUnits[change.UnitID] {
 		return invalidChange(change, "the unit identity already exists")
 	}
-	state.units[change.UnitID] = Unit{
+	state.units[change.UnitID] = curriculumgraph.Unit{
 		ID: change.UnitID, Name: change.UnitName, Content: change.UnitContent,
 	}
 	state.createdUnits[change.UnitID] = true

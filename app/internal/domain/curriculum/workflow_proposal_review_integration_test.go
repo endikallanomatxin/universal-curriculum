@@ -2,7 +2,7 @@ package curriculum
 
 import (
 	"testing"
-
+	curriculumgraph "universal-curriculum/internal/domain/curriculum/graph"
 	"universal-curriculum/internal/platform/identity"
 	"universal-curriculum/internal/testutil"
 )
@@ -80,14 +80,14 @@ func TestSubmittedProposalRequiresAdministratorDecision(t *testing.T) {
 	if err := SubmitCurriculumProposal(database, author.ID, proposal.ID); err != nil {
 		t.Fatal(err)
 	}
-	before, _ := GetCurrentCurriculumProposalID(database)
+	before, _ := curriculumgraph.GetCurrentCurriculumProposalID(database)
 	if before != nil {
 		t.Fatalf("curriculum changed on submission: %d", *before)
 	}
 	if _, err := AcceptCurriculumProposal(database, proposal.ID); err != nil {
 		t.Fatal(err)
 	}
-	after, _ := GetCurrentCurriculumProposalID(database)
+	after, _ := curriculumgraph.GetCurrentCurriculumProposalID(database)
 	if after == nil || *after != proposal.ID {
 		t.Fatalf("current proposal = %v, want %d", after, proposal.ID)
 	}
@@ -146,7 +146,7 @@ func TestAcceptAppliesOnlyPublishedProposalAndLeavesOtherDraftsLazy(t *testing.T
 	if storedUpdatedAt != unchangedUpdatedAt {
 		t.Fatalf("unchanged unit timestamp changed from %s to %s", unchangedUpdatedAt, storedUpdatedAt)
 	}
-	if unit, err := GetUnit(database, created.ID); err != nil || unit == nil || unit.Content != "New content" {
+	if unit, err := curriculumgraph.GetUnit(database, created.ID); err != nil || unit == nil || unit.Content != "New content" {
 		t.Fatalf("incrementally projected unit = %#v, err=%v", unit, err)
 	}
 	storedDraft, err := GetCurriculumProposal(database, staleDraft.ID)

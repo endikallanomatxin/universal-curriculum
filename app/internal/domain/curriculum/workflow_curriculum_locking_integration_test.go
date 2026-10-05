@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	curriculumgraph "universal-curriculum/internal/domain/curriculum/graph"
 	"universal-curriculum/internal/testutil"
 )
 
@@ -32,7 +33,7 @@ func TestCurriculumProposalLocksAreScopedByDraft(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer held.Rollback()
-	if _, err := LockCurrentCurriculumProposalShared(held); err != nil {
+	if _, err := curriculumgraph.LockCurrentCurriculumProposalShared(held); err != nil {
 		t.Fatal(err)
 	}
 	if locked, err := LockCurriculumProposal(held, first.ID); err != nil || !locked {
@@ -52,7 +53,7 @@ func TestCurriculumProposalLocksAreScopedByDraft(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("mutation of a different proposal waited for the held draft lock")
 	}
-	if _, err := LockCurrentCurriculumProposal(held); err != nil {
+	if _, err := curriculumgraph.LockCurrentCurriculumProposal(held); err != nil {
 		t.Fatal(err)
 	}
 	result = make(chan error, 1)

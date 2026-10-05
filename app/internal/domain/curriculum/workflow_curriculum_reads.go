@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"sort"
 	"strings"
+	curriculumgraph "universal-curriculum/internal/domain/curriculum/graph"
 
 	pgdatabase "universal-curriculum/internal/infrastructure/database"
 )
@@ -23,9 +24,9 @@ func CurriculumProposalUnit(
 	database *sql.DB,
 	proposal *CurriculumProposal,
 	unitID int64,
-) (unit, previous *Unit, historical bool, err error) {
+) (unit, previous *curriculumgraph.Unit, historical bool, err error) {
 	if proposal == nil {
-		unit, err = GetUnit(pgdatabase.WithContext(ctx, database), unitID)
+		unit, err = curriculumgraph.GetUnit(pgdatabase.WithContext(ctx, database), unitID)
 		return unit, nil, false, err
 	}
 	if proposal.BaseProposalID != nil {
@@ -42,7 +43,7 @@ func CurriculumProposalUnit(
 		}
 		switch change.Kind {
 		case "create_unit":
-			unit = &Unit{ID: unitID, Name: change.UnitName, Content: change.UnitContent}
+			unit = &curriculumgraph.Unit{ID: unitID, Name: change.UnitName, Content: change.UnitContent}
 		case "rename_unit":
 			if unit != nil {
 				unit.Name = change.UnitName
@@ -66,8 +67,8 @@ func CurriculumProposalUnitDependencies(
 	database *sql.DB,
 	proposal *CurriculumProposal,
 	unitID int64,
-) ([]UnitDependency, error) {
-	var dependencies []UnitDependency
+) ([]curriculumgraph.UnitDependency, error) {
+	var dependencies []curriculumgraph.UnitDependency
 	var err error
 	if proposal.BaseProposalID != nil {
 		dependencies, err = GetCurriculumUnitDependenciesAtProposal(
@@ -103,7 +104,7 @@ func CurriculumProposalUnitDependencies(
 	}
 	dependencies = dependencies[:0]
 	for edge := range edges {
-		dependencies = append(dependencies, UnitDependency{UnitID: edge[0], PrerequisiteID: edge[1]})
+		dependencies = append(dependencies, curriculumgraph.UnitDependency{UnitID: edge[0], PrerequisiteID: edge[1]})
 	}
 	sort.Slice(dependencies, func(i, j int) bool {
 		if dependencies[i].UnitID == dependencies[j].UnitID {
@@ -120,7 +121,7 @@ func SearchCurriculumProposalUnits(
 	proposal *CurriculumProposal,
 	scope, query string,
 	limit int,
-) ([]Unit, error) {
+) ([]curriculumgraph.Unit, error) {
 	query = strings.TrimSpace(query)
 	if query == "" || limit <= 0 {
 		return nil, nil
@@ -128,7 +129,7 @@ func SearchCurriculumProposalUnits(
 	if scope != CurriculumUnitSearchDependency && scope != CurriculumUnitSearchRecognitionSource && scope != CurriculumUnitSearchRecognitionTarget {
 		return nil, ErrCurriculumUnitSearchScope
 	}
-	currentProposalID, err := GetCurrentCurriculumProposalID(pgdatabase.WithContext(ctx, database))
+	currentProposalID, err := curriculumgraph.GetCurrentCurriculumProposalID(pgdatabase.WithContext(ctx, database))
 	if err != nil {
 		return nil, err
 	}
@@ -136,13 +137,13 @@ func SearchCurriculumProposalUnits(
 		if proposal != nil && scope != CurriculumUnitSearchRecognitionSource {
 			return SearchDraftCurriculumUnitNames(ctx, database, proposal.ID, query, limit)
 		}
-		return SearchCurriculumUnitNames(ctx, database, query, limit)
+		return curriculumgraph.SearchCurriculumUnitNames(ctx, database, query, limit)
 	}
 	base, err := curriculumProposalBaseGraph(ctx, database, proposal)
 	if err != nil {
 		return nil, err
 	}
-	var graph *CurriculumGraph
+	var graph *curriculumgraph.CurriculumGraph
 	switch scope {
 	case CurriculumUnitSearchRecognitionSource:
 		graph = base
@@ -150,10 +151,10 @@ func SearchCurriculumProposalUnits(
 		graph = CurriculumGraphWithProposal(base, proposal)
 	}
 	normalized := strings.ToLower(query)
-	results := make([]Unit, 0, min(limit, len(graph.Units)))
+	results := make([]curriculumgraph.Unit, 0, min(limit, len(graph.Units)))
 	for _, unit := range graph.Units {
 		if strings.Contains(strings.ToLower(unit.Name), normalized) {
-			results = append(results, Unit{ID: unit.ID, Name: unit.Name})
+			results = append(results, curriculumgraph.Unit{ID: unit.ID, Name: unit.Name})
 		}
 	}
 	sort.Slice(results, func(i, j int) bool {
@@ -173,21 +174,21 @@ func curriculumProposalBaseGraph(
 	ctx context.Context,
 	database *sql.DB,
 	proposal *CurriculumProposal,
-) (*CurriculumGraph, error) {
+) (*curriculumgraph.CurriculumGraph, error) {
 	if proposal == nil {
-		return GetCurriculumGraph(pgdatabase.WithContext(ctx, database))
+		return curriculumgraph.GetCurriculumGraph(pgdatabase.WithContext(ctx, database))
 	}
-	currentProposalID, err := GetCurrentCurriculumProposalID(pgdatabase.WithContext(ctx, database))
+	currentProposalID, err := curriculumgraph.GetCurrentCurriculumProposalID(pgdatabase.WithContext(ctx, database))
 	if err != nil {
 		return nil, err
 	}
 	if sameOptionalID(proposal.BaseProposalID, currentProposalID) {
-		return GetCurriculumGraph(pgdatabase.WithContext(ctx, database))
+		return curriculumgraph.GetCurriculumGraph(pgdatabase.WithContext(ctx, database))
 	}
 	return CurriculumGraphAtProposal(ctx, database, proposal.BaseProposalID)
 }
 
-func cloneCurriculumUnit(unit *Unit) *Unit {
+func cloneCurriculumUnit(unit *curriculumgraph.Unit) *curriculumgraph.Unit {
 	if unit == nil {
 		return nil
 	}

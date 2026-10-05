@@ -1,6 +1,8 @@
 package graphview
 
-import "universal-curriculum/internal/domain/curriculum"
+import (
+	curriculumgraph "universal-curriculum/internal/domain/curriculum/graph"
+)
 
 type CurriculumGraphLayout struct {
 	Nodes      []CurriculumGraphNode
@@ -16,7 +18,7 @@ type CurriculumGraphBoundary struct {
 }
 
 type CurriculumGraphNode struct {
-	curriculum.Unit
+	curriculumgraph.Unit
 	Lane float64
 }
 

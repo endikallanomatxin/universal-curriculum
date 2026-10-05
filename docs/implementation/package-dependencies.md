@@ -2,8 +2,9 @@
 
 The Go module remains in `app`. Packages are organized by responsibility and
 domain ownership, following the same vertical structure as Ganora System.
-Each domain is one Go package containing its models, rules, workflows, raw
-PostgreSQL queries and tests. File prefixes (`model_`, `workflow_`, `postgres_`)
+Domains contain cohesive Go packages with their models, rules, workflows, raw
+PostgreSQL queries and tests. A large domain may have subpackages with explicit,
+one-way dependencies. File prefixes (`model_`, `workflow_`, `postgres_`)
 make those responsibilities visible without rebuilding horizontal layers.
 
 ```text
@@ -11,7 +12,9 @@ app/
 ├── cmd/server/                    # process composition and startup
 ├── cmd/migrate/                   # Goose command
 └── internal/
-    ├── domain/curriculum/         # curriculum and curriculum-dependent learning
+    ├── domain/curriculum/         # proposals, history and atomic publication
+    │   ├── graph/                # graph models, published reads and publication lock
+    │   └── learning/             # progress, evidence, paths and recommendations
     ├── platform/identity/         # accounts, credentials and access lifecycle
     ├── infrastructure/
     │   ├── config/                # process environment configuration
@@ -32,7 +35,9 @@ app/
 
 | Package | Owns | Does not own |
 | --- | --- | --- |
-| `curriculum` | units, dependencies, proposals, draft isolation/rebase, submission/decisions, projection, recognition rules and evidence, progress, personal goals and recommendations | accounts, HTTP, templates, graph screen coordinates |
+| `curriculum` | proposals, draft isolation/rebase, submission/decisions, historical graphs, projection writes and recognition definitions; coordinates publication | accounts, HTTP, templates, graph screen coordinates |
+| `curriculum/graph` | units, dependencies, graph index, published graph/unit reads, publication identity and shared/exclusive projection locks | proposals, progress, paths, presentation |
+| `curriculum/learning` | direct and recognized completion evidence, paths, target migration, availability and recommendations | proposal authoring, publication orchestration, accounts, HTTP |
 | `identity` | user identity and contributor/admin flags, credentials, registration, invitations, password recovery, sessions, API/OAuth token lifecycle and authentication rate limits | curriculum changes, HTTP request context, cookies, OAuth metadata transport |
 | `database` | connection pool, executor/context contracts, migrations | business SQL or domain types |
 | `mailer` | provider-neutral email message/sender contract and Resend delivery | recovery and invitation decisions |
@@ -41,12 +46,19 @@ app/
 | `server` | HTTP authorization, parsing, responses, cookies/CSRF context, OAuth discovery/consent and client metadata transport, screen composition | business rules and multi-entity mutation transactions |
 | `graphview` | bounded graph neighborhoods, proposal view context, node order, lanes and layout hints | curriculum persistence or publication validation |
 
-Progress and learning paths deliberately stay in `curriculum`: accepting a
-proposal migrates evidence and goals in the same transaction as the graph,
-using one publication lock and the same historical lineage. A separate learning
-package would introduce a cycle or require extracting coordination that is
-already governed by curriculum publication. Domain models do not import user
-models merely to hold user IDs; references remain scalar identities.
+Progress and learning paths share the `curriculum/learning` package. Both use
+published graph models and acquire the projection lock through `curriculum/graph`
+before validating mutable state. `graph` owns the published-state read and lock
+contract, not proposal authoring or historical reconstruction.
+
+The parent `curriculum` package coordinates publication: it acquires the exclusive
+projection lock, accepts the proposal, materializes recognition evidence and
+migrates path targets through `learning`, then updates the graph projection,
+all in the same transaction. Child packages never import the parent. Learning's
+SQL may read recognition definitions and accepted lineage to derive evidence;
+that read contract does not transfer ownership of proposal mutations. Cross-area
+publication and concurrency tests remain in the parent package; graph and
+learning rule tests live with their owners. Domain models use scalar user IDs.
 
 Contributor invitations stay in `identity`: their complete mutation consumes a
 credential tied to an email and grants an account capability. They neither
@@ -67,17 +79,20 @@ and database/migrations directly; it does not depend on the HTTP adapter.
 
 | Importer | May import | Purpose |
 | --- | --- | --- |
-| `curriculum` | `database` | executor and context contracts for domain SQL |
+| `curriculum` | `curriculum/graph`, `curriculum/learning`, `database` | proposal workflows and atomic publication |
+| `curriculum/graph` | `database` | published reads and projection locks |
+| `curriculum/learning` | `curriculum/graph`, `database` | graph rules, publication locking and learning persistence |
 | `identity` | `database`, `mailer` | persistence primitives and injected email delivery |
-| `server` and `server/mcpadapter` | `curriculum`, `identity`, `database`, `mailer`, presentation subpackages | sibling adapters invoke canonical workflows and simple domain reads |
-| `graphview` | `curriculum` | project domain graphs into navigable layouts |
+| `server` and `server/mcpadapter` | `curriculum` and its subpackages, `identity`, `database`, `mailer`, presentation subpackages | sibling adapters invoke canonical workflows and simple domain reads |
+| `graphview` | `curriculum`, `curriculum/graph`, `curriculum/learning` | project domain graphs into navigable layouts |
 | `views` | presentation packages as needed | render domain-independent HTML and Markdown |
 | `cmd/server` | concrete domains, infrastructure and server packages | application composition |
 | `cmd/migrate` | `config`, `database`, `database/migrations` | migrate and inspect schema |
 | tests | `testutil`, domains and migrations | create isolated schemas and domain fixtures |
 
 Infrastructure packages do not import domains or server. Domains do not import
-server, commands or each other. Web, REST and MCP must not invoke one another;
+server, commands or other domains. Curriculum subpackages follow the explicit
+acyclic edges above; do not add compatibility aliases in the parent package. Web, REST and MCP must not invoke one another;
 shared mutations belong to their owning domain. Do not add empty domains for
 future translations, exercises or certification: introduce them when their
 implemented invariants justify a separate boundary.

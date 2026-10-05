@@ -7,12 +7,10 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
-
-	"universal-curriculum/internal/domain/curriculum"
+	curriculumgraph "universal-curriculum/internal/domain/curriculum/graph"
+	"universal-curriculum/internal/server/guidance"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-
-	"universal-curriculum/internal/server/guidance"
 )
 
 func (application *adapter) addResources(server *mcp.Server) {
@@ -67,7 +65,7 @@ func readDocumentationResource(
 func (application *adapter) readCurriculumResource(
 	_ context.Context, request *mcp.ReadResourceRequest,
 ) (*mcp.ReadResourceResult, error) {
-	graph, proposalID, err := curriculum.GetCurriculumSnapshot(application.database)
+	graph, proposalID, err := curriculumgraph.GetCurriculumSnapshot(application.database)
 	if err != nil {
 		return nil, fmt.Errorf("load published curriculum: %w", err)
 	}
@@ -85,14 +83,14 @@ func (application *adapter) readUnitResource(
 	if err != nil || unitID <= 0 {
 		return nil, mcp.ResourceNotFoundError(request.Params.URI)
 	}
-	unit, err := curriculum.GetUnit(application.database, unitID)
+	unit, err := curriculumgraph.GetUnit(application.database, unitID)
 	if err != nil {
 		return nil, fmt.Errorf("load published curriculum unit: %w", err)
 	}
 	if unit == nil {
 		return nil, mcp.ResourceNotFoundError(request.Params.URI)
 	}
-	dependencies, err := curriculum.GetUnitDependencies(application.database, unitID)
+	dependencies, err := curriculumgraph.GetUnitDependencies(application.database, unitID)
 	if err != nil {
 		return nil, fmt.Errorf("load published curriculum unit relationships: %w", err)
 	}

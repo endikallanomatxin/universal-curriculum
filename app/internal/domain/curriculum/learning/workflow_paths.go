@@ -1,10 +1,11 @@
-package curriculum
+package learning
 
 import (
 	"database/sql"
 	"errors"
 	"fmt"
 	"strings"
+	curriculumgraph "universal-curriculum/internal/domain/curriculum/graph"
 )
 
 var (
@@ -26,7 +27,7 @@ func CreateLearningPath(database *sql.DB, userID int64, name string, unitIDs []i
 		return nil, fmt.Errorf("begin learning path creation: %w", err)
 	}
 	defer tx.Rollback()
-	if _, err := LockCurrentCurriculumProposalShared(tx); err != nil {
+	if _, err := curriculumgraph.LockCurrentCurriculumProposalShared(tx); err != nil {
 		return nil, err
 	}
 	if err := validateLearningPathUnits(tx, unitIDs); err != nil {
@@ -54,7 +55,7 @@ func UpdateLearningPath(database *sql.DB, userID, pathID int64, name string, uni
 		return fmt.Errorf("begin learning path update: %w", err)
 	}
 	defer tx.Rollback()
-	if _, err := LockCurrentCurriculumProposalShared(tx); err != nil {
+	if _, err := curriculumgraph.LockCurrentCurriculumProposalShared(tx); err != nil {
 		return err
 	}
 	if err := validateLearningPathUnits(tx, unitIDs); err != nil {
@@ -105,23 +106,23 @@ func validatedLearningPath(
 
 func validateLearningPathUnits(tx *sql.Tx, unitIDs []int64) error {
 	for _, unitID := range unitIDs {
-		unit, err := GetUnit(tx, unitID)
+		unit, err := curriculumgraph.GetUnit(tx, unitID)
 		if err != nil {
 			return err
 		}
 		if unit == nil {
-			return ErrUnitNotFound
+			return curriculumgraph.ErrUnitNotFound
 		}
 	}
 	return nil
 }
 
-func CurriculumPathSubgraph(graph *CurriculumGraph, targetIDs []int64) *CurriculumGraph {
-	subgraph := &CurriculumGraph{}
+func CurriculumPathSubgraph(graph *curriculumgraph.CurriculumGraph, targetIDs []int64) *curriculumgraph.CurriculumGraph {
+	subgraph := &curriculumgraph.CurriculumGraph{}
 	if graph == nil {
 		return subgraph
 	}
-	index := IndexCurriculumGraph(graph)
+	index := curriculumgraph.IndexCurriculumGraph(graph)
 	included := make(map[int64]bool)
 	pending := append([]int64(nil), targetIDs...)
 	for len(pending) > 0 {
@@ -150,10 +151,10 @@ func CurriculumPathSubgraph(graph *CurriculumGraph, targetIDs []int64) *Curricul
 }
 
 func AvailableLearningPathUnits(
-	graph *CurriculumGraph,
+	graph *curriculumgraph.CurriculumGraph,
 	targetIDs []int64,
 	completedUnitIDs map[int64]bool,
-) ([]Unit, int) {
+) ([]curriculumgraph.Unit, int) {
 	path := CurriculumPathSubgraph(graph, targetIDs)
 	pendingCount := 0
 	blocked := make(map[int64]bool)
@@ -162,7 +163,7 @@ func AvailableLearningPathUnits(
 			blocked[dependency.UnitID] = true
 		}
 	}
-	var available []Unit
+	var available []curriculumgraph.Unit
 	for _, unit := range path.Units {
 		if completedUnitIDs[unit.ID] {
 			continue

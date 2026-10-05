@@ -1,9 +1,10 @@
-package curriculum
+package learning
 
 import (
 	"errors"
 	"strings"
 	"testing"
+	curriculumgraph "universal-curriculum/internal/domain/curriculum/graph"
 )
 
 func TestLearningPathNameLengthValidationPrecedesPersistence(t *testing.T) {
@@ -16,8 +17,8 @@ func TestLearningPathNameLengthValidationPrecedesPersistence(t *testing.T) {
 }
 
 func TestCurriculumPathSubgraphContainsTargetsAndEveryPrerequisite(t *testing.T) {
-	graph := &CurriculumGraph{
-		Units: []Unit{
+	graph := &curriculumgraph.CurriculumGraph{
+		Units: []curriculumgraph.Unit{
 			{ID: 1, Name: "Shared foundation"},
 			{ID: 2, Name: "First branch"},
 			{ID: 3, Name: "Second branch"},
@@ -25,7 +26,7 @@ func TestCurriculumPathSubgraphContainsTargetsAndEveryPrerequisite(t *testing.T)
 			{ID: 5, Name: "Second target"},
 			{ID: 6, Name: "Unrelated"},
 		},
-		Dependencies: []UnitDependency{
+		Dependencies: []curriculumgraph.UnitDependency{
 			{UnitID: 2, PrerequisiteID: 1},
 			{UnitID: 3, PrerequisiteID: 1},
 			{UnitID: 4, PrerequisiteID: 2},
@@ -54,9 +55,9 @@ func TestCurriculumPathSubgraphContainsTargetsAndEveryPrerequisite(t *testing.T)
 }
 
 func TestCurriculumPathSubgraphIgnoresMissingAndRepeatedTargets(t *testing.T) {
-	graph := &CurriculumGraph{
-		Units: []Unit{{ID: 1}, {ID: 2}},
-		Dependencies: []UnitDependency{
+	graph := &curriculumgraph.CurriculumGraph{
+		Units: []curriculumgraph.Unit{{ID: 1}, {ID: 2}},
+		Dependencies: []curriculumgraph.UnitDependency{
 			{UnitID: 2, PrerequisiteID: 1},
 		},
 	}
@@ -69,14 +70,14 @@ func TestCurriculumPathSubgraphIgnoresMissingAndRepeatedTargets(t *testing.T) {
 }
 
 func TestAvailableLearningPathUnitsRequiresCompletedPrerequisites(t *testing.T) {
-	graph := &CurriculumGraph{
-		Units: []Unit{
+	graph := &curriculumgraph.CurriculumGraph{
+		Units: []curriculumgraph.Unit{
 			{ID: 1, Name: "Foundation"},
 			{ID: 2, Name: "First branch"},
 			{ID: 3, Name: "Second branch"},
 			{ID: 4, Name: "Target"},
 		},
-		Dependencies: []UnitDependency{
+		Dependencies: []curriculumgraph.UnitDependency{
 			{UnitID: 2, PrerequisiteID: 1},
 			{UnitID: 3, PrerequisiteID: 1},
 			{UnitID: 4, PrerequisiteID: 2},

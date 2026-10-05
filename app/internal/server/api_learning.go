@@ -5,8 +5,9 @@ import (
 	"log"
 	"net/http"
 	"time"
-
 	"universal-curriculum/internal/domain/curriculum"
+	curriculumgraph "universal-curriculum/internal/domain/curriculum/graph"
+	learning "universal-curriculum/internal/domain/curriculum/learning"
 )
 
 type apiLearningPath struct {
@@ -46,7 +47,7 @@ func (server *Server) apiListLearningPaths(writer http.ResponseWriter, request *
 		return
 	}
 	user := apiUser(request)
-	paths, err := curriculum.ListLearningPaths(server.Database, user.ID)
+	paths, err := learning.ListLearningPaths(server.Database, user.ID)
 	if err != nil {
 		log.Printf("API list learning paths: %v", err)
 		writeAPIInternalError(writer)
@@ -76,12 +77,12 @@ func (server *Server) apiCreateLearningPath(writer http.ResponseWriter, request 
 		return
 	}
 	user := apiUser(request)
-	path, err := curriculum.CreateLearningPath(server.Database, user.ID, input.Name, input.TargetUnitIDs)
+	path, err := learning.CreateLearningPath(server.Database, user.ID, input.Name, input.TargetUnitIDs)
 	if err != nil {
 		server.writeAPILearningPathError(writer, err)
 		return
 	}
-	path, err = curriculum.GetLearningPath(server.Database, user.ID, path.ID)
+	path, err = learning.GetLearningPath(server.Database, user.ID, path.ID)
 	if err != nil {
 		log.Printf("API reload created learning path: %v", err)
 		writeAPIInternalError(writer)
@@ -99,7 +100,7 @@ func (server *Server) apiGetLearningPath(writer http.ResponseWriter, request *ht
 	if !ok {
 		return
 	}
-	path, err := curriculum.GetLearningPath(server.Database, apiUser(request).ID, pathID)
+	path, err := learning.GetLearningPath(server.Database, apiUser(request).ID, pathID)
 	if err != nil {
 		log.Printf("API get learning path: %v", err)
 		writeAPIInternalError(writer)
@@ -131,11 +132,11 @@ func (server *Server) apiUpdateLearningPath(writer http.ResponseWriter, request 
 		return
 	}
 	user := apiUser(request)
-	if err := curriculum.UpdateLearningPath(server.Database, user.ID, pathID, input.Name, input.TargetUnitIDs); err != nil {
+	if err := learning.UpdateLearningPath(server.Database, user.ID, pathID, input.Name, input.TargetUnitIDs); err != nil {
 		server.writeAPILearningPathError(writer, err)
 		return
 	}
-	path, err := curriculum.GetLearningPath(server.Database, user.ID, pathID)
+	path, err := learning.GetLearningPath(server.Database, user.ID, pathID)
 	if err != nil {
 		log.Printf("API reload updated learning path: %v", err)
 		writeAPIInternalError(writer)
@@ -153,7 +154,7 @@ func (server *Server) apiDeleteLearningPath(writer http.ResponseWriter, request 
 	if !ok {
 		return
 	}
-	deleted, err := curriculum.DeleteLearningPath(server.Database, apiUser(request).ID, pathID)
+	deleted, err := learning.DeleteLearningPath(server.Database, apiUser(request).ID, pathID)
 	if err != nil {
 		log.Printf("API delete learning path: %v", err)
 		writeAPIInternalError(writer)
@@ -172,7 +173,7 @@ func (server *Server) apiListRecommendations(writer http.ResponseWriter, request
 		return
 	}
 	user := apiUser(request)
-	recommendationModels, err := curriculum.LearningRecommendations(server.Database, user.ID)
+	recommendationModels, err := learning.LearningRecommendations(server.Database, user.ID)
 	if err != nil {
 		log.Printf("API load learning recommendations: %v", err)
 		writeAPIInternalError(writer)
@@ -202,7 +203,7 @@ func (server *Server) apiGetProgress(writer http.ResponseWriter, request *http.R
 		writeAPIError(writer, http.StatusBadRequest, "invalid_query", err.Error(), nil)
 		return
 	}
-	statuses, err := curriculum.UnitCompletionStatuses(server.Database, apiUser(request).ID)
+	statuses, err := learning.UnitCompletionStatuses(server.Database, apiUser(request).ID)
 	if err != nil {
 		log.Printf("API get progress: %v", err)
 		writeAPIInternalError(writer)
@@ -240,8 +241,8 @@ func (server *Server) apiSetProgress(writer http.ResponseWriter, request *http.R
 		return
 	}
 	user := apiUser(request)
-	status, err := curriculum.SetUnitProgress(server.Database, user.ID, unitID, *input.Completed)
-	if errors.Is(err, curriculum.ErrUnitNotFound) {
+	status, err := learning.SetUnitProgress(server.Database, user.ID, unitID, *input.Completed)
+	if errors.Is(err, curriculumgraph.ErrUnitNotFound) {
 		writeAPIError(writer, http.StatusNotFound, "unit_not_found", "The curriculum unit was not found.", nil)
 		return
 	}
@@ -253,7 +254,7 @@ func (server *Server) apiSetProgress(writer http.ResponseWriter, request *http.R
 	writeAPIJSON(writer, http.StatusOK, newAPIProgress(unitID, status))
 }
 
-func newAPILearningPath(path curriculum.LearningPath) apiLearningPath {
+func newAPILearningPath(path learning.LearningPath) apiLearningPath {
 	resource := apiLearningPath{
 		ID: path.ID, Name: path.Name, TargetUnits: make([]apiUnitSummary, 0, len(path.Units)),
 		CreatedAt: path.CreatedAt, UpdatedAt: path.UpdatedAt,
@@ -266,7 +267,7 @@ func newAPILearningPath(path curriculum.LearningPath) apiLearningPath {
 	return resource
 }
 
-func newAPIProgress(unitID int64, status curriculum.UnitCompletionStatus) apiProgress {
+func newAPIProgress(unitID int64, status learning.UnitCompletionStatus) apiProgress {
 	return apiProgress{
 		UnitID: unitID, Direct: status.Direct, Recognized: status.Recognized,
 		Completed: status.Completed(),

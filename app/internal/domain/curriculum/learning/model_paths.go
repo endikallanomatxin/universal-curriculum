@@ -1,6 +1,10 @@
-package curriculum
+package learning
 
-import "time"
+import (
+	"time"
+
+	curriculumgraph "universal-curriculum/internal/domain/curriculum/graph"
+)
 
 type LearningPath struct {
 	ID        int64
@@ -8,7 +12,7 @@ type LearningPath struct {
 	Name      string
 	CreatedAt time.Time
 	UpdatedAt time.Time
-	Units     []Unit
+	Units     []curriculumgraph.Unit
 	UnitCount int
 }
 
@@ -19,6 +23,6 @@ type LearningRecommendation struct {
 }
 
 type RecommendedUnit struct {
-	Unit
+	curriculumgraph.Unit
 	Reason string
 }
