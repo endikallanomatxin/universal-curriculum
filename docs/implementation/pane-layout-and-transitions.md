@@ -279,7 +279,9 @@ the end of the document, after the pane markup exists but before the browser's
 first complete paint. Because browsers may paint progressively while parsing,
 the shell remains invisible until this calculation marks its layout as ready.
 During that synchronous calculation only, the shell suppresses pane geometry
-interpolation. It flushes the first allocation, measures once more after
+interpolation and logo transitions. The logo must resolve directly to the
+allocated navigation mode before the first visible paint, including a compact
+mode on reload. It flushes the first allocation, measures once more after
 overflow and scrollbar geometry settle, then exposes the shell with negotiated
 widths. A `noscript` fallback keeps the CSS layout visible without JavaScript.
 Pane transitions and document View Transitions remain enabled for every visible

@@ -34,6 +34,8 @@
   overflow: hidden;
 }
 
+.app-shell.is-initial-panel-layout .brand,
+.app-shell.is-initial-panel-layout .brand span,
 .app-shell.is-initial-panel-layout .primary-navigation,
 .app-shell.is-initial-panel-layout .pane-stack,
 .app-shell.is-initial-panel-layout .ui-pane,
