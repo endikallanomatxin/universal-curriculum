@@ -3,8 +3,45 @@
 
   const closeDuration = 280;
   const closeLayoutDelay = 120;
-  const closeNavigationDelay = closeDuration + 50;
   const navigationByRequest = new WeakMap();
+
+  // Await only this pane's motion; child animations must not finish it early.
+  function afterPanelMotion(panel, complete) {
+    if (panel.cancelMotionWait) panel.cancelMotionWait();
+    let cancelled = false;
+    let timer;
+    const frame = window.requestAnimationFrame(function () {
+      if (cancelled) return;
+      const animations = panel.getAnimations().filter(function (animation) {
+        return animation.effect && animation.effect.target === panel;
+      });
+      const finish = function () {
+        if (cancelled) return;
+        cancelled = true;
+        window.clearTimeout(timer);
+        delete panel.cancelMotionWait;
+        if (panel.isConnected) complete();
+      };
+      if (!animations.length) {
+        finish();
+        return;
+      }
+      const duration = Math.max.apply(null, animations.map(function (animation) {
+        const end = animation.effect.getComputedTiming().endTime;
+        return Number.isFinite(end) ? end : closeDuration;
+      }));
+      timer = window.setTimeout(finish, duration + 100);
+      Promise.allSettled(animations.map(function (animation) {
+        return animation.finished;
+      })).then(finish);
+    });
+    panel.cancelMotionWait = function () {
+      cancelled = true;
+      window.cancelAnimationFrame(frame);
+      window.clearTimeout(timer);
+      delete panel.cancelMotionWait;
+    };
+  }
 
   function directChildContaining(group, element) {
     let current = element;
@@ -24,8 +61,7 @@
     panel.classList.remove("is-opening");
     panel.classList.add("is-closing");
     if (trigger) trigger.setAttribute("aria-expanded", "false");
-    const recomposeDelay = preserveLayout ? 0 : closeDuration;
-    panel.closeTimer = window.setTimeout(function () {
+    const finishClose = function () {
       recomposeAfterClientClose(panel, function () {
         if (restoreFocus && trigger) {
           trigger.scrollIntoView({ behavior: "auto", block: "nearest", inline: "end" });
@@ -33,7 +69,9 @@
         }
         if (complete) complete();
       });
-    }, recomposeDelay);
+    };
+    if (preserveLayout) finishClose();
+    else afterPanelMotion(panel, finishClose);
     return true;
   }
 
@@ -79,6 +117,7 @@
         if (!panel) return;
         closePanelsToTheRight(trigger, panel);
         window.clearTimeout(panel.closeTimer);
+        if (panel.cancelMotionWait) panel.cancelMotionWait();
         panel.classList.remove("is-closing");
         panel.activeTrigger = trigger;
         document.dispatchEvent(new CustomEvent("panel:configure", {
@@ -101,8 +140,7 @@
             panel.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "end" });
           };
           if (panel.dataset.panelMotion === "horizontal") {
-            panel.addEventListener("animationend", finishHorizontalOpen, { once: true });
-            panel.addEventListener("animationcancel", finishHorizontalOpen, { once: true });
+            afterPanelMotion(panel, finishHorizontalOpen);
           } else {
             panel.classList.remove("is-opening");
             prepareOpenPanel();
@@ -341,8 +379,7 @@
       root.classList.remove("is-panel-motion-active");
       if (window.panelLayout) window.panelLayout.refresh();
     };
-    panel.addEventListener("animationend", finishMotion, { once: true });
-    panel.addEventListener("animationcancel", finishMotion, { once: true });
+    afterPanelMotion(panel, finishMotion);
   }
 
   function initializePanelNavigation(root) {
@@ -368,11 +405,10 @@
         const navigate = function () {
           if (navigated) return;
           navigated = true;
-          window.clearTimeout(panel.panelNavigationTimer);
+          window.clearTimeout(panel.panelLayoutTimer);
           htmx.trigger(trigger, "panel-close");
         };
-        panel.addEventListener("animationend", navigate, { once: true });
-        panel.panelNavigationTimer = window.setTimeout(navigate, closeNavigationDelay);
+        afterPanelMotion(panel, navigate);
       });
     });
   }
