@@ -266,7 +266,13 @@ adjusts scroll position as part of motion cleanup because that could move shell
 ancestors outside the pane group.
 
 Motion must degrade to an immediate, correct layout when View Transitions are
-unavailable and respect `prefers-reduced-motion`.
+unavailable and respect `prefers-reduced-motion`. With reduced motion enabled,
+local recompositions bypass View Transitions and HTMX's `beforeTransition`
+event cancels only the visual transition, preserving the normal swap. Pane
+navigation does not wait for exit choreography, programmatic pane scrolling is
+instant, and View Transition pseudo-elements suppress animations explicitly.
+Read the current media preference at each action so changes apply without a
+reload.
 
 The layout allocator is the one shell script loaded without `defer`. It runs at
 the end of the document, after the pane markup exists but before the browser's

@@ -4,6 +4,11 @@
   const closeDuration = 280;
   const closeLayoutDelay = 120;
   const navigationByRequest = new WeakMap();
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+
+  function canUseViewTransition() {
+    return !reducedMotion.matches && typeof document.startViewTransition === "function";
+  }
 
   // Await only this pane's motion; child animations must not finish it early.
   function afterPanelMotion(panel, complete) {
@@ -137,7 +142,7 @@
           const finishHorizontalOpen = function () {
             panel.classList.remove("is-opening");
             prepareOpenPanel();
-            panel.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "end" });
+            panel.scrollIntoView({ behavior: reducedMotion.matches ? "instant" : "smooth", block: "nearest", inline: "end" });
           };
           if (panel.dataset.panelMotion === "horizontal") {
             afterPanelMotion(panel, finishHorizontalOpen);
@@ -145,8 +150,8 @@
             panel.classList.remove("is-opening");
             prepareOpenPanel();
             window.setTimeout(function () {
-              panel.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "end" });
-            }, closeDuration);
+              panel.scrollIntoView({ behavior: reducedMotion.matches ? "instant" : "smooth", block: "nearest", inline: "end" });
+            }, reducedMotion.matches ? 0 : closeDuration);
           }
         });
       });
@@ -255,7 +260,7 @@
   function recomposeDuringPanelExit(panel) {
     const root = panel && panel.parentElement;
     if (!root || !window.panelLayout) return;
-    if (typeof document.startViewTransition !== "function") {
+    if (!canUseViewTransition()) {
       window.panelLayout.refresh();
       return;
     }
@@ -293,7 +298,7 @@
       delete panel.panelPreserveLayoutWhileClosing;
       if (window.panelLayout) window.panelLayout.settle();
     };
-    if (!root || typeof document.startViewTransition !== "function") {
+    if (!root || !canUseViewTransition()) {
       finish();
       finishMotion();
       complete();
@@ -362,7 +367,7 @@
   }
 
   function animateNavigatedPanels(root, navigation) {
-    if (!navigation || navigation.mode !== "open" || navigation.viewTransition) return;
+    if (!navigation || navigation.mode !== "open" || navigation.viewTransition || reducedMotion.matches) return;
     const panels = navigation.scope === "workspace"
       ? [root]
       : Array.from(root.querySelectorAll('[data-panel-motion="horizontal"]:not([hidden])'));
@@ -398,9 +403,11 @@
           group.classList.add("is-panel-motion-active");
           group.getBoundingClientRect();
         }
-        panel.panelLayoutTimer = window.setTimeout(function () {
-          recomposeDuringPanelExit(panel);
-        }, closeLayoutDelay);
+        if (!reducedMotion.matches) {
+          panel.panelLayoutTimer = window.setTimeout(function () {
+            recomposeDuringPanelExit(panel);
+          }, closeLayoutDelay);
+        }
         let navigated = false;
         const navigate = function () {
           if (navigated) return;
@@ -408,7 +415,8 @@
           window.clearTimeout(panel.panelLayoutTimer);
           htmx.trigger(trigger, "panel-close");
         };
-        afterPanelMotion(panel, navigate);
+        if (reducedMotion.matches) navigate();
+        else afterPanelMotion(panel, navigate);
       });
     });
   }
@@ -422,6 +430,13 @@
     initializePanels(root);
     initializePanelNavigation(root);
   });
+  document.addEventListener("htmx:beforeTransition", function (event) {
+    if (!reducedMotion.matches) return;
+    // Cancel the visual transition, while preserving HTMX's normal swap.
+    event.preventDefault();
+    const navigation = navigationFor(event);
+    if (navigation) navigation.viewTransition = false;
+  });
   document.addEventListener("htmx:beforeRequest", function (event) {
     const trigger = event.detail && event.detail.elt;
     const request = event.detail && event.detail.xhr;
@@ -431,24 +446,24 @@
       navigationByRequest.set(request, {
         mode: mode,
         scope: declaredMode === "workspace" ? "workspace" : "panel",
-        viewTransition: mode === "open" && typeof document.startViewTransition === "function",
+        viewTransition: mode === "open" && canUseViewTransition(),
         existingPaneKeys: visibleWorkspacePaneKeys(),
         scrollPositions: preservedPanelScrollPositions()
       });
       if (mode === "open") {
         const workspace = document.querySelector("#workspace");
-        if (workspace && typeof document.startViewTransition === "function") {
+        if (workspace && canUseViewTransition()) {
           markMatchedTransitionContent(workspace);
         }
         trigger.setAttribute(
           "hx-swap",
-          typeof document.startViewTransition === "function"
+          canUseViewTransition()
             ? "outerHTML transition:true"
             : "outerHTML settle:0"
         );
         if (window.panelLayout) window.panelLayout.beginSettlement();
       }
-      if (mode === "replace") trigger.setAttribute("hx-swap", "outerHTML transition:true");
+      if (mode === "replace") trigger.setAttribute("hx-swap", canUseViewTransition() ? "outerHTML transition:true" : "outerHTML settle:0");
       if (mode === "close") trigger.setAttribute("hx-swap", "outerHTML settle:0");
     }
   });
@@ -474,7 +489,8 @@
         window.panelLayout.settle();
       }
       keepTransitionContentOnlyForPersistentPanes(root, navigation);
-      if (navigation && navigation.viewTransition) {
+      if (reducedMotion.matches) clearTransitionClasses(root);
+      else if (navigation && navigation.viewTransition) {
         window.setTimeout(function () {
           clearTransitionClasses(root);
         }, 500);
