@@ -26,7 +26,8 @@
 {{- end }}
 
 {{ define "curriculum-graph" -}}
-<div class="curriculum-graph"
+{{ $large := or (gt (len .Nodes) 40) (and .Edges (gt (len .Edges) 64)) }}
+<div class="curriculum-graph{{ if $large }} curriculum-graph--large{{ end }}"
      data-curriculum-graph
      data-focused-unit-id="{{ range .Nodes }}{{ if .IsCurrent }}{{ .ID }}{{ end }}{{ end }}">
   <p class="visually-hidden" id="{{ .IDPrefix }}-description">{{ .Description }}</p>
@@ -56,10 +57,10 @@
       {{ range .Nodes }}
         <li class="curriculum-graph__item {{ if .IsTarget }}is-path-target{{ end }} {{ with .ProposalState }}is-proposal-{{ . }}{{ end }} {{ if .IsProposedIsolated }}is-proposed-isolated{{ end }}"
             data-curriculum-node
-            data-panel-transition-item
+            {{ if not $large }}data-panel-transition-item{{ end }}
             data-unit-id="{{ .ID }}"
             data-node-lane="{{ .Lane }}"
-            style="--curriculum-node-lane:{{ .Lane }}; view-transition-name:curriculum-unit-{{ .ID }};">
+            style="--curriculum-node-lane:{{ .Lane }};{{ if not $large }} view-transition-name:curriculum-unit-{{ .ID }};{{ end }}">
           {{ template "curriculum-graph-anchor" . }}
           <a class="curriculum-graph__row"
              href="{{ .NavigateURL }}"
