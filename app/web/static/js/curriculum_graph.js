@@ -44,6 +44,7 @@
     let renderedPaths = [];
     let highlightedUnitID = "";
     let frame = 0;
+    let optimizedLanes = false;
 
     function scheduleDraw() {
       window.cancelAnimationFrame(frame);
@@ -132,11 +133,8 @@
           const firstTargetY = Math.min(...groupedEdges.map(function (edge) {
             return targetYs.get(edge.dependentID);
           }));
-          const targetXTotal = groupedEdges.reduce(function (total, edge) {
-            return total + nodePoints.get(edge.dependentID).x;
-          }, 0);
           outgoingHubs.set(unitID, {
-            x: targetXTotal / groupedEdges.length,
+            targets: groupedEdges.map(function (edge) { return nodePoints.get(edge.dependentID); }),
             y: Math.max(sourceY, firstTargetY - branchInset)
           });
           groupedEdges.forEach(function (edge) {
@@ -207,9 +205,14 @@
           ];
         }
 
-        function cubicCommand(control1, control2, end) {
-          return " C " + control1.x + " " + control1.y +
-            " " + control2.x + " " + control2.y + " " + end.x + " " + end.y;
+        function svgPath(segments) {
+          const start = segments[0][0];
+          let path = "M " + start.x + " " + start.y;
+          for (const [, control1, control2, end] of segments) {
+            path += " C " + control1.x + " " + control1.y +
+              " " + control2.x + " " + control2.y + " " + end.x + " " + end.y;
+          }
+          return path;
         }
 
         function startAtNodeRim(start, control1, control2, end) {
@@ -232,12 +235,12 @@
           const last = interpolate(control2, end);
           const newControl = interpolate(middle, last);
           const rim = interpolate(interpolate(interpolate(start, control1), middle), newControl);
-          return "M " + rim.x + " " + rim.y + cubicCommand(newControl, last, end);
+          return [rim, newControl, last, end];
         }
 
-        function routeSegment(start, control1, control2, end, sourceRow, targetRow) {
-          const command = function (from, first, second, to) {
-            return from.width ? startAtNodeRim(from, first, second, to) : cubicCommand(first, second, to);
+        function routeSegment(segments, start, control1, control2, end, sourceRow, targetRow) {
+          const append = function (from, first, second, to) {
+            segments.push(from.width ? startAtNodeRim(from, first, second, to) : [from, first, second, to]);
           };
           const waypoints = [];
           // Each segment is monotone in X and Y. Its X range across a node's
@@ -271,50 +274,170 @@
             const x = Math.max(minimumX, Math.min(maximumX, moveLeft ? left : right));
             waypoints.push({ x: x, y: node.y });
           }
-          if (waypoints.length === 0) return command(start, control1, control2, end);
+          if (waypoints.length === 0) {
+            append(start, control1, control2, end);
+            return;
+          }
 
-          let path = "";
           let previous = start;
           let slope = 0;
           for (let index = 0; index < waypoints.length; index += 1) {
             const point = waypoints[index];
             const nextSlope = waypointSlope(previous, point, waypoints[index + 1] || end);
-            path += command(previous, ...smoothConnection(previous, point, slope, nextSlope), point);
+            append(previous, ...smoothConnection(previous, point, slope, nextSlope), point);
             previous = point;
             slope = nextSlope;
           }
-          return path + cubicCommand(...smoothConnection(previous, end, slope), end);
+          append(previous, ...smoothConnection(previous, end, slope), end);
         }
 
-        function edgePath(edge, source, target) {
-          const targetPoint = { x: target.x, y: targetYs.get(edge.dependentID) };
-          const key = edgeKey(edge);
-          const groupedAtSource = groupedOutgoingEdges.has(key);
-          const sourceHub = groupedAtSource ? outgoingHubs.get(edge.prerequisiteID) : source;
-          const targetHubY = groupedIncomingEdges.has(key) ? incomingHubs.get(edge.dependentID) : targetPoint.y;
-          const route = function (start, controls, end) {
-            return routeSegment(start, controls[0], controls[1], end, source.row, target.row);
-          };
-          if (targetHubY - sourceHub.y < branchInset) {
-            return route(source, quadraticControls(source, targetPoint), targetPoint);
+        function buildRoutes() {
+          outgoingHubs.forEach(function (hub) {
+            hub.x = hub.targets.reduce(function (total, target) { return total + target.x; }, 0) / hub.targets.length;
+          });
+          return edges.flatMap(function (edge) {
+            const source = nodePoints.get(edge.prerequisiteID);
+            const target = nodePoints.get(edge.dependentID);
+            if (!source || !target) return [];
+            const segments = [];
+            const targetPoint = { x: target.x, y: targetYs.get(edge.dependentID) };
+            const key = edgeKey(edge);
+            const fromHub = groupedOutgoingEdges.has(key);
+            const sourceHub = fromHub ? outgoingHubs.get(edge.prerequisiteID) : source;
+            const targetHubY = groupedIncomingEdges.has(key) ? incomingHubs.get(edge.dependentID) : targetPoint.y;
+            const append = function (start, controls, end) {
+              routeSegment(segments, start, controls[0], controls[1], end, source.row, target.row);
+            };
+            if (targetHubY - sourceHub.y < branchInset) {
+              append(source, quadraticControls(source, targetPoint), targetPoint);
+            } else {
+              if (fromHub) append(source, quadraticControls(source, sourceHub), sourceHub);
+              const targetHub = { x: targetPoint.x, y: targetHubY };
+              const controls = fromHub
+                ? smoothConnection(sourceHub, targetHub)
+                : quadraticControls(sourceHub, targetHub);
+              append(sourceHub, controls, targetHub);
+              if (targetHub.y < targetPoint.y) append(targetHub, smoothConnection(targetHub, targetPoint), targetPoint);
+            }
+            return [{ edge: edge, segments: segments }];
+          });
+        }
+
+        function sampledRoute(route) {
+          const points = [route.segments[0][0]];
+          for (const [start, control1, control2, end] of route.segments) {
+            for (let sample = 1; sample <= 8; sample += 1) {
+              const t = sample / 8;
+              points.push({
+                x: cubicAt(start.x, control1.x, control2.x, end.x, t),
+                y: cubicAt(start.y, control1.y, control2.y, end.y, t)
+              });
+            }
           }
-          let path = groupedAtSource ? route(source, quadraticControls(source, sourceHub), sourceHub) : "";
-          const targetHub = { x: targetPoint.x, y: targetHubY };
-          const controls = groupedAtSource
-            ? smoothConnection(sourceHub, targetHub)
-            : quadraticControls(sourceHub, targetHub);
-          path += route(sourceHub, controls, targetHub);
-          if (targetHub.y < targetPoint.y) path += route(targetHub, smoothConnection(targetHub, targetPoint), targetPoint);
-          return path;
+          return points;
         }
 
+        function countRouteCrossings(left, right) {
+          let i = 0;
+          let j = 0;
+          let previousSide = 0;
+          let crossings = 0;
+          const bottom = Math.min(left[left.length - 1].y, right[right.length - 1].y);
+          let y = Math.max(left[0].y, right[0].y);
+          const xAt = function (from, to) {
+            return from.x + (to.x - from.x) * (y - from.y) / (to.y - from.y);
+          };
+          while (y < bottom) {
+            while (left[i + 1].y <= y) i += 1;
+            while (right[j + 1].y <= y) j += 1;
+            const separation = xAt(left[i], left[i + 1]) - xAt(right[j], right[j + 1]);
+            // A shared trunk or nearly coincident segment is not a crossing.
+            if (Math.abs(separation) >= 1) {
+              const side = Math.sign(separation);
+              if (previousSide && previousSide !== side) crossings += 1;
+              previousSide = side;
+            }
+            y = Math.min(left[i + 1].y, right[j + 1].y);
+          }
+          return crossings;
+        }
+
+        function crossingScore(routes, onCrossing) {
+          const samples = routes.map(sampledRoute);
+          let total = 0;
+          for (let i = 0; i < samples.length; i += 1) {
+            for (let j = i + 1; j < samples.length; j += 1) {
+              const count = countRouteCrossings(samples[i], samples[j]);
+              if (count && onCrossing) onCrossing(routes[i].edge, routes[j].edge, count);
+              total += count;
+            }
+          }
+          return total;
+        }
+
+        function optimizeLaneOrder(routes) {
+          const lanes = Array.from({ length: nodeLaneCount }, function () { return []; });
+          nodes.forEach(function (item, unitID) {
+            const point = nodePoints.get(unitID);
+            if (!point) return;
+            point.lane = Number(item.dataset.nodeLane) || 0;
+            lanes[point.lane].push({ item: item, point: point, x: point.x });
+          });
+          const traffic = Array(nodeLaneCount).fill(0);
+          const baseline = crossingScore(routes, function (left, right, count) {
+            for (const edge of [left, right]) {
+              traffic[nodePoints.get(edge.prerequisiteID).lane] += count;
+              traffic[nodePoints.get(edge.dependentID).lane] += count;
+            }
+          });
+          const improvement = Math.max(2, Math.ceil(baseline * 0.03));
+          if (baseline < improvement) return false;
+          const candidates = traffic.slice(0, -1).map(function (count, lane) {
+            return { lane: lane, weight: count + traffic[lane + 1] };
+          }).filter(function (candidate) {
+            return candidate.weight > 0 && lanes[candidate.lane].length && lanes[candidate.lane + 1].length;
+          }).sort(function (left, right) { return right.weight - left.weight; }).slice(0, 8);
+
+          let bestLane = -1;
+          let bestScore = baseline - improvement + 1;
+          for (const candidate of candidates) {
+            const lane = candidate.lane;
+            lanes[lane].forEach(function (node) { node.point.x = node.x - laneSpacing; });
+            lanes[lane + 1].forEach(function (node) { node.point.x = node.x + laneSpacing; });
+            const score = crossingScore(buildRoutes());
+            if (score < bestScore) {
+              bestScore = score;
+              bestLane = lane;
+            }
+            for (const node of lanes[lane].concat(lanes[lane + 1])) node.point.x = node.x;
+          }
+          if (bestLane === -1) return false;
+          for (const lane of [bestLane, bestLane + 1]) {
+            const nextLane = 2 * bestLane + 1 - lane;
+            for (const node of lanes[lane]) {
+              node.point.x = node.x + (lane - nextLane) * laneSpacing;
+              node.item.dataset.nodeLane = String(nextLane);
+              node.item.style.setProperty("--curriculum-node-lane", nextLane);
+            }
+          }
+          return true;
+        }
+
+        let routes = buildRoutes();
+        if (!optimizedLanes) {
+          optimizedLanes = true;
+          // Keep the selected order when the pane is resized. Limit the
+          // quadratic comparison to graphs with a bounded number of edges.
+          if (laneSpacing >= 2 && nodeLaneCount > 2 && nodes.size <= 80 &&
+              edges.length <= 160 && optimizeLaneOrder(routes)) {
+            routes = buildRoutes();
+          }
+        }
         const paths = document.createDocumentFragment();
-        edges.forEach(function (edge) {
-          const source = nodePoints.get(edge.prerequisiteID);
-          const target = nodePoints.get(edge.dependentID);
-          if (!source || !target) return;
+        routes.forEach(function (route) {
+          const edge = route.edge;
           const path = document.createElementNS(svgNamespace, "path");
-          path.setAttribute("d", edgePath(edge, source, target));
+          path.setAttribute("d", svgPath(route.segments));
           const arrowMarker = edge.proposalState
             ? pathLayer.dataset.proposedArrowMarker
             : pathLayer.dataset.arrowMarker;
@@ -327,8 +450,7 @@
           renderedPaths.push({ edge: edge, path: path });
         });
         boundaries.forEach(function (boundary) {
-          const item = nodes.get(boundary.unitID);
-          const point = item && anchorPoint(item);
+          const point = nodePoints.get(boundary.unitID);
           if (!point) return;
           const isPrerequisite = boundary.direction === "prerequisites";
           const nodeEdgeX = point.x + (isPrerequisite ? -point.width / 2 : point.width / 2);

@@ -62,6 +62,14 @@ that can lean in the direction of travel. Arrowheads retain a vertical
 arrival. The first segment is trimmed at the source circle's rim and the
 paths are built in one batch beneath the node circles.
 
+On the initial draw, graphs with at most 80 nodes and 160 edges can swap two
+adjacent node lanes. The renderer samples its Bézier curves numerically and
+counts changes in their relative horizontal order. It evaluates up to eight
+pairs, prioritizing lanes whose edges contribute most to the crossings. An
+exchange must remove at least two estimated crossings and at least three
+percent of the original score. Unit rows and lane membership are preserved,
+and resizing retains the selected lane order.
+
 Graphs with more than 40 nodes or 64 edges skip per-row view transitions and
 navigate using the server's deterministic layout without sending previous
 positions in the URL.
