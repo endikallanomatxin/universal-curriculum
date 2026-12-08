@@ -48,7 +48,9 @@
     if (!event.data || event.data.type !== "unit-visualization-height") return;
     document.querySelectorAll(".unit-visualization").forEach(function (frame) {
       if (frame.contentWindow !== event.source) return;
-      const height = Math.max(180, Math.min(1200, Number(event.data.height) || 0));
+      const requestedHeight = Number(event.data.height);
+      if (!Number.isFinite(requestedHeight) || requestedHeight <= 0) return;
+      const height = Math.max(1, Math.min(12000, Math.ceil(requestedHeight)));
       frame.style.height = height + "px";
     });
   });
