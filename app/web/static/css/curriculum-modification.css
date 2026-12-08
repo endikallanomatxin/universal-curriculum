@@ -391,6 +391,25 @@
   margin-top: var(--space-2);
 }
 
+.proposal-change-disclosure > summary {
+  cursor: pointer;
+  min-height: 1.75rem;
+  width: fit-content;
+}
+
+.proposal-change-summary--disclosure {
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 0.875rem;
+  gap: var(--space-1) var(--space-3);
+  margin-block: var(--space-2) var(--space-1);
+}
+
+.proposal-change-disclosure[open] .proposal-change-disclosure__show,
+.proposal-change-disclosure:not([open]) .proposal-change-disclosure__hide {
+  display: none;
+}
+
 .proposal-list {
   list-style: none;
   margin: 0;

@@ -474,6 +474,35 @@ func TestProposalDependencyChangeLinksBothUnitsIndependently(t *testing.T) {
 			t.Errorf("dependency change does not contain %q", fragment)
 		}
 	}
+	if strings.Contains(output, "Show all") {
+		t.Error("short proposal change list should be visible immediately")
+	}
+}
+
+func TestLongProposalChangeListsCanBeExpanded(t *testing.T) {
+	templates := loadTestTemplates(t)
+	proposal := &curriculum.CurriculumProposal{
+		ID: 12, Title: "Extend the curriculum", Status: "draft",
+		Changes: make([]curriculum.CurriculumProposalChange, 9),
+	}
+	for index := range proposal.Changes {
+		proposal.Changes[index] = curriculum.CurriculumProposalChange{
+			ID: int64(index + 1), Kind: "create_unit", UnitName: "Added unit",
+		}
+	}
+	for _, field := range []string{"ActiveProposal", "ReviewedProposal"} {
+		t.Run(field, func(t *testing.T) {
+			output := renderTemplate(t, templates, "curriculum-modification.html", map[string]any{
+				field: proposal,
+			})
+			if !strings.Contains(output, "Show all 9 changes") || strings.Count(output, "<details ") != 1 {
+				t.Fatal("long proposal should offer one disclosure for the full list")
+			}
+			if strings.Count(output, "Added unit") != 9 {
+				t.Fatal("the full list should include every change")
+			}
+		})
+	}
 }
 
 func TestCurriculumProposalContentPanelRendersUnitContentDiff(t *testing.T) {
