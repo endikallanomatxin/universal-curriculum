@@ -304,8 +304,10 @@ a.learning-path-card {
   min-width: 0;
 }
 
-.learn-navigation__summary > .button {
-  flex: 0 0 auto;
+.learn-navigation__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   margin-left: auto;
 }
 

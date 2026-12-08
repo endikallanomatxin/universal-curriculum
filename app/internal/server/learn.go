@@ -40,6 +40,8 @@ type learnPageData struct {
 	ShowGraph            bool
 	ShowPathEditor       bool
 	FullPath             bool
+	TargetsOnly          bool
+	TargetsURL           string
 	Frontier             bool
 	AvailableCount       int
 	ShownAvailableCount  int
@@ -206,7 +208,13 @@ func (server *Server) learn(writer http.ResponseWriter, request *http.Request) {
 		visibleGraph = learning.CurriculumPathSubgraph(published, targetIDs)
 		data.ShowGraph = true
 	}
-	data.FullPath = request.URL.Query().Get("view") == "full"
+	view := request.URL.Query().Get("view")
+	data.FullPath = view == "full"
+	data.TargetsOnly = view == "targets" && !data.ExploreAll
+	var boundaries []graphview.CurriculumGraphBoundary
+	if data.TargetsOnly {
+		visibleGraph, boundaries = graphview.LearningTargetGraph(visibleGraph, data.TargetUnitIDs)
+	}
 	data.NavigableUnits = visibleGraph.Units
 
 	var focusID *int64
@@ -248,8 +256,13 @@ func (server *Server) learn(writer http.ResponseWriter, request *http.Request) {
 				!data.CompletionStatuses[data.ContentUnit.ID].Direct,
 		}
 	}
-	var boundaries []graphview.CurriculumGraphBoundary
-	if focusID != nil {
+	if focusID != nil && data.TargetsOnly {
+		data.FocusedUnit = visibleGraph.Unit(*focusID)
+		if data.FocusedUnit == nil {
+			http.Error(writer, "Target unit not found", http.StatusNotFound)
+			return
+		}
+	} else if focusID != nil {
 		visibleGraph, data.FocusedUnit, boundaries, err = graphview.CurriculumNeighborhood(visibleGraph, focusID)
 		if errors.Is(err, graphview.ErrCurriculumUnitNotFound) {
 			http.Error(writer, "Curriculum unit not found", http.StatusNotFound)
@@ -262,7 +275,7 @@ func (server *Server) learn(writer http.ResponseWriter, request *http.Request) {
 		}
 	}
 	layoutHints := curriculumLayoutHints(request)
-	if focusID == nil && !data.FullPath {
+	if focusID == nil && !data.FullPath && !data.TargetsOnly {
 		data.Frontier = true
 		frontier := graphview.LearningFrontier(visibleGraph, data.CompletedUnitIDs, data.TargetUnitIDs)
 		visibleGraph, boundaries = frontier.Graph, frontier.Boundaries
@@ -296,9 +309,14 @@ func (server *Server) learn(writer http.ResponseWriter, request *http.Request) {
 	if !data.FullPath {
 		data.ToggleGraphURL += "&view=full"
 	}
+	if !data.ExploreAll {
+		data.TargetsURL = data.OverviewURL + "&view=targets"
+	}
 	data.GraphURL = data.OverviewURL
 	if data.FullPath {
 		data.GraphURL += "&view=full"
+	} else if data.TargetsOnly {
+		data.GraphURL += "&view=targets"
 	}
 	data.RefreshGraphURL = request.URL.RequestURI()
 	if focusID != nil {
@@ -309,6 +327,8 @@ func (server *Server) learn(writer http.ResponseWriter, request *http.Request) {
 		base := data.OverviewURL
 		if data.FullPath {
 			base += "&view=full"
+		} else if data.TargetsOnly {
+			base += "&view=targets"
 		}
 		return base + "&unit=" + value
 	}

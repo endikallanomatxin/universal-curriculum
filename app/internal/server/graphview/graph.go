@@ -149,6 +149,12 @@ func proposalAffectedUnitIDs(proposal *curriculum.CurriculumProposal) map[int64]
 	return ids
 }
 
+// LearningTargetGraph retains direct relationships between published targets.
+func LearningTargetGraph(path *curriculumgraph.CurriculumGraph, targets map[int64]bool) (*curriculumgraph.CurriculumGraph, []CurriculumGraphBoundary) {
+	visible := curriculumSubgraph(path, targets)
+	return visible, CurriculumGraphBoundaries(path, visible)
+}
+
 func curriculumSubgraph(graph *curriculumgraph.CurriculumGraph, included map[int64]bool) *curriculumgraph.CurriculumGraph {
 	visible := &curriculumgraph.CurriculumGraph{}
 	for _, unit := range graph.Units {

@@ -53,6 +53,10 @@ by name and ID. Apply the order before selecting the twelve visible units and
 reuse it for home, REST and MCP recommendations. In the frontier, priority
 is reflected by row order. Full-curriculum exploration keeps its neutral order.
 
+`view=targets` shows published targets only, including completed targets.
+Search and unit navigation stay within those targets. Boundary arrows preserve
+context about adjacent units that are hidden.
+
 `view=full` exposes the complete path; focused navigation keeps the existing
 bounded neighborhood. The overview link returns to next steps. Completed paths
 show a completion state while retaining full-path access. Progress mutations
