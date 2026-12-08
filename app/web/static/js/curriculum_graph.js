@@ -67,9 +67,9 @@
       const usableWidth = Math.max(0, root.clientWidth - rowPadding);
       // Reserve readable text first; exceptionally narrow panels share the
       // available width instead of imposing a minimum wider than the panel.
-      const labelWidth = Math.min(labelMinimum, Math.max(0, usableWidth - 8 - anchorWidth - 2 * preferredBoundaryGutter));
+      const fixedGraphWidth = 16 + anchorWidth + 2 * preferredBoundaryGutter;
+      const labelWidth = Math.min(labelMinimum, Math.max(0, usableWidth - fixedGraphWidth));
       const graphBudget = Math.max(0, usableWidth - labelWidth);
-      const fixedGraphWidth = 8 + anchorWidth + 2 * preferredBoundaryGutter;
       const graphWidth = Math.min(graphBudget, fixedGraphWidth + (nodeLaneCount - 1) * preferredLaneSpacing);
       const laneSpacing = nodeLaneCount > 1 ? Math.max(0, graphWidth - fixedGraphWidth) / (nodeLaneCount - 1) : preferredLaneSpacing;
       root.style.setProperty("--curriculum-graph-width", graphWidth + "px");
