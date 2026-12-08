@@ -17,6 +17,7 @@ type administrationPageData struct {
 	ShowUsers         bool
 	Users             []identity.User
 	ActiveInvitations []identity.ContributorInvitation
+	InvitationPolicy  identity.ContributorInvitationPolicy
 	SelectedUser      *identity.User
 	UserProposals     []curriculum.CurriculumProposal
 	UserProposalTotal int
@@ -59,6 +60,10 @@ func (server *Server) loadAdministrationPage(request *http.Request) (administrat
 		return administrationPageData{}, err
 	}
 	data.Users = users
+	data.InvitationPolicy, err = identity.GetContributorInvitationPolicy(server.Database)
+	if err != nil {
+		return administrationPageData{}, err
+	}
 	invitations, err := identity.ListContributorInvitations(server.Database)
 	if err != nil {
 		return administrationPageData{}, err
@@ -133,6 +138,30 @@ func (server *Server) revokeContributorInvitation(writer http.ResponseWriter, re
 		return
 	}
 	http.Redirect(writer, request, "/admin/users", http.StatusSeeOther)
+}
+
+func (server *Server) updateContributorInvitationPolicy(writer http.ResponseWriter, request *http.Request) {
+	if !server.parseCurriculumMutation(writer, request) {
+		return
+	}
+	days, err := strconv.Atoi(request.FormValue("renewal_days"))
+	if err != nil {
+		http.Error(writer, identity.ErrContributorInvitationRenewal.Error(), http.StatusBadRequest)
+		return
+	}
+	policy := identity.ContributorInvitationPolicy{
+		Enabled: request.FormValue("enabled") == "true", RenewalDays: days,
+	}
+	if err := identity.UpdateContributorInvitationPolicy(server.Database, policy); err != nil {
+		if errors.Is(err, identity.ErrContributorInvitationRenewal) {
+			http.Error(writer, err.Error(), http.StatusBadRequest)
+		} else {
+			log.Printf("update contributor invitation policy: %v", err)
+			http.Error(writer, "Unable to update invitation settings", http.StatusInternalServerError)
+		}
+		return
+	}
+	http.Redirect(writer, request, "/admin/users#contributor-invitation-policy", http.StatusSeeOther)
 }
 
 func (server *Server) acceptCurriculumProposal(writer http.ResponseWriter, request *http.Request) {

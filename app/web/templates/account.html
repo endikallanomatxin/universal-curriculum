@@ -31,6 +31,29 @@
             </div>
           </dl>
 
+          {{ with .InvitationAvailability }}
+            <section class="account-access" aria-labelledby="account-contributor-invitations">
+              <div class="section-heading account-access__heading">
+                <h2 id="account-contributor-invitations">Contributor invitations</h2>
+              </div>
+              {{ if $.InvitationSent }}<p role="status">Invitation sent.</p>{{ end }}
+              {{ if $.InvitationError }}<p class="form-error" role="alert">{{ $.InvitationError }}</p>{{ end }}
+              {{ if not .Enabled }}
+                <p class="account-access__introduction">Contributor invitations are paused.</p>
+              {{ else if .NextAvailableAt }}
+                <p class="account-access__introduction">Next invitation available <time datetime="{{ .NextAvailableAt.Format "2006-01-02T15:04:05Z07:00" }}">{{ .NextAvailableAt.Format "2 Jan 2006 at 15:04" }} UTC</time>.</p>
+              {{ else }}
+                <p class="account-access__introduction">You have one invitation available. After sending it, your next one becomes available in {{ .RenewalDays }} {{ if eq .RenewalDays 1 }}day{{ else }}days{{ end }}.</p>
+                <form class="editor-form" method="post" action="/account/contributor-invitations">
+                  <input type="hidden" name="csrf_token" value="{{ $.CSRFToken }}">
+                  <label for="account-invitation-email">Email</label>
+                  <input id="account-invitation-email" name="email" type="email" required maxlength="320" autocomplete="off">
+                  <button class="primary-button" type="submit">Send invitation</button>
+                </form>
+              {{ end }}
+            </section>
+          {{ end }}
+
           <button class="account-access-summary pane-navigation-card selectable-surface" type="button" data-open-panel="external-access-panel" aria-controls="external-access-panel" aria-expanded="{{ if or .TokenError .NewAPIToken }}true{{ else }}false{{ end }}">
             <span class="material-symbols-rounded" aria-hidden="true">hub</span>
             <span>

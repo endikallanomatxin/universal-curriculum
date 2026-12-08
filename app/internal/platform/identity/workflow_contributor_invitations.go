@@ -3,6 +3,7 @@ package identity
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"html"
 	"net/url"
@@ -18,13 +19,16 @@ func InviteContributor(ctx context.Context, database *sql.DB, sender mailer.Emai
 	if err := ValidateEmail(email); err != nil {
 		return nil, err
 	}
-	invitation, err := CreateContributorInvitation(database, email, invitedBy, time.Now().Add(ContributorInvitationLifetime))
-	if err != nil {
-		return nil, err
-	}
 	target, err := url.Parse(appBaseURL)
 	if err != nil {
 		return nil, fmt.Errorf("parse application URL: %w", err)
+	}
+	if sender == nil {
+		return nil, errors.New("contributor invitation email delivery is unavailable")
+	}
+	invitation, err := reserveContributorInvitation(database, invitedBy, email)
+	if err != nil {
+		return nil, err
 	}
 	target.Path = "/auth/contributor-invitation"
 	target.RawQuery = url.Values{"token": {invitation.Token}}.Encode()
@@ -36,8 +40,7 @@ func InviteContributor(ctx context.Context, database *sql.DB, sender mailer.Emai
 		IdempotencyKey: emailIdempotencyKey("contributor-invitation", invitation.Token),
 	})
 	if err != nil {
-		_, _ = RevokeContributorInvitation(database, invitation.ID)
-		return nil, err
+		return nil, errors.Join(err, releaseFailedContributorInvitation(database, invitation.ID))
 	}
 	return invitation, nil
 }

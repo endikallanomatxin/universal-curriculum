@@ -7,21 +7,27 @@ import (
 	"errors"
 	"fmt"
 	"time"
+
+	pgdatabase "universal-curriculum/internal/infrastructure/database"
 )
 
 var ErrInvalidContributorInvitation = errors.New("invalid or expired contributor invitation")
 
 func CreateContributorInvitation(database *sql.DB, email string, invitedBy int64, expiresAt time.Time) (*ContributorInvitation, error) {
+	return insertContributorInvitation(database, email, invitedBy, expiresAt, false)
+}
+
+func insertContributorInvitation(database pgdatabase.QueryExecutor, email string, invitedBy int64, expiresAt time.Time, consumesQuota bool) (*ContributorInvitation, error) {
 	token, err := randomURLToken()
 	if err != nil {
 		return nil, err
 	}
 	invitation := &ContributorInvitation{Email: NormalizeEmail(email), Token: token, InvitedBy: invitedBy, ExpiresAt: expiresAt}
 	err = database.QueryRow(`
-		INSERT INTO contributor_invitations (email, token_hash, invited_by, expires_at)
-		VALUES ($1, $2, $3, $4)
+		INSERT INTO contributor_invitations (email, token_hash, invited_by, expires_at, consumes_quota, created_at)
+		VALUES ($1, $2, $3, $4, $5, clock_timestamp())
 		RETURNING id, created_at
-	`, invitation.Email, contributorInvitationTokenHash(token), invitedBy, expiresAt).Scan(&invitation.ID, &invitation.CreatedAt)
+	`, invitation.Email, contributorInvitationTokenHash(token), invitedBy, expiresAt, consumesQuota).Scan(&invitation.ID, &invitation.CreatedAt)
 	if err != nil {
 		return nil, fmt.Errorf("create contributor invitation: %w", err)
 	}

@@ -24,7 +24,7 @@ var releases = []Document{
 }
 
 var roadmap = []Document{
-	{Version: "0.5.0", Summary: "Let contributors publish submitted curriculum proposals and invite others to\ncontribute.", Content: "# 0.5.0\n\n## Main objective\n\nLet contributors publish submitted curriculum proposals and invite others to\ncontribute.\n\n## TODOs\n\n- Allow contributors to accept or reject submitted proposals, including their own.\n- Allow contributors to invite other contributors to the platform.\n- Provide controls for enabling or disabling contributor invitations and\n  configuring their renewal interval."},
+	{Version: "0.5.0", Summary: "Let contributors publish submitted curriculum proposals and invite others to\ncontribute.", Content: "# 0.5.0\n\n## Main objective\n\nLet contributors publish submitted curriculum proposals and invite others to\ncontribute.\n\n## TODOs\n\n- Allow contributors to accept or reject submitted proposals, including their own.\n- Allow contributors to invite other contributors to the platform.\n- Give each contributor one invitation at a time, renewed seven days after\n  sending by default. Let administrators pause invitations or change the\n  renewal interval."},
 	{Version: "0.6.0", Summary: "Add asset support to the platform.", Content: "# 0.6.0\n\n## Main objective\n\nAdd asset support to the platform."},
 	{Version: "0.7.0", Summary: "Introduce a feedback system.", Content: "# 0.7.0\n\n## Main objective\n\nIntroduce a feedback system."},
 	{Version: "0.8.0", Summary: "Introduce embeddings.", Content: "# 0.8.0\n\n## Main objective\n\nIntroduce embeddings."},

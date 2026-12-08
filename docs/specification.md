@@ -212,8 +212,13 @@ Email addresses identify local accounts case-insensitively and cannot be shared
 by multiple accounts. Public registration creates a regular member account and
 never grants administrative access.
 
-Administrators may invite selected members to become contributors. An
-invitation is addressed to one email address, expires and can be used only
+Administrators may invite people to become contributors. Contributors may
+also invite people when contributor invitations are enabled. Each contributor
+has at most one invitation available. Using it starts the wait for the next
+one, seven days by default. Unused invitations do not accumulate.
+Administrators can pause contributor invitations and change the renewal period.
+
+An invitation is addressed to one email address, expires and can be used only
 once. Accepting it grants contributor access to the matching existing account
 or to the account created while accepting the invitation.
 
