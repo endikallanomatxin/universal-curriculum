@@ -5,7 +5,7 @@ loading every curriculum unit into the client. Selecting a unit requests a new
 neighbourhood through HTMX and replaces the workspace while preserving normal
 links as a non-JavaScript fallback.
 
-Layout hints from the currently visible graph are sent with navigation
+Layout hints from small graphs are sent with navigation
 requests. The server uses the previous order and lanes as starting hints for
 the next layout, and stable view-transition names let shared nodes move between
 their old and new positions.
@@ -48,46 +48,31 @@ mandatory, bend distance has a small quality band, and movement breaks the
 remaining tie. Ordering and routing deliberately remain separate, preserving
 breathing room without allowing stale lane hints to dictate the result.
 
-The browser groups sufficiently long dependencies with a shared source or
-target into short common trunks and joins their branch points with continuous
-Bézier curves.
-Each edge remains an independent SVG path so relation highlighting can still
-isolate it. Candidate curves are sampled against the measured node circles. On
-collision, the renderer finds the nearest curve point, measures its local
-tangent and proposes waypoints displaced just beyond the obstacle along either
-normal. It iteratively retains only a waypoint that reduces the number of
-collisions or their total penetration, with a fixed limit of six corrections.
-Each accepted obstacle waypoint retains a tangent perpendicular to the radius
-from the node centre to that waypoint, oriented to agree with the curve's prior
-direction of travel. Regenerating the spline therefore cannot turn it back
-towards the obstacle merely because neighbouring waypoints moved.
-Ordinary edges use quadratic Bézier curves with their sole control point above
-the target. They therefore have no independent source handle, while still
-arriving vertically so arrowheads receive a clean, predictable tangent.
-Every dependency begins with a quadratic segment at the centre of its source:
-that segment is either the complete direct route, a shared outgoing trunk or
-the first leg towards a collision detour. Cubics may only appear after it when
-two subsequent tangencies must be controlled independently.
-Shared trunks are considered per edge rather than per node. Only edges with
-more than two visible units between their endpoints are eligible, and a trunk
-is created only when at least two eligible edges share its source or target.
-Nearby relations therefore remain independent even when the same node also has
-distant relations. A branch leaving an outgoing shared trunk uses a vertical
-departure tangent so it joins that trunk smoothly. The shared trunk is itself
-a quadratic ending at the horizontal centre of its grouped destinations with
-a vertical tangent; aligned groups naturally reduce to a straight trunk. When
-both departure and arrival tangencies are constrained, one cubic segment
-supplies their two independent controls. A collision detour composes a
-quadratic that arrives at its first inferred waypoint with cubic segments
-through any later waypoints.
-Unconstrained intermediate tangents follow the normalized direction between
-their neighbours; obstacle waypoints retain their clearance tangent, and the
-destination retains its required vertical tangent. Control lengths are derived
-from each segment chord and capped by the standard arrival handle.
-An edge starts geometrically at the centre of its source node. The SVG is
-stacked above later nodes, while a per-edge SVG mask cuts the path out inside
-its own source circle. The curve therefore appears beneath its origin but may
-remain visible over future units, without requiring a synthetic source handle.
+The browser groups dependencies into short shared trunks when at least two
+edges with more than two intervening units share a source or target. Each edge
+remains an independent SVG path for highlighting and proposal styling.
+
+All graphs use the same obstacle routing. Each base Bézier segment moves
+monotonically between its endpoints. The renderer looks only at intervening
+node rows and solves for the curve's horizontal position above and below each
+potential obstacle. If that range intersects a node's clearance area, it adds
+a waypoint beside the node centre with room for the curve to round the
+obstacle. Bézier segments connect the waypoints with a continuous tangent
+that can lean in the direction of travel. Arrowheads retain a vertical
+arrival. The first segment is trimmed at the source circle's rim and the
+paths are built in one batch beneath the node circles.
+
+On the initial draw, graphs with at most 80 nodes and 160 edges can swap two
+adjacent node lanes. The renderer samples its Bézier curves numerically and
+counts changes in their relative horizontal order. It evaluates up to eight
+pairs, prioritizing lanes whose edges contribute most to the crossings. An
+exchange must remove at least two estimated crossings and at least three
+percent of the original score. Unit rows and lane membership are preserved,
+and resizing retains the selected lane order.
+
+Graphs with more than 40 nodes or 64 edges skip per-row view transitions and
+navigate using the server's deterministic layout without sending previous
+positions in the URL.
 
 Learn and Curriculum Modification render the same `curriculum-graph` and
 `unit-navigation-search` templates. Server view models prepare consumer-specific

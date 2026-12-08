@@ -2,6 +2,68 @@
 (function () {
   "use strict";
 
+  const changeDisclosure = "[data-proposal-change-disclosure]";
+  const disclosureStoragePrefix = "proposal-change-disclosure:";
+  const changeCategories = [
+    { color: "created", label: "unit creation", kinds: ["create_unit"] },
+    { color: "deleted", label: "unit deletion", kinds: ["delete_unit"] },
+    { color: "renamed", label: "unit rename", kinds: ["rename_unit"] },
+    { color: "content", label: "content update", kinds: ["update_content"] },
+    { color: "dependency", label: "dependency change", kinds: ["add_dependency", "remove_dependency"] },
+    { color: "recognition", label: "recognition", kinds: ["recognition"] }
+  ];
+
+  function showChangeCounts(details, summary) {
+    const counts = new Map();
+    details.querySelectorAll("[data-proposal-change-kind]").forEach(function (row) {
+      const kind = row.dataset.proposalChangeKind;
+      counts.set(kind, (counts.get(kind) || 0) + 1);
+    });
+    for (const category of changeCategories) {
+      const count = category.kinds.reduce(function (total, kind) {
+        return total + (counts.get(kind) || 0);
+      }, 0);
+      if (!count) continue;
+      const badge = document.createElement("span");
+      badge.className = "proposal-change-summary__count proposal-change-summary__count--" + category.color;
+      const number = document.createElement("strong");
+      number.textContent = count;
+      badge.append(number, " " + category.label + (count === 1 ? "" : "s"));
+      summary.appendChild(badge);
+    }
+    summary.hidden = false;
+  }
+
+  function initializeChangeDisclosures(root) {
+    root.querySelectorAll(changeDisclosure).forEach(function (details) {
+      const summary = details.previousElementSibling;
+      if (summary?.matches("[data-proposal-change-counts]") && summary.hidden) {
+        showChangeCounts(details, summary);
+      }
+      try {
+        details.open = sessionStorage.getItem(disclosureStoragePrefix + details.dataset.proposalChangeDisclosure) === "open";
+      } catch {
+        // The native disclosure still works when storage is disabled.
+      }
+    });
+  }
+
+  document.addEventListener("toggle", function (event) {
+    const details = event.target;
+    if (!(details instanceof HTMLDetailsElement) || !details.matches(changeDisclosure)) return;
+    try {
+      const key = disclosureStoragePrefix + details.dataset.proposalChangeDisclosure;
+      if (details.open) sessionStorage.setItem(key, "open");
+      else sessionStorage.removeItem(key);
+    } catch {
+      // The native disclosure still works when storage is disabled.
+    }
+  }, true);
+
+  document.addEventListener("htmx:load", function (event) {
+    initializeChangeDisclosures(event.detail.elt || document);
+  });
+
   document.addEventListener("panel:configure", function (event) {
     const panel = event.detail.panel;
     const trigger = event.detail.trigger;
@@ -77,6 +139,7 @@
   });
 
   document.addEventListener("DOMContentLoaded", function () {
+    initializeChangeDisclosures(document);
     const dependencyID = new URL(window.location.href).searchParams.get("edit_dependencies");
     if (!dependencyID) return;
     const trigger = document.querySelector('[data-open-panel="edit-dependencies-panel"][data-dependent-id="' +

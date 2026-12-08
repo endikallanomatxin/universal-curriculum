@@ -14,3 +14,14 @@
   {{ template "autosave-status-content" . }}
 </span>
 {{- end }}
+
+{{ define "proposal-change-disclosure-counts" -}}
+  <div class="proposal-change-summary proposal-change-summary--disclosure" data-proposal-change-counts hidden></div>
+{{- end }}
+
+{{ define "proposal-change-disclosure-label" -}}
+  <summary>
+    <span class="proposal-change-disclosure__show">Show all {{ . }} changes</span>
+    <span class="proposal-change-disclosure__hide">Hide change list</span>
+  </summary>
+{{- end }}
