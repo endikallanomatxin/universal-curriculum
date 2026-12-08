@@ -9,6 +9,19 @@
       <div class="section-heading administration-invitations__heading"><h2 id="contributor-invitations-title">Contributor invitations</h2><span>{{ len .ActiveInvitations }}</span></div>
       {{ if .ActiveInvitations }}<ul>{{ range .ActiveInvitations }}<li class="administration-invitation-card"><span class="administration-invitation-card__icon material-symbols-rounded" aria-hidden="true">outgoing_mail</span><span class="administration-invitation-card__identity"><strong>{{ .Email }}</strong><small>Expires {{ .ExpiresAt.Format "2006-01-02" }}</small></span><form action="/admin/invitations/{{ .ID }}/revoke" method="post"><input type="hidden" name="csrf_token" value="{{ $.CSRFToken }}"><button class="secondary-button secondary-button--compact" type="submit">Revoke</button></form></li>{{ end }}</ul>{{ else }}<p class="empty-message">No active contributor invitations.</p>{{ end }}
       <div class="pane-list-actions"><button class="pane-list-action" type="button" data-open-panel="new-contributor-invitation-panel" aria-controls="new-contributor-invitation-panel" aria-expanded="false"><span class="material-symbols-rounded" aria-hidden="true">person_add</span>New invitation</button></div>
+      {{ with .InvitationPolicy }}
+        <form class="editor-form" action="/admin/invitations/policy" method="post" id="contributor-invitation-policy">
+          <input type="hidden" name="csrf_token" value="{{ $.CSRFToken }}">
+          <label for="contributor-invitation-enabled">Invitations sent by contributors</label>
+          <select id="contributor-invitation-enabled" name="enabled">
+            <option value="true" {{ if .Enabled }}selected{{ end }}>Enabled</option>
+            <option value="false" {{ if not .Enabled }}selected{{ end }}>Paused</option>
+          </select>
+          <label for="contributor-invitation-renewal">Days until the next invitation</label>
+          <input type="number" id="contributor-invitation-renewal" name="renewal_days" min="1" max="365" required value="{{ .RenewalDays }}">
+          <button class="secondary-button" type="submit">Save invitation settings</button>
+        </form>
+      {{ end }}
     </section>
     <section class="administration-users" aria-labelledby="all-users-title">
     <div class="section-heading administration-users__heading"><h2 id="all-users-title">All users</h2><span>{{ len .Users }}</span></div>

@@ -238,13 +238,35 @@ func TestMCPAgentWorkflowWithPostgreSQL(t *testing.T) {
 	if !submitted.OK || submitted.Data.Status != "submitted" {
 		t.Fatalf("submission result = %#v", submitted)
 	}
-	published := callIntegrationTool[proposal](t, adminSession, "accept_proposal", map[string]any{"proposal_id": proposalID})
+	reviewer := registerMCPIntegrationUser(t, database, "Contributor Reviewer", "mcp-reviewer@example.com", false)
+	if _, err := database.Exec(`UPDATE users SET is_contributor = TRUE WHERE id = $1`, reviewer.ID); err != nil {
+		t.Fatal(err)
+	}
+	reviewer.IsContributor = true
+	reviewerSession, closeReviewer := connectIntegrationMCP(t, database, reviewer)
+	defer closeReviewer()
+	published := callIntegrationTool[proposal](t, reviewerSession, "accept_proposal", map[string]any{"proposal_id": proposalID})
 	if !published.OK || published.Data.Status != "accepted" {
 		t.Fatalf("acceptance result = %#v", published)
 	}
 	readCreated := callIntegrationTool[unit](t, adminSession, "get_unit", map[string]any{"unit_id": createdUnitID})
 	if !readCreated.OK || readCreated.Data.Name != "Final applied topic" || readCreated.Data.Content != "Apply the final topic with its prerequisite." {
 		t.Fatalf("published unit = %#v", readCreated)
+	}
+
+	toReject, err := curriculum.CreateCurriculumProposal(database, admin.ID, "Rejection fixture", "Exercise contributor rejection.")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := curriculum.CreateCurriculumUnit(database, admin.ID, toReject.ID, "Unpublished topic", "Proposed content."); err != nil {
+		t.Fatal(err)
+	}
+	if err := curriculum.SubmitCurriculumProposal(database, admin.ID, toReject.ID); err != nil {
+		t.Fatal(err)
+	}
+	rejected := callIntegrationTool[proposal](t, reviewerSession, "reject_proposal", map[string]any{"proposal_id": toReject.ID})
+	if !rejected.OK || rejected.Data.Status != "rejected" {
+		t.Fatalf("rejection result = %#v", rejected)
 	}
 }
 

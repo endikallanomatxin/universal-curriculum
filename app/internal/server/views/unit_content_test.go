@@ -33,7 +33,7 @@ c &= d
 	for _, expected := range []string{
 		`<p>Take <span data-unit-math="inline">a_i^*</span> and compare it with <span data-unit-math="inline">\hat a_i</span>.</p>`,
 		`<p>The <strong>mean loss</strong> is:</p>`,
-		`<span data-unit-math="display">L(\theta)=\frac{1}{N}\sum_{i=1}^{N}\|\hat a_i-a_i^*\|^2.</span>`,
+		`<div data-unit-math="display">L(\theta)=\frac{1}{N}\sum_{i=1}^{N}\|\hat a_i-a_i^*\|^2.</div>`,
 		`<span data-unit-math="inline">x &lt; y</span>`,
 		`<span data-unit-math="display">
 \begin{aligned}
@@ -60,6 +60,32 @@ func TestRenderUnitContentLeavesNonMathAlone(t *testing.T) {
 		if !strings.Contains(rendered, expected) {
 			t.Errorf("rendered content does not contain %q: %s", expected, rendered)
 		}
+	}
+}
+
+func TestRenderUnitContentPreservesMultilineMatrixEquation(t *testing.T) {
+	const equation = `\begin{pmatrix}1&2\\3&4\end{pmatrix}
+\begin{pmatrix}5\\6\end{pmatrix}
+=
+\begin{pmatrix}17\\39\end{pmatrix}.`
+	source := "For example,\n\n$$" + equation + "$$\n\nThe first entry is $1\\cdot5+2\\cdot6=17$.\n\nOrder matters\n=\n"
+	rendered := string(RenderUnitContent(source))
+	for _, expected := range []string{
+		`<div data-unit-math="display">` + strings.ReplaceAll(equation, "&", "&amp;") + "</div>",
+		`<p>The first entry is <span data-unit-math="inline">1\cdot5+2\cdot6=17</span>.</p>`,
+		"<h1>Order matters</h1>",
+	} {
+		if !strings.Contains(rendered, expected) {
+			t.Errorf("rendered content does not contain %q: %s", expected, rendered)
+		}
+	}
+}
+
+func TestRenderUnitContentPreservesDisplayMathInBlockquote(t *testing.T) {
+	rendered := string(RenderUnitContent("> \\[a\n> =\n> b\\]\n\nOutside.\n"))
+	if !strings.Contains(rendered, "<blockquote>\n<div data-unit-math=\"display\">a\n=\nb</div>") ||
+		!strings.Contains(rendered, "<p>Outside.</p>") {
+		t.Fatalf("quoted formula or following paragraph rendered incorrectly: %s", rendered)
 	}
 }
 

@@ -95,8 +95,8 @@ func (server *Server) routes() http.Handler {
 		http.MethodPost: server.requireAPIContributor(http.HandlerFunc(server.apiResolveProposalRebase)),
 	})
 	registerAPIRoute(mux, "/api/proposals/{proposalId}/submit", map[string]http.Handler{http.MethodPost: server.requireAPIContributor(http.HandlerFunc(server.apiSubmitProposal))})
-	registerAPIRoute(mux, "/api/proposals/{proposalId}/accept", map[string]http.Handler{http.MethodPost: server.requireAPIAdmin(http.HandlerFunc(server.apiAcceptProposal))})
-	registerAPIRoute(mux, "/api/proposals/{proposalId}/reject", map[string]http.Handler{http.MethodPost: server.requireAPIAdmin(http.HandlerFunc(server.apiRejectProposal))})
+	registerAPIRoute(mux, "/api/proposals/{proposalId}/accept", map[string]http.Handler{http.MethodPost: server.requireAPIContributor(http.HandlerFunc(server.apiAcceptProposal))})
+	registerAPIRoute(mux, "/api/proposals/{proposalId}/reject", map[string]http.Handler{http.MethodPost: server.requireAPIContributor(http.HandlerFunc(server.apiRejectProposal))})
 	for _, method := range apiRequestMethods {
 		if method == http.MethodHead {
 			continue
@@ -141,6 +141,7 @@ func (server *Server) routes() http.Handler {
 	mux.Handle("POST /auth/reset-password", resetPasswordHandler)
 	mux.HandleFunc("POST /auth/logout", server.logout)
 	mux.Handle("GET /account", requireUser(http.HandlerFunc(server.account)))
+	mux.Handle("POST /account/contributor-invitations", server.requireContributor(http.HandlerFunc(server.sendAccountContributorInvitation)))
 	mux.Handle("POST /account/api-tokens", requireUser(sensitiveAuthResponse(http.HandlerFunc(server.createAPIToken))))
 	mux.Handle("POST /account/api-tokens/{id}/revoke", requireUser(http.HandlerFunc(server.revokeAPIToken)))
 	mux.Handle("POST /account/oauth-connections/{id}/revoke", requireUser(http.HandlerFunc(server.revokeOAuthConnection)))
@@ -148,6 +149,7 @@ func (server *Server) routes() http.Handler {
 	mux.Handle("GET /admin/users", server.requireAdmin(http.HandlerFunc(server.administration)))
 	mux.Handle("GET /admin/users/{id}", server.requireAdmin(http.HandlerFunc(server.administration)))
 	mux.Handle("POST /admin/invitations", server.requireAdmin(http.HandlerFunc(server.createContributorInvitation)))
+	mux.Handle("POST /admin/invitations/policy", server.requireAdmin(http.HandlerFunc(server.updateContributorInvitationPolicy)))
 	mux.Handle("POST /admin/invitations/{id}/revoke", server.requireAdmin(http.HandlerFunc(server.revokeContributorInvitation)))
 	mux.Handle("POST /admin/proposals/{id}/accept", server.requireAdmin(http.HandlerFunc(server.acceptCurriculumProposal)))
 	mux.Handle("POST /admin/proposals/{id}/reject", server.requireAdmin(http.HandlerFunc(server.rejectCurriculumProposal)))
@@ -157,6 +159,8 @@ func (server *Server) routes() http.Handler {
 	mux.Handle("POST /curriculum-modification/proposals/{id}", server.requireContributor(http.HandlerFunc(server.updateCurriculumProposal)))
 	mux.Handle("POST /curriculum-modification/proposals/{id}/delete", server.requireContributor(http.HandlerFunc(server.deleteCurriculumProposal)))
 	mux.Handle("POST /curriculum-modification/proposals/{id}/submit", server.requireContributor(http.HandlerFunc(server.submitCurriculumProposal)))
+	mux.Handle("POST /curriculum-modification/proposals/{id}/accept", server.requireContributor(http.HandlerFunc(server.acceptCurriculumProposal)))
+	mux.Handle("POST /curriculum-modification/proposals/{id}/reject", server.requireContributor(http.HandlerFunc(server.rejectCurriculumProposal)))
 	mux.Handle("POST /curriculum-modification/proposals/{id}/rebase", server.requireContributor(http.HandlerFunc(server.rebaseCurriculumProposal)))
 	mux.Handle("POST /curriculum-modification/proposals/{id}/changes/{changeID}/delete", server.requireContributor(http.HandlerFunc(server.deleteCurriculumProposalChange)))
 	mux.Handle("POST /curriculum-modification/units", server.requireContributor(http.HandlerFunc(server.createCurriculumUnit)))

@@ -19,10 +19,13 @@ type accountAPITokenFlash struct {
 
 type accountPageData struct {
 	userPageData
-	APITokens        []identity.APIToken
-	OAuthConnections []identity.OAuthConnection
-	NewAPIToken      string
-	TokenError       string
+	APITokens              []identity.APIToken
+	OAuthConnections       []identity.OAuthConnection
+	NewAPIToken            string
+	TokenError             string
+	InvitationAvailability *identity.ContributorInvitationAvailability
+	InvitationError        string
+	InvitationSent         bool
 }
 
 func (server *Server) revokeOAuthConnection(writer http.ResponseWriter, request *http.Request) {
@@ -57,7 +60,28 @@ func (server *Server) revokeOAuthConnection(writer http.ResponseWriter, request 
 func (server *Server) account(writer http.ResponseWriter, request *http.Request) {
 	userID, _ := SessionUserID(request)
 	flash := server.takeAccountAPITokenFlash(userID)
-	server.renderAccount(writer, request, http.StatusOK, flash.NewToken, flash.Error)
+	server.renderAccount(writer, request, http.StatusOK, flash, "")
+}
+
+func (server *Server) sendAccountContributorInvitation(writer http.ResponseWriter, request *http.Request) {
+	if !server.parseCurriculumMutation(writer, request) {
+		return
+	}
+	userID, _ := SessionUserID(request)
+	_, err := identity.InviteContributor(request.Context(), server.Database, server.EmailSender, server.Config.AppBaseURL, request.FormValue("email"), userID)
+	switch {
+	case err == nil:
+		http.Redirect(writer, request, "/account?invitation=sent#account-contributor-invitations", http.StatusSeeOther)
+	case errors.Is(err, identity.ErrInvalidEmail):
+		server.renderAccount(writer, request, http.StatusBadRequest, accountAPITokenFlash{}, "Enter a valid email address.")
+	case errors.Is(err, identity.ErrContributorInvitationsDisabled), errors.Is(err, identity.ErrContributorInvitationCooldown):
+		server.renderAccount(writer, request, http.StatusConflict, accountAPITokenFlash{}, "An invitation is not available right now.")
+	case errors.Is(err, identity.ErrContributorInvitationPermission):
+		http.Error(writer, "Forbidden", http.StatusForbidden)
+	default:
+		log.Printf("invite contributor: %v", err)
+		server.renderAccount(writer, request, http.StatusInternalServerError, accountAPITokenFlash{}, "Unable to send the invitation. Try again.")
+	}
 }
 
 func (server *Server) createAPIToken(writer http.ResponseWriter, request *http.Request) {
@@ -113,7 +137,7 @@ func (server *Server) revokeAPIToken(writer http.ResponseWriter, request *http.R
 	http.Redirect(writer, request, "/account", http.StatusSeeOther)
 }
 
-func (server *Server) renderAccount(writer http.ResponseWriter, request *http.Request, status int, rawToken, tokenError string) {
+func (server *Server) renderAccount(writer http.ResponseWriter, request *http.Request, status int, flash accountAPITokenFlash, invitationError string) {
 	page, err := server.loadUserPageData(request, "account", false)
 	if err != nil {
 		log.Printf("load account user: %v", err)
@@ -133,10 +157,21 @@ func (server *Server) renderAccount(writer http.ResponseWriter, request *http.Re
 		http.Error(writer, "Unable to load connected apps", http.StatusInternalServerError)
 		return
 	}
-	server.renderStatus(writer, status, "account.html", accountPageData{
+	data := accountPageData{
 		userPageData: page, APITokens: tokens, OAuthConnections: connections,
-		NewAPIToken: rawToken, TokenError: tokenError,
-	})
+		NewAPIToken: flash.NewToken, TokenError: flash.Error,
+		InvitationError: invitationError, InvitationSent: request.URL.Query().Get("invitation") == "sent",
+	}
+	if page.User != nil && page.User.IsContributor && !page.User.IsAdmin {
+		availability, err := identity.GetContributorInvitationAvailability(server.Database, userID)
+		if err != nil {
+			log.Printf("load contributor invitation availability: %v", err)
+			http.Error(writer, "Unable to load account", http.StatusInternalServerError)
+			return
+		}
+		data.InvitationAvailability = &availability
+	}
+	server.renderStatus(writer, status, "account.html", data)
 }
 
 func (server *Server) setAccountAPITokenFlash(userID int64, flash accountAPITokenFlash) {

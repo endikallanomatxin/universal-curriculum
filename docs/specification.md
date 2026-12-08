@@ -212,8 +212,13 @@ Email addresses identify local accounts case-insensitively and cannot be shared
 by multiple accounts. Public registration creates a regular member account and
 never grants administrative access.
 
-Administrators may invite selected members to become contributors. An
-invitation is addressed to one email address, expires and can be used only
+Administrators may invite people to become contributors. Contributors may
+also invite people when contributor invitations are enabled. Each contributor
+has at most one invitation available. Using it starts the wait for the next
+one, seven days by default. Unused invitations do not accumulate.
+Administrators can pause contributor invitations and change the renewal period.
+
+An invitation is addressed to one email address, expires and can be used only
 once. Accepting it grants contributor access to the matching existing account
 or to the account created while accepting the invitation.
 
@@ -371,9 +376,9 @@ decisions, but it must remain proportionate and protect participants' privacy.
 
 Submitting a proposal requests consideration. Acceptance confirms that its
 changes have been incorporated into the shared curriculum. They are distinct
-domain events. Contributors submit proposals; an administrator manually accepts
-or rejects them. A rejection does not delete the proposal or change the
-curriculum.
+domain events. Contributors may manually accept or reject any submitted
+proposal, including their own. A rejection preserves the proposal and leaves
+the curriculum unchanged.
 
 An accepted proposal is validated against the current graph and applied
 atomically. Its units, dependencies, recognitions, resources,

@@ -169,8 +169,12 @@ func TestLearningPathSharingKeepsCopyAndCollaborationSeparate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	contender, err := identity.RegisterLocalUser(database, "Fifth learner", "contender@example.com", "long-enough-password")
+	if err != nil {
+		t.Fatal(err)
+	}
 	acceptances := make(chan error, 2)
-	for _, id := range []int64{reader.ID, other.ID} {
+	for _, id := range []int64{contender.ID, other.ID} {
 		go func(id int64) {
 			_, err := learning.AcceptPathInvitation(concurrent, id, contested.Token)
 			acceptances <- err

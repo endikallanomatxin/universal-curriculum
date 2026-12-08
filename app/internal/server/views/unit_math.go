@@ -15,9 +15,10 @@ import (
 type unitMathExtension struct{}
 
 func (unitMathExtension) Extend(markdown goldmark.Markdown) {
-	markdown.Parser().AddOptions(parser.WithInlineParsers(
-		util.Prioritized(unitMathParser{}, 100),
-	))
+	markdown.Parser().AddOptions(
+		parser.WithBlockParsers(util.Prioritized(unitDisplayMathParser{}, 100)),
+		parser.WithInlineParsers(util.Prioritized(unitMathParser{}, 100)),
+	)
 	markdown.Renderer().AddOptions(renderer.WithNodeRenderers(
 		util.Prioritized(unitMathRenderer{}, 100),
 	))
@@ -118,6 +119,7 @@ type unitMathRenderer struct{}
 
 func (unitMathRenderer) RegisterFuncs(reg renderer.NodeRendererFuncRegisterer) {
 	reg.Register(kindUnitMath, renderUnitMath)
+	reg.Register(kindUnitDisplayMath, renderUnitDisplayMath)
 }
 
 func renderUnitMath(writer util.BufWriter, _ []byte, node ast.Node, entering bool) (ast.WalkStatus, error) {
@@ -127,8 +129,12 @@ func renderUnitMath(writer util.BufWriter, _ []byte, node ast.Node, entering boo
 		if math.display {
 			mode = "display"
 		}
-		_, err := writer.WriteString(`<span data-unit-math="` + mode + `">` + html.EscapeString(math.source) + `</span>`)
-		return ast.WalkContinue, err
+		return writeUnitMath(writer, "span", mode, math.source)
 	}
 	return ast.WalkContinue, nil
+}
+
+func writeUnitMath(writer util.BufWriter, tag, mode, source string) (ast.WalkStatus, error) {
+	_, err := writer.WriteString("<" + tag + ` data-unit-math="` + mode + `">` + html.EscapeString(source) + "</" + tag + ">")
+	return ast.WalkContinue, err
 }

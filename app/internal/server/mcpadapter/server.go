@@ -37,7 +37,6 @@ type adapter struct {
 type servers struct {
 	standard    *mcp.Server
 	contributor *mcp.Server
-	admin       *mcp.Server
 }
 
 func NewHandler(database *sql.DB, baseURL string) http.Handler {
@@ -77,27 +76,19 @@ func NewHandler(database *sql.DB, baseURL string) http.Handler {
 
 func newServers(application *adapter) servers {
 	return servers{
-		standard:    newPermissionServer(application, false, false),
-		contributor: newPermissionServer(application, true, false),
-		admin:       newPermissionServer(application, true, true),
+		standard:    newServer(application, false),
+		contributor: newServer(application, true),
 	}
 }
 
 func (servers servers) forToken(info *auth.TokenInfo) *mcp.Server {
-	if userFromTokenInfo(info).IsAdmin {
-		return servers.admin
-	}
-	if userFromTokenInfo(info).IsContributor {
+	if userFromTokenInfo(info).CanContribute() {
 		return servers.contributor
 	}
 	return servers.standard
 }
 
-func newServer(application *adapter, admin bool) *mcp.Server {
-	return newPermissionServer(application, admin, admin)
-}
-
-func newPermissionServer(application *adapter, contributor, admin bool) *mcp.Server {
+func newServer(application *adapter, contributor bool) *mcp.Server {
 	server := mcp.NewServer(&mcp.Implementation{
 		Name: "universal-curriculum", Title: "Universal Curriculum", Version: appinfo.Release,
 		Description: "Agent-oriented access to Universal Curriculum.", WebsiteURL: application.baseURL,
@@ -113,9 +104,6 @@ func newPermissionServer(application *adapter, contributor, admin bool) *mcp.Ser
 	application.addLearningTools(server)
 	if contributor {
 		application.addProposalTools(server)
-	}
-	if admin {
-		application.addProposalDecisionTools(server)
 	}
 	return server
 }
@@ -197,15 +185,6 @@ func failed[T any](code, message string, fields map[string]string) (*mcp.CallToo
 func internalFailure[T any](operation string, err error) (*mcp.CallToolResult, toolOutput[T], error) {
 	log.Printf("MCP %s: %v", operation, err)
 	return failed[T]("internal_error", "The operation could not be completed.", nil)
-}
-
-func requireAdmin[T any](request *mcp.CallToolRequest) (*mcp.CallToolResult, toolOutput[T], error, *identity.User) {
-	user := userFromRequest(request)
-	if user.IsAdmin {
-		return nil, toolOutput[T]{}, nil, user
-	}
-	result, output, err := failed[T]("permission_denied", "Administrator permission is required.", nil)
-	return result, output, err, nil
 }
 
 func requireContributor[T any](request *mcp.CallToolRequest) (*mcp.CallToolResult, toolOutput[T], error, *identity.User) {

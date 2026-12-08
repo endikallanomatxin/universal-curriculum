@@ -43,7 +43,7 @@ func TestAboutPageIsPublicAndUsesShellNavigation(t *testing.T) {
 		`href="/about/documentation"`,
 		`href="/about/releases"`,
 		`href="/about/roadmap"`,
-		`Current version · v0.4.2`,
+		`Current version · v0.5.0`,
 		`href="/license"`,
 		`href="/about" aria-current="page"`,
 		`hx-get="/about"`,
@@ -125,8 +125,7 @@ func TestReleaseAndRoadmapPagesUseSharedContentPanels(t *testing.T) {
 			`id="release-0-2-8"`, `Strengthen curriculum workflows`,
 		}},
 		{path: "/about/roadmap", fragments: []string{
-			`<h1 id="about-content-index-title">Roadmap</h1>`, `id="release-0-5-0"`,
-			`Extend the invitation system`,
+			`<h1 id="about-content-index-title">Roadmap</h1>`,
 			`id="release-0-6-0"`, `Add asset support to the platform.`,
 		}},
 	} {

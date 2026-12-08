@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"universal-curriculum/internal/platform/identity"
 	"universal-curriculum/internal/infrastructure/database/migrations"
+	"universal-curriculum/internal/platform/identity"
 
 	_ "github.com/lib/pq"
 )
@@ -20,12 +20,12 @@ import (
 func TestExperimentalAPIEndToEnd(t *testing.T) {
 	database := openAPIIntegrationDatabase(t)
 	user, err := identity.RegisterLocalUser(
-		database, "API Administrator", "api-admin@example.com", "long-enough-password",
+		database, "API Contributor", "api-contributor@example.com", "long-enough-password",
 	)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := database.Exec(`UPDATE users SET is_admin = TRUE WHERE id = $1`, user.ID); err != nil {
+	if _, err := database.Exec(`UPDATE users SET is_contributor = TRUE WHERE id = $1`, user.ID); err != nil {
 		t.Fatal(err)
 	}
 	token, err := identity.CreateAPIToken(database, user.ID, "Integration test")
@@ -124,8 +124,17 @@ func TestExperimentalAPIEndToEnd(t *testing.T) {
 
 	apiIntegrationRequest(t, application, token.Token, http.MethodPost,
 		fmt.Sprintf("/api/proposals/%d/submit", proposal.ID), nil, http.StatusOK)
-	apiIntegrationRequest(t, application, token.Token, http.MethodPost,
-		fmt.Sprintf("/api/proposals/%d/accept", proposal.ID), nil, http.StatusOK)
+	member, err := identity.RegisterLocalUser(database, "API Member", "api-member@example.com", "long-enough-password")
+	if err != nil {
+		t.Fatal(err)
+	}
+	memberToken, err := identity.CreateAPIToken(database, member.ID, "Integration test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	acceptURL := fmt.Sprintf("/api/proposals/%d/accept", proposal.ID)
+	apiIntegrationRequest(t, application, memberToken.Token, http.MethodPost, acceptURL, nil, http.StatusForbidden)
+	apiIntegrationRequest(t, application, token.Token, http.MethodPost, acceptURL, nil, http.StatusOK)
 	curriculumResponse := apiIntegrationRequest(t, application, "", http.MethodGet, "/api/curriculum", nil, http.StatusOK)
 	var curriculumOverview struct {
 		Units []map[string]any `json:"units"`
@@ -165,6 +174,23 @@ func TestExperimentalAPIEndToEnd(t *testing.T) {
 	decodeAPIIntegrationResponse(t, progressResponse, &progress)
 	if !progress.Direct || !progress.Completed {
 		t.Fatalf("completion response = %#v", progress)
+	}
+
+	rejectedProposal := apiIntegrationRequest(t, application, token.Token, http.MethodPost, "/api/proposals", map[string]any{
+		"title": "Rejection fixture", "rationale": "Exercise contributor rejection.",
+	}, http.StatusCreated)
+	var toReject apiProposal
+	decodeAPIIntegrationResponse(t, rejectedProposal, &toReject)
+	proposalURL := fmt.Sprintf("/api/proposals/%d", toReject.ID)
+	apiIntegrationRequest(t, application, token.Token, http.MethodPost, proposalURL+"/units", map[string]any{
+		"name": "Unpublished unit", "content": "This unit should remain unpublished.",
+	}, http.StatusCreated)
+	apiIntegrationRequest(t, application, token.Token, http.MethodPost, proposalURL+"/submit", nil, http.StatusOK)
+	apiIntegrationRequest(t, application, memberToken.Token, http.MethodPost, proposalURL+"/reject", nil, http.StatusForbidden)
+	rejection := apiIntegrationRequest(t, application, token.Token, http.MethodPost, proposalURL+"/reject", nil, http.StatusOK)
+	decodeAPIIntegrationResponse(t, rejection, &toReject)
+	if toReject.Status != "rejected" {
+		t.Fatalf("proposal status = %q, want rejected", toReject.Status)
 	}
 
 	if err := identity.RevokeAPIToken(database, user.ID, token.ID); err != nil {

@@ -113,10 +113,7 @@ func (application *adapter) addProposalTools(server *mcp.Server) {
 	addTool(server, "delete_proposal_change", "Delete proposal change", "Deletes one draft change by its stable change ID.", mutation("Delete proposal change", true, true), application.deleteProposalChange)
 	addTool(server, "get_proposal_rebase", "Inspect proposal rebase", "Reports whether an authored draft is current, automatically rebasable, or needs review and identifies conflicts.", readOnly("Inspect proposal rebase"), application.getProposalRebase)
 	addTool(server, "resolve_proposal_rebase", "Resolve proposal rebase", "Advances an automatic rebase with no resolutions, or applies one keep, drop or edit decision for every reported conflict. Inspect the plan first.", mutation("Resolve proposal rebase", true, true), application.resolveProposalRebase)
-	addTool(server, "submit_proposal", "Submit curriculum proposal", "Submits an authored draft for administrator review. Call only after an explicit user request; confirmed and the current title are required.", mutation("Submit curriculum proposal", true, true), application.submitProposal)
-}
-
-func (application *adapter) addProposalDecisionTools(server *mcp.Server) {
+	addTool(server, "submit_proposal", "Submit curriculum proposal", "Submits an authored draft for contributor review. Call only after an explicit user request; confirmed and the current title are required.", mutation("Submit curriculum proposal", true, true), application.submitProposal)
 	addTool(server, "accept_proposal", "Accept curriculum proposal", "Accepts a submitted proposal into the shared curriculum.", openWorldMutation("Accept curriculum proposal", true, true), application.acceptProposal)
 	addTool(server, "reject_proposal", "Reject curriculum proposal", "Rejects and preserves a submitted proposal.", mutation("Reject curriculum proposal", true, true), application.rejectProposal)
 }
@@ -332,7 +329,7 @@ func (application *adapter) submitProposal(_ context.Context, request *mcp.CallT
 }
 
 func (application *adapter) acceptProposal(_ context.Context, request *mcp.CallToolRequest, input proposalIDInput) (*mcp.CallToolResult, toolOutput[proposal], error) {
-	result, output, authErr, user := requireAdmin[proposal](request)
+	result, output, authErr, user := requireContributor[proposal](request)
 	if user == nil {
 		return result, output, authErr
 	}
@@ -343,7 +340,7 @@ func (application *adapter) acceptProposal(_ context.Context, request *mcp.CallT
 }
 
 func (application *adapter) rejectProposal(_ context.Context, request *mcp.CallToolRequest, input proposalIDInput) (*mcp.CallToolResult, toolOutput[proposal], error) {
-	result, output, authErr, user := requireAdmin[proposal](request)
+	result, output, authErr, user := requireContributor[proposal](request)
 	if user == nil {
 		return result, output, authErr
 	}

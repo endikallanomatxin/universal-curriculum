@@ -60,9 +60,13 @@ that read contract does not transfer ownership of proposal mutations. Cross-area
 publication and concurrency tests remain in the parent package; graph and
 learning rule tests live with their owners. Domain models use scalar user IDs.
 
-Contributor invitations stay in `identity`: their complete mutation consumes a
-credential tied to an email and grants an account capability. They neither
-read nor modify curriculum state. Curriculum adapters enforce that capability
+Contributor invitations stay in `identity`. Sending reserves the contributor's
+invitation under a lock on the inviter's account. Availability is derived
+from the latest quota-consuming invitation and the current renewal period.
+Failed delivery revokes the link and releases the reservation if the link has
+not been redeemed. Administrators can still send invitations independently
+of the contributor policy. Redemption consumes a credential tied to an email
+and grants an account capability. Curriculum adapters enforce that capability
 before invoking author workflows.
 
 Graph layout is presentation. The reusable graph structure/index and proposal

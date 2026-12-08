@@ -402,7 +402,7 @@ func TestAdministratorCanOpenAndDecideSubmittedProposal(t *testing.T) {
 	})
 	for _, fragment := range []string{
 		`id="active-proposal-queue-title"`, `href="/curriculum-modification?proposal=21&amp;active-limit=25"`, "Contributor · 2 changes",
-		`action="/admin/proposals/21/accept"`, `action="/admin/proposals/21/reject"`,
+		`action="/curriculum-modification/proposals/21/accept"`, `action="/curriculum-modification/proposals/21/reject"`,
 		`name="return_to" value="/curriculum-modification?proposal=21"`, `active-limit=50`,
 	} {
 		if !strings.Contains(output, fragment) {
@@ -438,7 +438,7 @@ func TestCurriculumModificationHidesEmptyProposalLists(t *testing.T) {
 	}
 }
 
-func TestContributorCanReadActiveProposalWithoutDecisionActions(t *testing.T) {
+func TestContributorCanAcceptOrRejectSubmittedProposal(t *testing.T) {
 	output := renderTemplate(t, loadTestTemplates(t), "curriculum-modification.html", map[string]any{
 		"User": &identity.User{FullName: "Contributor", IsContributor: true}, "CSRFToken": "csrf",
 		"ActiveProposals":     []curriculum.CurriculumProposal{{ID: 22, Title: "Shared proposal", Rationale: "Open for review", Status: "submitted", AuthorName: "Another contributor"}},
@@ -448,8 +448,11 @@ func TestContributorCanReadActiveProposalWithoutDecisionActions(t *testing.T) {
 	if !strings.Contains(output, "Active proposals") || !strings.Contains(output, "Shared proposal") {
 		t.Fatal("contributor cannot see active proposal")
 	}
-	if strings.Contains(output, `action="/admin/proposals/22/accept"`) || strings.Contains(output, `action="/admin/proposals/22/reject"`) {
-		t.Fatal("contributor sees administrator decision actions")
+	if !strings.Contains(output, `action="/curriculum-modification/proposals/22/accept"`) {
+		t.Fatal("contributor cannot accept a submitted proposal")
+	}
+	if !strings.Contains(output, `action="/curriculum-modification/proposals/22/reject"`) {
+		t.Fatal("contributor cannot reject a submitted proposal")
 	}
 }
 
@@ -524,14 +527,23 @@ func TestCurriculumProposalContentPanelRendersUnitContentDiff(t *testing.T) {
 		`data-panel-preserve-scroll`,
 		`data-panel-close-query="content"`,
 		`data-close-panel`,
-		`class="view-switcher"`,
 		`data-view-switcher-trigger="source"`,
 		`data-view-switcher-trigger="rendered"`,
-		`data-view-switcher-panel="rendered" hidden`,
+		`data-view-switcher-trigger="before"`,
+		`data-view-switcher-trigger="after"`,
+		`data-view-switcher-trigger="diff"`,
+		`data-view-switcher-panel="source diff">`,
+		`data-view-switcher-panel="rendered diff" hidden`,
+		`data-view-switcher-panel="source before" hidden`,
+		`data-view-switcher-panel="rendered before" hidden`,
+		`data-view-switcher-panel="source after" hidden`,
+		`data-view-switcher-panel="rendered after" hidden`,
 		"<del>is</del>",
 		"<ins>can be</ins>",
-		"Before",
-		"After",
+		`<pre class="content-diff">Energy is stored.</pre>`,
+		`<pre class="content-diff">Energy can be stored.</pre>`,
+		"<p>Energy is stored.</p>",
+		"<p>Energy can be stored.</p>",
 	} {
 		if !strings.Contains(output, fragment) {
 			t.Errorf("rendered content change does not contain %q", fragment)

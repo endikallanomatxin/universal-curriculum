@@ -136,17 +136,6 @@ func (server *Server) requireAPIToken(next http.Handler) http.Handler {
 	})
 }
 
-func (server *Server) requireAPIAdmin(next http.Handler) http.Handler {
-	return server.requireAPIToken(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-		user := apiUser(request)
-		if user == nil || !user.IsAdmin {
-			writeAPIError(writer, http.StatusForbidden, "forbidden", "Administrator access is required.", nil)
-			return
-		}
-		next.ServeHTTP(writer, request)
-	}))
-}
-
 func (server *Server) requireAPIContributor(next http.Handler) http.Handler {
 	return server.requireAPIToken(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		user := apiUser(request)

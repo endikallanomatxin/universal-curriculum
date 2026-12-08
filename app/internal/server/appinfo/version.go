@@ -1,3 +1,3 @@
 package appinfo
 
-const Release = "0.4.2"
+const Release = "0.5.0"
