@@ -5,12 +5,60 @@ import (
 	"testing"
 )
 
-func TestRenderUnitContentRendersMarkdownAndKeepsMathDelimiters(t *testing.T) {
+func TestRenderUnitContentRendersMarkdownAndMarksMath(t *testing.T) {
 	rendered := string(RenderUnitContent("# Heading\n\nUse **energy**: $E = mc^2$.\n"))
 
-	for _, expected := range []string{"<h1>Heading</h1>", "<strong>energy</strong>", "$E = mc^2$"} {
+	for _, expected := range []string{"<h1>Heading</h1>", "<strong>energy</strong>", `<span data-unit-math="inline">E = mc^2</span>`} {
 		if !strings.Contains(rendered, expected) {
 			t.Fatalf("rendered content does not contain %q: %s", expected, rendered)
+		}
+	}
+}
+
+func TestRenderUnitContentPreservesLaTeX(t *testing.T) {
+	source := `Take $a_i^*$ and compare it with $\hat a_i$.
+
+The **mean loss** is:
+
+$$L(\theta)=\frac{1}{N}\sum_{i=1}^{N}\|\hat a_i-a_i^*\|^2.$$
+
+Use \(x < y\) and \[
+\begin{aligned}
+a &= b \\
+c &= d
+\end{aligned}
+\]
+`
+	rendered := string(RenderUnitContent(source))
+	for _, expected := range []string{
+		`<p>Take <span data-unit-math="inline">a_i^*</span> and compare it with <span data-unit-math="inline">\hat a_i</span>.</p>`,
+		`<p>The <strong>mean loss</strong> is:</p>`,
+		`<span data-unit-math="display">L(\theta)=\frac{1}{N}\sum_{i=1}^{N}\|\hat a_i-a_i^*\|^2.</span>`,
+		`<span data-unit-math="inline">x &lt; y</span>`,
+		`<span data-unit-math="display">
+\begin{aligned}
+a &amp;= b \\
+c &amp;= d
+\end{aligned}
+</span>`,
+	} {
+		if !strings.Contains(rendered, expected) {
+			t.Errorf("rendered content does not contain %q: %s", expected, rendered)
+		}
+	}
+}
+
+func TestRenderUnitContentLeavesNonMathAlone(t *testing.T) {
+	source := "Prices run from $5 to $10. Escaped: \\$x\\$. In code: `$y$`.\n\n" +
+		"```\n$$z$$\n```\n\nUnclosed: $$u$\n\nValid: $a$$b$."
+	rendered := string(RenderUnitContent(source))
+	if strings.Count(rendered, "data-unit-math=") != 2 ||
+		!strings.Contains(rendered, `<span data-unit-math="inline">a</span><span data-unit-math="inline">b</span>`) {
+		t.Fatalf("only the two adjacent formulas should render as math: %s", rendered)
+	}
+	for _, expected := range []string{"$5 to $10", "$x$", "<code>$y$</code>", "$$z$$", "$$u$"} {
+		if !strings.Contains(rendered, expected) {
+			t.Errorf("rendered content does not contain %q: %s", expected, rendered)
 		}
 	}
 }
