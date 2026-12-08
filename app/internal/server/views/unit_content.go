@@ -16,7 +16,7 @@ import (
 
 var (
 	unitContentMarkdown = goldmark.New(
-		goldmark.WithExtensions(extension.GFM),
+		goldmark.WithExtensions(extension.GFM, unitMathExtension{}),
 	)
 	unitContentIframe = regexp.MustCompile(`(?is)<iframe\b([^>]*)>\s*</iframe>`)
 	iframeAttribute   = regexp.MustCompile(`(?is)([a-z][a-z0-9:_-]*)\s*=\s*(?:"([^"]*)"|'([^']*)')`)

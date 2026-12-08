@@ -13,10 +13,14 @@ learning material.
 
 ## Rendering
 
-The server renders GitHub-Flavoured Markdown with Goldmark. The client enhances
-the resulting document with vendored dependencies:
+The server renders GitHub-Flavoured Markdown with Goldmark. Its math extension
+preserves LaTeX before Markdown can interpret its punctuation or escapes. It
+emits the formula source as escaped text in elements marked for inline or
+display math. Code spans and code blocks retain their literal contents.
 
-- KaTeX renders inline and display LaTeX;
+The client enhances the resulting document with vendored dependencies:
+
+- KaTeX renders the marked formula elements;
 - Highlight.js highlights fenced code blocks and their declared language is
   shown inside the block.
 

@@ -54,9 +54,9 @@ func TestRenderRenderedContentDiffRendersOnlyChangedBlocksTwice(t *testing.T) {
 	for _, fragment := range []string{
 		`class="rendered-content-diff__unchanged"`,
 		`rendered-content-diff__version--before`,
-		`<p>The old <strong>formula</strong> is $x$.</p>`,
+		`<p>The old <strong>formula</strong> is <span data-unit-math="inline">x</span>.</p>`,
 		`rendered-content-diff__version--after`,
-		`<p>The new <strong>formula</strong> is $y$.</p>`,
+		`<p>The new <strong>formula</strong> is <span data-unit-math="inline">y</span>.</p>`,
 	} {
 		if !strings.Contains(output, fragment) {
 			t.Errorf("rendered content diff does not contain %q: %s", fragment, output)

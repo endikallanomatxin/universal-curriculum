@@ -2,20 +2,17 @@
   "use strict";
 
   function renderMath(root) {
-    if (typeof window.renderMathInElement !== "function") return;
-    root.querySelectorAll(".unit-content__body").forEach(function (content) {
-      if (content.dataset.mathRendered === "true") return;
-      window.renderMathInElement(content, {
-        delimiters: [
-          { left: "$$", right: "$$", display: true },
-          { left: "\\[", right: "\\]", display: true },
-          { left: "\\(", right: "\\)", display: false },
-          { left: "$", right: "$", display: false }
-        ],
+    if (!window.katex) return;
+    const pending = "[data-unit-math]:not([data-math-rendered])";
+    const formulas = Array.from(root.querySelectorAll(pending));
+    if (root.matches && root.matches(pending)) formulas.unshift(root);
+    formulas.forEach(function (formula) {
+      window.katex.render(formula.textContent, formula, {
+        displayMode: formula.dataset.unitMath === "display",
         throwOnError: false,
         strict: "warn"
       });
-      content.dataset.mathRendered = "true";
+      formula.dataset.mathRendered = "true";
     });
   }
 
