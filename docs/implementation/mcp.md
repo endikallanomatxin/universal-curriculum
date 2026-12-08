@@ -83,11 +83,10 @@ Parameterized reads and actions are tools. The current conceptual groups are:
 - contributor proposals: list, inspect, create, update and delete proposals; create, update
   and delete proposal units; converge a dependency; ensure a recognition;
   delete a proposal change; inspect and resolve rebase state; submit; and accept
-  any submitted proposal;
-- administrator proposal decisions: reject a submitted proposal.
+  or reject any submitted proposal.
 
 Proposal handlers enforce the permissions for each action, including draft
-authorship for edits and administrator access for rejection. Discovery
+authorship for edits and contributor access for proposal decisions. Discovery
 filtering is an ergonomic optimization rather than an authorization boundary.
 
 Every tool has an explicit input and output schema. Results use an `ok` envelope

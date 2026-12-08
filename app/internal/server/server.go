@@ -96,7 +96,7 @@ func (server *Server) routes() http.Handler {
 	})
 	registerAPIRoute(mux, "/api/proposals/{proposalId}/submit", map[string]http.Handler{http.MethodPost: server.requireAPIContributor(http.HandlerFunc(server.apiSubmitProposal))})
 	registerAPIRoute(mux, "/api/proposals/{proposalId}/accept", map[string]http.Handler{http.MethodPost: server.requireAPIContributor(http.HandlerFunc(server.apiAcceptProposal))})
-	registerAPIRoute(mux, "/api/proposals/{proposalId}/reject", map[string]http.Handler{http.MethodPost: server.requireAPIAdmin(http.HandlerFunc(server.apiRejectProposal))})
+	registerAPIRoute(mux, "/api/proposals/{proposalId}/reject", map[string]http.Handler{http.MethodPost: server.requireAPIContributor(http.HandlerFunc(server.apiRejectProposal))})
 	for _, method := range apiRequestMethods {
 		if method == http.MethodHead {
 			continue
@@ -158,6 +158,7 @@ func (server *Server) routes() http.Handler {
 	mux.Handle("POST /curriculum-modification/proposals/{id}/delete", server.requireContributor(http.HandlerFunc(server.deleteCurriculumProposal)))
 	mux.Handle("POST /curriculum-modification/proposals/{id}/submit", server.requireContributor(http.HandlerFunc(server.submitCurriculumProposal)))
 	mux.Handle("POST /curriculum-modification/proposals/{id}/accept", server.requireContributor(http.HandlerFunc(server.acceptCurriculumProposal)))
+	mux.Handle("POST /curriculum-modification/proposals/{id}/reject", server.requireContributor(http.HandlerFunc(server.rejectCurriculumProposal)))
 	mux.Handle("POST /curriculum-modification/proposals/{id}/rebase", server.requireContributor(http.HandlerFunc(server.rebaseCurriculumProposal)))
 	mux.Handle("POST /curriculum-modification/proposals/{id}/changes/{changeID}/delete", server.requireContributor(http.HandlerFunc(server.deleteCurriculumProposalChange)))
 	mux.Handle("POST /curriculum-modification/units", server.requireContributor(http.HandlerFunc(server.createCurriculumUnit)))

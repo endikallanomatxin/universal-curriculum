@@ -631,6 +631,7 @@ paths:
     post:
       tags: [Proposals]
       operationId: rejectProposal
+      description: Requires contributor access. Contributors may reject their own submitted proposals.
       security: [{bearerAuth: []}]
       responses:
         '200':

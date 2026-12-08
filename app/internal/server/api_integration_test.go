@@ -176,6 +176,23 @@ func TestExperimentalAPIEndToEnd(t *testing.T) {
 		t.Fatalf("completion response = %#v", progress)
 	}
 
+	rejectedProposal := apiIntegrationRequest(t, application, token.Token, http.MethodPost, "/api/proposals", map[string]any{
+		"title": "Rejection fixture", "rationale": "Exercise contributor rejection.",
+	}, http.StatusCreated)
+	var toReject apiProposal
+	decodeAPIIntegrationResponse(t, rejectedProposal, &toReject)
+	proposalURL := fmt.Sprintf("/api/proposals/%d", toReject.ID)
+	apiIntegrationRequest(t, application, token.Token, http.MethodPost, proposalURL+"/units", map[string]any{
+		"name": "Unpublished unit", "content": "This unit should remain unpublished.",
+	}, http.StatusCreated)
+	apiIntegrationRequest(t, application, token.Token, http.MethodPost, proposalURL+"/submit", nil, http.StatusOK)
+	apiIntegrationRequest(t, application, memberToken.Token, http.MethodPost, proposalURL+"/reject", nil, http.StatusForbidden)
+	rejection := apiIntegrationRequest(t, application, token.Token, http.MethodPost, proposalURL+"/reject", nil, http.StatusOK)
+	decodeAPIIntegrationResponse(t, rejection, &toReject)
+	if toReject.Status != "rejected" {
+		t.Fatalf("proposal status = %q, want rejected", toReject.Status)
+	}
+
 	if err := identity.RevokeAPIToken(database, user.ID, token.ID); err != nil {
 		t.Fatal(err)
 	}
