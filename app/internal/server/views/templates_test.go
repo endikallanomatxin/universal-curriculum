@@ -402,7 +402,7 @@ func TestAdministratorCanOpenAndDecideSubmittedProposal(t *testing.T) {
 	})
 	for _, fragment := range []string{
 		`id="active-proposal-queue-title"`, `href="/curriculum-modification?proposal=21&amp;active-limit=25"`, "Contributor · 2 changes",
-		`action="/admin/proposals/21/accept"`, `action="/admin/proposals/21/reject"`,
+		`action="/curriculum-modification/proposals/21/accept"`, `action="/admin/proposals/21/reject"`,
 		`name="return_to" value="/curriculum-modification?proposal=21"`, `active-limit=50`,
 	} {
 		if !strings.Contains(output, fragment) {
@@ -438,7 +438,7 @@ func TestCurriculumModificationHidesEmptyProposalLists(t *testing.T) {
 	}
 }
 
-func TestContributorCanReadActiveProposalWithoutDecisionActions(t *testing.T) {
+func TestContributorCanAcceptButNotRejectSubmittedProposal(t *testing.T) {
 	output := renderTemplate(t, loadTestTemplates(t), "curriculum-modification.html", map[string]any{
 		"User": &identity.User{FullName: "Contributor", IsContributor: true}, "CSRFToken": "csrf",
 		"ActiveProposals":     []curriculum.CurriculumProposal{{ID: 22, Title: "Shared proposal", Rationale: "Open for review", Status: "submitted", AuthorName: "Another contributor"}},
@@ -448,8 +448,11 @@ func TestContributorCanReadActiveProposalWithoutDecisionActions(t *testing.T) {
 	if !strings.Contains(output, "Active proposals") || !strings.Contains(output, "Shared proposal") {
 		t.Fatal("contributor cannot see active proposal")
 	}
-	if strings.Contains(output, `action="/admin/proposals/22/accept"`) || strings.Contains(output, `action="/admin/proposals/22/reject"`) {
-		t.Fatal("contributor sees administrator decision actions")
+	if !strings.Contains(output, `action="/curriculum-modification/proposals/22/accept"`) {
+		t.Fatal("contributor cannot accept a submitted proposal")
+	}
+	if strings.Contains(output, `action="/admin/proposals/22/reject"`) {
+		t.Fatal("contributor can see the administrator rejection action")
 	}
 }
 

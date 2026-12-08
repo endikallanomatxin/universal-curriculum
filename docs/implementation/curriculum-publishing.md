@@ -32,7 +32,7 @@ without mutating the published projection. A hypothetical unit receives its
 stable ID as soon as its creation change is stored, so subsequent changes in the
 draft can refer to it normally.
 
-Submission freezes every change in the proposal for administrator review.
+Submission freezes every change in the proposal for contributor review.
 Acceptance applies every change atomically. It succeeds only when the
 proposal's base is still the current accepted proposal. The normal publication
 path applies only that proposal's canonical changes to the current materialized

@@ -126,7 +126,7 @@ func TestReleaseAndRoadmapPagesUseSharedContentPanels(t *testing.T) {
 		}},
 		{path: "/about/roadmap", fragments: []string{
 			`<h1 id="about-content-index-title">Roadmap</h1>`, `id="release-0-5-0"`,
-			`Extend the invitation system`,
+			`Let contributors publish submitted curriculum proposals`,
 			`id="release-0-6-0"`, `Add asset support to the platform.`,
 		}},
 	} {

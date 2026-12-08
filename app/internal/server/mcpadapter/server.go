@@ -115,7 +115,7 @@ func newPermissionServer(application *adapter, contributor, admin bool) *mcp.Ser
 		application.addProposalTools(server)
 	}
 	if admin {
-		application.addProposalDecisionTools(server)
+		application.addProposalRejectionTool(server)
 	}
 	return server
 }

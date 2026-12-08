@@ -5,6 +5,7 @@ import (
 	"html/template"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -14,6 +15,39 @@ import (
 	"universal-curriculum/internal/platform/identity"
 	"universal-curriculum/internal/server/views"
 )
+
+func TestContributorCanPublishSubmittedProposalFromWorkspace(t *testing.T) {
+	database := openAPIIntegrationDatabase(t)
+	user, _ := createCurriculumModificationFixture(t, database)
+	if _, err := database.Exec(`UPDATE users SET is_admin = FALSE WHERE id = $1`, user.ID); err != nil {
+		t.Fatal(err)
+	}
+	proposal, err := curriculum.CreateCurriculumProposal(database, user.ID, "Contributor proposal", "Publish from the workspace.")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := curriculum.CreateCurriculumUnit(database, user.ID, proposal.ID, "An added unit", "Published content."); err != nil {
+		t.Fatal(err)
+	}
+	if err := curriculum.SubmitCurriculumProposal(database, user.ID, proposal.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	id := strconv.FormatInt(proposal.ID, 10)
+	workspace := "/curriculum-modification?proposal=" + id
+	form := url.Values{"csrf_token": {"csrf"}, "return_to": {workspace}}
+	request := httptest.NewRequest(http.MethodPost, "/curriculum-modification/proposals/"+id+"/accept", strings.NewReader(form.Encode()))
+	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	response := httptest.NewRecorder()
+	(&Server{Database: database}).routes().ServeHTTP(response, WithSession(request, user.ID, "csrf"))
+	if response.Code != http.StatusSeeOther || response.Header().Get("Location") != workspace {
+		t.Fatalf("acceptance response = %d, location %q: %s", response.Code, response.Header().Get("Location"), response.Body.String())
+	}
+	published, err := curriculum.GetCurriculumProposal(database, proposal.ID)
+	if err != nil || published == nil || published.Status != "accepted" {
+		t.Fatalf("proposal was not accepted: %v, %v", published, err)
+	}
+}
 
 func TestCurriculumModificationInitialRenderDoesNotLoadAllContentOrPickerOptions(t *testing.T) {
 	database := openAPIIntegrationDatabase(t)

@@ -17,6 +17,7 @@ func TestCurriculumModificationUsesProtectedRoutes(t *testing.T) {
 		{method: http.MethodGet, target: "/curriculum-modification"},
 		{method: http.MethodPost, target: "/curriculum-modification/proposals"},
 		{method: http.MethodPost, target: "/curriculum-modification/proposals/1/rebase"},
+		{method: http.MethodPost, target: "/curriculum-modification/proposals/1/accept"},
 	} {
 		request := httptest.NewRequest(test.method, test.target, nil)
 		recorder := httptest.NewRecorder()

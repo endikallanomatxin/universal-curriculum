@@ -612,6 +612,7 @@ paths:
     post:
       tags: [Proposals]
       operationId: acceptProposal
+      description: Requires contributor access. Contributors may accept their own submitted proposals.
       security: [{bearerAuth: []}]
       responses:
         '200':

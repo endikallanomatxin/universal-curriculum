@@ -238,7 +238,14 @@ func TestMCPAgentWorkflowWithPostgreSQL(t *testing.T) {
 	if !submitted.OK || submitted.Data.Status != "submitted" {
 		t.Fatalf("submission result = %#v", submitted)
 	}
-	published := callIntegrationTool[proposal](t, adminSession, "accept_proposal", map[string]any{"proposal_id": proposalID})
+	reviewer := registerMCPIntegrationUser(t, database, "Contributor Reviewer", "mcp-reviewer@example.com", false)
+	if _, err := database.Exec(`UPDATE users SET is_contributor = TRUE WHERE id = $1`, reviewer.ID); err != nil {
+		t.Fatal(err)
+	}
+	reviewer.IsContributor = true
+	reviewerSession, closeReviewer := connectIntegrationMCP(t, database, reviewer)
+	defer closeReviewer()
+	published := callIntegrationTool[proposal](t, reviewerSession, "accept_proposal", map[string]any{"proposal_id": proposalID})
 	if !published.OK || published.Data.Status != "accepted" {
 		t.Fatalf("acceptance result = %#v", published)
 	}
