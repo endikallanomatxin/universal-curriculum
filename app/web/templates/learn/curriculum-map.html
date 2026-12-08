@@ -21,12 +21,51 @@
                  aria-label="Close learning path"><span class="material-symbols-rounded" aria-hidden="true">close</span></a>
             </header>
 
+            {{ if .ShareToken }}
+              <section class="editor-form learning-path-reader" aria-label="Shared learning path">
+                {{ if and .ShareToken .CanCopyPath }}<p>Follow this path to keep up with changes, or make your own copy to edit its targets.</p>{{ end }}
+                {{ if .RetiredSharedTargets }}<p>{{ .RetiredSharedTargets }} retired {{ if eq .RetiredSharedTargets 1 }}target is{{ else }}targets are{{ end }} unavailable. Copies include only published targets.</p>{{ end }}
+                {{ if .CanCopyPath }}
+                  <div class="learning-path-reader-actions">
+                      {{ if .SelectedPath.Following }}
+                        <form action="/learn/paths/{{ .SelectedPath.ID }}/unfollow" method="post">
+                          <input type="hidden" name="csrf_token" value="{{ .CSRFToken }}">
+                          <button type="submit" class="button button--solid">Unfollow path</button>
+                        </form>
+                      {{ else if .ShareToken }}
+                        {{ if .User }}
+                          <form action="/learn/paths/follow" method="post">
+                            <input type="hidden" name="csrf_token" value="{{ .CSRFToken }}">
+                            <input type="hidden" name="share" value="{{ .ShareToken }}">
+                            <button type="submit" class="button button--solid">Follow path</button>
+                          </form>
+                        {{ else }}
+                          <a class="button button--solid" href="/auth/login?next={{ .OverviewURL }}">Log in to follow</a>
+                        {{ end }}
+                      {{ end }}
+                    {{ if gt (len .SelectedPath.Units) .RetiredSharedTargets }}
+                      {{ if .User }}
+                        <form action="/learn/paths/copy" method="post">
+                          <input type="hidden" name="csrf_token" value="{{ .CSRFToken }}">
+                          {{ if .ShareToken }}<input type="hidden" name="share" value="{{ .ShareToken }}">
+                          {{ else }}<input type="hidden" name="path_id" value="{{ .SelectedPath.ID }}">{{ end }}
+                          <button type="submit" class="button button--solid">Make my own copy</button>
+                        </form>
+                      {{ else }}
+                        <a class="button button--solid" href="/auth/login?next={{ .OverviewURL }}">Log in to make a copy</a>
+                      {{ end }}
+                    {{ end }}
+                  </div>
+                {{ end }}
+              </section>
+            {{ end }}
+
             <section class="curriculum-explorer" id="curriculum-explorer" aria-live="polite" hx-get="{{ .RefreshGraphURL }}" hx-trigger="learning-progress-changed from:body" hx-target="this" hx-select="#curriculum-explorer" hx-swap="outerHTML">
               <nav class="learn-navigation" aria-label="Curriculum navigation">
                   <div class="learn-navigation__summary">
                     <div class="learn-navigation__text">
                     {{ if .FocusedUnit }}
-                      <a class="secondary-button" href="{{ .OverviewURL }}" {{ template "shell-link-attributes" .OverviewURL }}>Back to next steps</a>
+                      <a class="button" href="{{ .OverviewURL }}" {{ template "shell-link-attributes" .OverviewURL }}>Back to next steps</a>
                     {{ else if .Frontier }}
                       <p>{{ .ShownAvailableCount }} of {{ .AvailableCount }} available units · {{ .PendingCount }} pending</p>
                       <p>You can start any of these units now.</p>
@@ -34,14 +73,14 @@
                       <p>{{ if .ExploreAll }}All published curriculum units.{{ else }}All units leading to your targets.{{ end }}</p>
                     {{ end }}
                     </div>
-                    <a class="secondary-button" href="{{ .ToggleGraphURL }}" {{ template "shell-link-attributes" .ToggleGraphURL }}>{{ if .FullPath }}Show next steps{{ else if .ExploreAll }}View entire curriculum{{ else }}View entire path{{ end }}</a>
+                    <a class="button button--text" href="{{ .ToggleGraphURL }}" {{ template "shell-link-attributes" .ToggleGraphURL }}>{{ if .FullPath }}Show next steps{{ else if .ExploreAll }}View entire curriculum{{ else }}View entire path{{ end }}</a>
                   </div>
                 {{ template "unit-navigation-search" .GraphSearch }}
               </nav>
               {{ if .Graph.Nodes }}
                 {{ template "curriculum-graph" .GraphView }}
               {{ else }}
-                <div class="empty-state"><span class="material-symbols-rounded" aria-hidden="true">route</span>{{ if and .Frontier (eq .PendingCount 0) }}<h2>{{ if .ExploreAll }}Curriculum completed{{ else }}Path completed{{ end }}</h2><p>You have completed all units in this view. You can still inspect the complete graph.</p>{{ else }}<h2>This path has no visible units</h2><p>Edit it and select at least one target.</p>{{ end }}</div>
+                <div class="empty-state"><span class="material-symbols-rounded" aria-hidden="true">route</span>{{ if and .ShareToken (eq (len .SelectedPath.Units) .RetiredSharedTargets) }}<h2>No available targets</h2><p>The targets in this shared path are no longer published.</p>{{ else if and .Frontier (eq .PendingCount 0) }}<h2>{{ if .ExploreAll }}Curriculum completed{{ else }}Path completed{{ end }}</h2><p>You have completed all units in this view. You can still inspect the complete graph.</p>{{ else }}<h2>This path has no visible units</h2><p>Edit it and select at least one target.</p>{{ end }}</div>
               {{ end }}
             </section>
           </div>

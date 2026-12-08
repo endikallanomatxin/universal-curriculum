@@ -7,13 +7,17 @@ import (
 )
 
 type LearningPath struct {
-	ID        int64
-	UserID    int64
-	Name      string
-	CreatedAt time.Time
-	UpdatedAt time.Time
-	Units     []curriculumgraph.Unit
-	UnitCount int
+	ID            int64
+	UserID        int64
+	Name          string
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
+	Units         []curriculumgraph.Unit
+	UnitCount     int
+	Revision      int64
+	Collaborative bool
+	Following     bool
+	CanEdit       bool
 }
 
 type LearningRecommendation struct {

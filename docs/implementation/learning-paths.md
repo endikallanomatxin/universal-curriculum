@@ -52,3 +52,36 @@ show a completion state while retaining full-path access. Progress mutations
 emit `learning-progress-changed` after their HTMX swap; the explorer reloads its
 current view so frontier, counts and recognition-dependent state stay current.
 These views suggest available alternatives without requiring an order.
+
+## Sharing
+
+Paths start private. Owners can create and revoke a read-only link. The
+database stores an opaque token so the owner can retrieve the same link until
+it is revoked. Share responses suppress caching, indexing and referrer
+information. The shared viewer uses the current name and targets and the
+viewer's own progress. A signed-in viewer can copy the published targets into
+a private path. Retired targets are identified before copying and are omitted.
+
+An owner can create multiple single-use invitation links to edit one path.
+Each expires after seven days and can be copied or cancelled while pending.
+The first signed-in account that confirms redeems the invitation and gains
+membership in the same transaction. The confirmation page does not grant
+access by itself. Existing members and the owner cannot consume an invitation.
+Collaborators can copy the published targets into a private path without a
+read-only link or leave collaboration and continue following the path. Owners can remove access or delete the path.
+
+Edits acquire the shared projection lock before locking the path. Membership
+changes serialize on that same path row. Shared-path edits require the revision
+returned by the last read. A concurrent edit or a publication that migrates
+targets advances the revision and causes a stale save to conflict. REST and MCP
+expose the revision and can edit paths the account owns or collaborates on.
+Sharing controls are available in Learn.
+
+
+Following a read-only link stores a membership in the follower's path list.
+Combined paths include these targets. Following grants read access and
+permission to copy published targets, while editing checks owner or collaborator
+access. Following and revocation serialize on the path row. Revocation
+invalidates the URL and preserves existing follower records. Owners manage
+followers and collaborators separately. Removing a collaborator clears both
+memberships in the same transaction.

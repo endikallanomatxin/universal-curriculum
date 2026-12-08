@@ -9,6 +9,7 @@ import (
 )
 
 var (
+	ErrLearningPathConflict      = errors.New("learning path changed since it was opened")
 	ErrLearningPathNotFound      = errors.New("learning path not found")
 	ErrLearningPathNameRequired  = errors.New("learning path name is required")
 	ErrLearningPathNameTooLong   = errors.New("learning path name must not exceed 200 characters")
@@ -45,7 +46,7 @@ func CreateLearningPath(database *sql.DB, userID int64, name string, unitIDs []i
 	return path, nil
 }
 
-func UpdateLearningPath(database *sql.DB, userID, pathID int64, name string, unitIDs []int64) error {
+func UpdateLearningPath(database *sql.DB, userID, pathID int64, name string, unitIDs []int64, revisions ...int64) error {
 	path, unitIDs, err := validatedLearningPath(userID, pathID, name, unitIDs)
 	if err != nil {
 		return err
@@ -58,15 +59,31 @@ func UpdateLearningPath(database *sql.DB, userID, pathID int64, name string, uni
 	if _, err := curriculumgraph.LockCurrentCurriculumProposalShared(tx); err != nil {
 		return err
 	}
-	if err := validateLearningPathUnits(tx, unitIDs); err != nil {
-		return err
-	}
-	ok, err := updateLearningPathRow(tx, path)
+	owner, err := lockLearningPath(tx, pathID)
 	if err != nil {
 		return err
 	}
-	if !ok {
+	var member, collaborative bool
+	var revision int64
+	if err := tx.QueryRow(`
+		SELECT revision,
+		       EXISTS (SELECT 1 FROM learning_path_collaborators WHERE path_id = $1 AND user_id = $2 AND accepted_at IS NOT NULL),
+		       EXISTS (SELECT 1 FROM learning_path_collaborators WHERE path_id = $1 AND accepted_at IS NOT NULL)
+		FROM learning_paths WHERE id = $1
+	`, pathID, userID).Scan(&revision, &member, &collaborative); err != nil {
+		return fmt.Errorf("check learning path edit access: %w", err)
+	}
+	if owner != userID && !member {
 		return ErrLearningPathNotFound
+	}
+	if len(revisions) > 0 && revisions[0] != revision || len(revisions) == 0 && collaborative {
+		return ErrLearningPathConflict
+	}
+	if err := validateLearningPathUnits(tx, unitIDs); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`UPDATE learning_paths SET name = $2, updated_at = NOW(), revision = revision + 1 WHERE id = $1`, pathID, path.Name); err != nil {
+		return fmt.Errorf("update learning path: %w", err)
 	}
 	if err := ReplaceLearningPathUnits(tx, path.ID, unitIDs); err != nil {
 		return err

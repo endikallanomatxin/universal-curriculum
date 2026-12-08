@@ -32,6 +32,7 @@ const (
 	DomainErrorRecognitionSourcesRequired DomainErrorCode = "recognition_sources_required"
 	DomainErrorRecognitionTargetsRequired DomainErrorCode = "recognition_targets_required"
 	DomainErrorProposalInvalid            DomainErrorCode = "proposal_invalid"
+	DomainErrorLearningPathConflict       DomainErrorCode = "learning_path_conflict"
 	DomainErrorLearningPathNotFound       DomainErrorCode = "learning_path_not_found"
 	DomainErrorLearningPathNameRequired   DomainErrorCode = "learning_path_name_required"
 	DomainErrorLearningPathNameTooLong    DomainErrorCode = "learning_path_name_too_long"
@@ -81,6 +82,8 @@ func ClassifyDomainError(err error) DomainErrorCode {
 		return DomainErrorRecognitionTargetsRequired
 	case errors.Is(err, ErrProposalInvalid):
 		return DomainErrorProposalInvalid
+	case errors.Is(err, learning.ErrLearningPathConflict):
+		return DomainErrorLearningPathConflict
 	case errors.Is(err, learning.ErrLearningPathNotFound):
 		return DomainErrorLearningPathNotFound
 	case errors.Is(err, learning.ErrLearningPathNameRequired):

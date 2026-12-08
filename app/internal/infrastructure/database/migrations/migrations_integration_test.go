@@ -107,8 +107,17 @@ func TestMigrationsRoundTrip(t *testing.T) {
 	if _, err := database.Exec(`INSERT INTO unit_completions (user_id, unit_id, curriculum_proposal_id) VALUES ($1, $2, $3)`, userID, unitID, acceptedID); err != nil {
 		t.Fatal(err)
 	}
+	var existingPathID int64
+	if err := database.QueryRow(`INSERT INTO learning_paths (user_id, name) VALUES ($1, 'Existing path') RETURNING id`, userID).Scan(&existingPathID); err != nil {
+		t.Fatal(err)
+	}
 	if err := goose.Up(database, "sql"); err != nil {
 		t.Fatalf("upgrade populated 0.2 schema: %v", err)
+	}
+	var revision int64
+	var shareToken sql.NullString
+	if err := database.QueryRow(`SELECT revision, share_token FROM learning_paths WHERE id = $1`, existingPathID).Scan(&revision, &shareToken); err != nil || revision != 1 || shareToken.Valid {
+		t.Fatalf("existing path should remain private at revision 1: revision %d, has a token %t, error %v", revision, shareToken.Valid, err)
 	}
 	var firstProposalID int64
 	if err := database.QueryRow(`SELECT first_curriculum_proposal_id FROM unit_completions WHERE user_id = $1 AND unit_id = $2`, userID, unitID).Scan(&firstProposalID); err != nil || firstProposalID != acceptedID {

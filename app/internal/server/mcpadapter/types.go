@@ -91,11 +91,15 @@ func unitRepresentation(model curriculumgraph.Unit, dependencies []curriculumgra
 }
 
 type learningPath struct {
-	ID          int64         `json:"id"`
-	Name        string        `json:"name"`
-	TargetUnits []unitSummary `json:"target_units"`
-	CreatedAt   string        `json:"created_at"`
-	UpdatedAt   string        `json:"updated_at"`
+	ID            int64         `json:"id"`
+	Name          string        `json:"name"`
+	TargetUnits   []unitSummary `json:"target_units"`
+	CreatedAt     string        `json:"created_at"`
+	UpdatedAt     string        `json:"updated_at"`
+	Revision      int64         `json:"revision"`
+	Collaborative bool          `json:"collaborative"`
+	CanEdit       bool          `json:"can_edit"`
+	Following     bool          `json:"following"`
 }
 
 type progress struct {
@@ -199,6 +203,7 @@ func newLearningPath(model learning.LearningPath) learningPath {
 	result := learningPath{
 		ID: model.ID, Name: model.Name, TargetUnits: make([]unitSummary, 0, len(model.Units)),
 		CreatedAt: model.CreatedAt.UTC().Format(time.RFC3339), UpdatedAt: model.UpdatedAt.UTC().Format(time.RFC3339),
+		Revision: model.Revision, Collaborative: model.Collaborative, CanEdit: model.CanEdit, Following: model.Following,
 	}
 	for _, target := range model.Units {
 		result.TargetUnits = append(result.TargetUnits, newUnitSummary(target))

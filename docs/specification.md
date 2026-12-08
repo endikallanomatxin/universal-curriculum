@@ -163,6 +163,20 @@ inventing a mandatory sequence.
 Students can inspect each personal learning path separately or combine all of
 their paths into one graph of targets and required prerequisites.
 
+A learning path is private until its owner shares it. A read-only link lets
+anyone with the link consult the path's current name and targets. Signed-in
+viewers can save an independent copy or follow the original in their learning
+path list. Learners can unfollow at any time. Revoking the link invalidates the URL.
+Existing followers keep access until they unfollow or the owner removes them.
+
+An owner can create revocable, expiring invitations to edit the same path.
+Each invitation grants editing access to the first signed-in account that
+accepts it. Collaborators can change the name and targets, save an independent copy, or
+leave the collaboration and keep following the path. The owner manages access and deletion. Removing a collaborator also removes
+any follower access for that account. Changes to a shared path apply
+to everyone who collaborates on it. Each learner's recorded progress and
+recommended next steps remain individual.
+
 ### 5.3 Progress
 
 A student can mark a unit as completed or return it to pending. Completion is

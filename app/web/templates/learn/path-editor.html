@@ -1,10 +1,13 @@
 {{/* Learning path editor pane. */}}
 {{ define "learning-path-editor-pane" -}}
       {{ if .User }}
-        <section class="ui-pane ui-pane--form" id="learning-path-editor-panel" data-nested-panel data-panel-motion="horizontal" data-layout-panel data-panel-modes="collapsed:0 compact:18 form:28" data-panel-required-mode="form" data-panel-fill data-panel-breadcrumb="{{ with .EditingPath }}{{ .Name }}{{ else }}New path{{ end }}" {{ if not .ShowPathEditor }}hidden{{ end }} aria-labelledby="learning-path-editor-title">
-          <div class="ui-pane__inner nested-panel" data-pane-content-width="narrow">
+        <section class="ui-pane ui-pane--form" id="learning-path-editor-panel" data-nested-panel data-panel-motion="horizontal" data-layout-panel data-panel-modes="collapsed:0 compact:18 form:28{{ if .EditingPath }} reading:46{{ end }}" data-panel-required-mode="form" data-panel-fill data-panel-breadcrumb="{{ with .EditingPath }}{{ .Name }}{{ else }}New path{{ end }}" {{ if not .ShowPathEditor }}hidden{{ end }} aria-labelledby="learning-path-editor-title">
+          <div class="ui-pane__inner nested-panel" data-pane-content-width="{{ if .EditingPath }}reading{{ else }}narrow{{ end }}">
             <header class="nested-panel__header">
-              <div><h1 id="learning-path-editor-title">{{ if .EditingPath }}Edit path{{ else }}New path{{ end }}</h1></div>
+              <div class="learning-path-editor__heading">
+                <h1 id="learning-path-editor-title">{{ if .EditingPath }}{{ if .EditingPath.CanEdit }}Edit path{{ else }}Path details{{ end }}{{ else }}New path{{ end }}</h1>
+                {{ if and .EditingPath .EditingPath.CanEdit }}{{ template "learning-path-save-status" .PathSaveStatus }}{{ end }}
+              </div>
               <a class="icon-button ui-pane__close"
                  href="/learn"
                  hx-get="/learn"
@@ -16,6 +19,16 @@
                  data-panel-navigation="close"
                  aria-label="Close learning path editor"><span class="material-symbols-rounded" aria-hidden="true">close</span></a>
             </header>
+            {{ if and .EditingPath (not .EditingPath.CanEdit) }}
+              <section class="editor-form" aria-labelledby="followed-path-targets">
+                <p>{{ .EditingPath.Name }}</p>
+                <h2 class="editor-form__label" id="followed-path-targets">Target units</h2>
+                <ul class="selection-list">
+                  {{ range .EditingPath.Units }}<li>{{ .Name }}{{ if .Retired }} (retired){{ end }}</li>{{ end }}
+                </ul>
+                {{ if .RetiredSharedTargets }}<p>Copies include only published targets.</p>{{ end }}
+              </section>
+            {{ else }}
             <form class="editor-form editor-form--panel learning-path-form"
                   id="learning-path-form"
                   action="{{ with .EditingPath }}/learn/paths/{{ .ID }}{{ else }}/learn/paths{{ end }}"
@@ -26,13 +39,14 @@
                   data-unit-picker-input-name="unit_ids"
                   data-unit-picker-empty-selection="No target units selected."
                   data-unit-picker-required-message="Select at least one target unit."
-                  {{ if .EditingPath }}
+                  {{ if and .EditingPath .EditingPath.CanEdit }}
                   hx-post="/learn/paths/{{ .EditingPath.ID }}"
-                  hx-trigger="input changed delay:600ms from:#learning-path-name, unit-picker:change from:[data-unit-picker]"
+                  hx-trigger="input changed delay:600ms from:#learning-path-name, unit-picker:change"
                   hx-target="#learning-path-save-status"
                   hx-swap="outerHTML"
                   {{ end }}>
               <input type="hidden" name="csrf_token" value="{{ .CSRFToken }}">
+              {{ if .EditingPath }}<input id="learning-path-revision" type="hidden" name="revision" value="{{ .EditingPath.Revision }}">{{ end }}
               <div class="editor-form__field">
                 <label for="learning-path-name">Name</label>
                 <input id="learning-path-name" name="name" value="{{ with .EditingPath }}{{ .Name }}{{ end }}" required maxlength="200">
@@ -45,7 +59,7 @@
                     <div><h2 class="editor-form__label" id="learning-path-targets-title">Target units</h2></div>
                     <span data-unit-picker-count>0 selected</span>
                   </div>
-                  <div class="selection-list" data-unit-picker-current></div>
+                  <div class="selection-list" data-unit-picker-current data-unit-picker-remove-style="text"></div>
                 </section>
                 <div class="editor-form__field">
                   <label for="learning-path-unit-search">Add target unit</label>
@@ -67,24 +81,54 @@
                 </div>
               </div>
             </form>
-            <div class="editor-form-actions learning-path-form__actions">
-              {{ if .EditingPath }}
+            {{ if .EditingPath }}
+              <noscript><button class="button button--solid" type="submit" form="learning-path-form">Save changes</button></noscript>
+            {{ else }}
+              <div class="editor-form-actions learning-path-form__actions">
+                <button class="button button--solid" type="submit" form="learning-path-form">Create learning path</button>
+              </div>
+            {{ end }}
+            {{ end }}
+            {{ template "learning-path-sharing" . }}
+            {{ if .EditingPath }}
+              <div class="editor-form-actions learning-path-editor__end-actions">
+                {{ if eq .EditingPath.UserID .User.ID }}
                 <form action="/learn/paths/{{ .EditingPath.ID }}/delete" method="post" data-learning-path-delete-form onsubmit="return confirm('Delete this learning path?')">
                   <input type="hidden" name="csrf_token" value="{{ .CSRFToken }}">
-                  <button class="secondary-button destructive-action" type="submit"><span class="material-symbols-rounded" aria-hidden="true">delete</span>Delete path</button>
+                  <button class="button button--solid button--destructive" type="submit"><span class="material-symbols-rounded" aria-hidden="true">delete</span>Delete path</button>
                 </form>
-                {{ template "learning-path-save-status" .PathSaveStatus }}
-              {{ else }}
-                <button class="primary-button" type="submit" form="learning-path-form">Create learning path</button>
-              {{ end }}
-            </div>
+                {{ else }}
+                {{ if not .EditingPath.CanEdit }}
+                <form action="/learn/paths/{{ .EditingPath.ID }}/unfollow" method="post">
+                  <input type="hidden" name="csrf_token" value="{{ .CSRFToken }}">
+                  <button class="button button--solid button--compact" type="submit">Unfollow path</button>
+                </form>
+                {{ end }}
+                {{ if .CanCopyPath }}
+                <form action="/learn/paths/copy" method="post">
+                  <input type="hidden" name="csrf_token" value="{{ .CSRFToken }}">
+                  <input type="hidden" name="path_id" value="{{ .EditingPath.ID }}">
+                  <button class="button button--solid button--compact" type="submit">Make my own copy</button>
+                </form>
+                {{ end }}
+                {{ if .EditingPath.CanEdit }}
+                <form action="/learn/paths/{{ .EditingPath.ID }}/sharing/leave" method="post">
+                  <input type="hidden" name="csrf_token" value="{{ .CSRFToken }}">
+                  <button class="button button--solid button--compact button--destructive" type="submit">Leave collaboration</button>
+                </form>
+                {{ end }}
+                {{ end }}
+              </div>
+            {{ end }}
           </div>
         </section>
       {{ end }}
 {{- end }}
 
 {{ define "learning-path-save-status" -}}
-<span class="autosave-status learning-path-save-status {{ if .Error }}is-error{{ end }}" id="learning-path-save-status" role="status" aria-live="polite">
+<span class="autosave-status learning-path-save-status {{ if .Error }}is-error{{ end }}" id="learning-path-save-status" {{ if .Revision }}data-save-confirmed{{ end }} {{ if .ReviewURL }}data-learning-path-conflict{{ end }} role="status" aria-live="polite">
   {{ template "autosave-status-content" . }}
+  {{ if .ReviewURL }}<a href="{{ .ReviewURL }}" target="_blank" rel="noopener">Review latest version (opens in a new tab)</a>{{ end }}
 </span>
+{{ if .Revision }}<input id="learning-path-revision" type="hidden" name="revision" value="{{ .Revision }}" hx-swap-oob="outerHTML">{{ end }}
 {{- end }}

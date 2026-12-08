@@ -1,0 +1,248 @@
+package server
+
+import (
+	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+
+	"universal-curriculum/internal/domain/curriculum/learning"
+	"universal-curriculum/internal/platform/identity"
+	"universal-curriculum/internal/testutil"
+)
+
+func TestLearningPathSharingKeepsCopyAndCollaborationSeparate(t *testing.T) {
+	database := openAPIIntegrationDatabase(t)
+	owner, unit := createCurriculumModificationFixture(t, database)
+	editor, err := identity.RegisterLocalUser(database, "Invited learner", "invited@example.com", "long-enough-password")
+	if err != nil {
+		t.Fatal(err)
+	}
+	reader, err := identity.RegisterLocalUser(database, "Another learner", "reader@example.com", "long-enough-password")
+	if err != nil {
+		t.Fatal(err)
+	}
+	path, err := learning.CreateLearningPath(database, owner.ID, "Shared study goals", []int64{unit.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := New(Config{AppBaseURL: "https://example.test"}, database, loadCurriculumModificationIntegrationTemplates(t), nil)
+	pathID := fmt.Sprint(path.ID)
+	request := func(method, target string, userID int64, form url.Values, expected int, hx ...bool) *httptest.ResponseRecorder {
+		t.Helper()
+		if form == nil {
+			form = url.Values{}
+		}
+		form.Set("csrf_token", "test-token")
+		req := httptest.NewRequest(method, target, strings.NewReader(form.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		if len(hx) > 0 && hx[0] {
+			req.Header.Set("HX-Request", "true")
+		}
+		if userID != 0 {
+			req = WithSession(req, userID, "test-token")
+		}
+		response := httptest.NewRecorder()
+		server.Handler.ServeHTTP(response, req)
+		if response.Code != expected {
+			t.Fatalf("%s %s as user %d = %d, want %d: %.500s", method, target, userID, response.Code, expected, response.Body.String())
+		}
+		return response
+	}
+	sharing := "/learn/paths/" + pathID + "/sharing/"
+	pathURL := "/learn?path=" + pathID
+	editURL := "/learn?edit=" + pathID
+	request(http.MethodGet, pathURL, reader.ID, nil, http.StatusNotFound)
+	request(http.MethodPost, sharing+"enable-link", reader.ID, nil, http.StatusNotFound)
+	request(http.MethodPost, sharing+"enable-link", owner.ID, nil, http.StatusSeeOther)
+	settings, err := learning.GetPathSharing(database, owner.ID, path.ID)
+	if err != nil || settings == nil || settings.Token == "" {
+		t.Fatalf("read-only link missing: %v", err)
+	}
+	shareURL := "/learn?share=" + settings.Token
+	if _, err := learning.SetUnitProgress(database, owner.ID, unit.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	published := request(http.MethodGet, shareURL, 0, nil, http.StatusOK)
+	if body := published.Body.String(); !strings.Contains(body, "Shared study goals") || !strings.Contains(body, shareURL+"&amp;view=full") {
+		t.Fatal("anonymous visitor cannot navigate the shared path")
+	}
+	if published.Header().Get("Referrer-Policy") != "no-referrer" {
+		t.Fatal("shared path exposes its URL through referrers")
+	}
+	if strings.Contains(published.Body.String(), "Path completed") {
+		t.Fatal("anonymous visitors inherit the owner's progress")
+	}
+	if page := request(http.MethodGet, shareURL, owner.ID, nil, http.StatusOK); !strings.Contains(page.Body.String(), "Path completed") {
+		t.Fatal("the signed-in reader's own progress was not applied")
+	}
+	followForm := url.Values{"share": {settings.Token}}
+	request(http.MethodPost, "/learn/paths/follow", reader.ID, followForm, http.StatusSeeOther)
+	request(http.MethodPost, "/learn/paths/follow", reader.ID, followForm, http.StatusSeeOther)
+	followed := request(http.MethodGet, editURL, reader.ID, nil, http.StatusOK)
+	if !strings.Contains(followed.Body.String(), "Unfollow path") {
+		t.Fatal("followed path does not offer unfollow")
+	}
+	if strings.Contains(followed.Body.String(), `id="learning-path-form"`) {
+		t.Fatal("follower can see editable fields")
+	}
+	request(http.MethodPost, sharing+"remove", reader.ID, url.Values{"member_id": {fmt.Sprint(editor.ID)}}, http.StatusNotFound)
+	request(http.MethodPost, "/learn/paths/"+pathID+"/unfollow", reader.ID, nil, http.StatusSeeOther)
+	request(http.MethodGet, pathURL, reader.ID, nil, http.StatusNotFound)
+	request(http.MethodPost, "/learn/paths/follow", reader.ID, followForm, http.StatusSeeOther)
+	copied := request(http.MethodPost, "/learn/paths/copy", reader.ID, url.Values{"share": {settings.Token}}, http.StatusSeeOther)
+	if copied.Header().Get("Location") == pathURL {
+		t.Fatal("copy redirected to the original path")
+	}
+	request(http.MethodPost, sharing+"invite", reader.ID, nil, http.StatusNotFound)
+	for range 4 {
+		request(http.MethodPost, sharing+"invite", owner.ID, nil, http.StatusSeeOther)
+	}
+	settings, err = learning.GetPathSharing(database, owner.ID, path.ID)
+	if err != nil || len(settings.Invitations) != 4 {
+		t.Fatalf("expected four pending invitations: %v", err)
+	}
+	firstInvite, canceled, expired, contested := settings.Invitations[0], settings.Invitations[1], settings.Invitations[2], settings.Invitations[3]
+	inviteURL := "/learn/invite?token=" + firstInvite.Token
+	request(http.MethodGet, pathURL, editor.ID, nil, http.StatusNotFound)
+	if page := request(http.MethodGet, inviteURL, 0, nil, http.StatusOK); !strings.Contains(page.Body.String(), "Log in to accept") {
+		t.Fatal("invitation does not offer a sign-in flow")
+	}
+	if _, err := learning.CreateLearningPath(database, editor.ID, "My existing path", []int64{unit.ID}); err != nil {
+		t.Fatal(err)
+	}
+	invitePage := request(http.MethodGet, inviteURL, editor.ID, nil, http.StatusOK).Body.String()
+	for _, text := range []string{"Your paths", "My existing path", "Target units", unit.Name, "Accept collaboration invite"} {
+		if !strings.Contains(invitePage, text) {
+			t.Errorf("invitation preview is missing %q", text)
+		}
+	}
+	request(http.MethodGet, pathURL, editor.ID, nil, http.StatusNotFound)
+	request(http.MethodPost, "/learn/invite", owner.ID, url.Values{"token": {firstInvite.Token}}, http.StatusBadRequest)
+	request(http.MethodPost, sharing+"cancel-invitation", owner.ID, url.Values{"invitation_id": {fmt.Sprint(canceled.ID)}}, http.StatusSeeOther)
+	request(http.MethodPost, "/learn/invite", reader.ID, url.Values{"token": {canceled.Token}}, http.StatusNotFound)
+	if _, err := database.Exec(`UPDATE learning_path_invitations SET expires_at = NOW() - INTERVAL '1 day' WHERE id = $1`, expired.ID); err != nil {
+		t.Fatal(err)
+	}
+	request(http.MethodPost, "/learn/invite", reader.ID, url.Values{"token": {expired.Token}}, http.StatusNotFound)
+	request(http.MethodPost, "/learn/paths/follow", editor.ID, followForm, http.StatusSeeOther)
+	request(http.MethodPost, "/learn/invite", editor.ID, url.Values{"token": {firstInvite.Token}}, http.StatusSeeOther)
+	request(http.MethodPost, "/learn/invite", reader.ID, url.Values{"token": {firstInvite.Token}}, http.StatusNotFound)
+	checkSharing, err := learning.GetPathSharing(database, owner.ID, path.ID)
+	if err != nil || len(checkSharing.Invitations) != 1 || len(checkSharing.CollaboratorIDs) != 1 {
+		t.Fatalf("unexpected owner sharing state: %v", err)
+	}
+	editorPage := request(http.MethodGet, editURL, editor.ID, nil, http.StatusOK).Body.String()
+	if !strings.Contains(editorPage, `name="revision" value="1"`) || strings.Contains(editorPage, "Create read-only link") || strings.Contains(editorPage, "Delete path") {
+		t.Fatal("collaborator editor lacks a revision or shows owner controls")
+	}
+
+	if !strings.Contains(editorPage, "Make my own copy") || !strings.Contains(editorPage, "Leave collaboration") || strings.Contains(editorPage, "Unfollow path") {
+		t.Fatal("collaborator editor should offer copy and leave collaboration")
+	}
+	if page := request(http.MethodGet, pathURL, editor.ID, nil, http.StatusOK).Body.String(); strings.Contains(page, "Make my own copy") || strings.Contains(page, "Unfollow path") {
+		t.Fatal("collaborator should only see copy and unfollow in the editor")
+	}
+
+	for _, page := range []string{followed.Body.String(), editorPage} {
+		if !strings.Contains(page, shareURL) || !strings.Contains(page, "Copy link") ||
+			strings.Contains(page, "Revoke link") || strings.Contains(page, "Create invite link") {
+			t.Fatal("members should be able to copy the read-only link without seeing owner controls")
+		}
+	}
+	request(http.MethodPost, sharing+"revoke-link", editor.ID, nil, http.StatusNotFound)
+
+	concurrent := testutil.OpenConcurrentPostgresDatabase(t, database)
+	other, err := identity.RegisterLocalUser(database, "Fourth learner", "other@example.com", "long-enough-password")
+	if err != nil {
+		t.Fatal(err)
+	}
+	acceptances := make(chan error, 2)
+	for _, id := range []int64{reader.ID, other.ID} {
+		go func(id int64) {
+			_, err := learning.AcceptPathInvitation(concurrent, id, contested.Token)
+			acceptances <- err
+		}(id)
+	}
+	left, right := <-acceptances, <-acceptances
+	if !(left == nil && errors.Is(right, learning.ErrLearningPathInviteNotFound) ||
+		right == nil && errors.Is(left, learning.ErrLearningPathInviteNotFound)) {
+		t.Fatalf("concurrent invitation acceptance = %v, %v", left, right)
+	}
+	results := make(chan error, 2)
+	for _, name := range []string{"Owner's revision", "Collaborator's revision"} {
+		go func(name string) {
+			id := owner.ID
+			if name == "Collaborator's revision" {
+				id = editor.ID
+			}
+			results <- learning.UpdateLearningPath(concurrent, id, path.ID, name, []int64{unit.ID}, path.Revision)
+		}(name)
+	}
+	first, second := <-results, <-results
+	if !(first == nil && second == learning.ErrLearningPathConflict || second == nil && first == learning.ErrLearningPathConflict) {
+		t.Fatalf("concurrent saves = %v, %v, want one success and one conflict", first, second)
+	}
+	updateURL := "/learn/paths/" + pathID
+	update := url.Values{"name": {"Autosaved path"}, "unit_ids": {fmt.Sprint(unit.ID)}, "revision": {"2"}}
+	savedStatus := request(http.MethodPost, updateURL, editor.ID, update, http.StatusOK, true).Body.String()
+	if !strings.Contains(savedStatus, `name="revision" value="3" hx-swap-oob="outerHTML"`) {
+		t.Fatal("autosave must return the new revision to the editor")
+	}
+	update.Set("revision", "3")
+	request(http.MethodPost, updateURL, editor.ID, update, http.StatusOK, true)
+	conflict := request(http.MethodPost, updateURL, owner.ID, update, http.StatusOK, true).Body.String()
+	if !strings.Contains(conflict, "Autosave paused") || !strings.Contains(conflict, editURL) || strings.Contains(conflict, `name="revision"`) {
+		t.Fatal("stale autosave must offer review without updating the editor revision")
+	}
+	request(http.MethodPost, "/learn/paths/"+pathID+"/delete", editor.ID, nil, http.StatusNotFound)
+	sharingPage := request(http.MethodGet, editURL, owner.ID, nil, http.StatusOK).Body.String()
+	for _, text := range []string{"Collaborators", "Followers", "Invite to collaborate", "Read-only link", "Remove Another learner", "Remove Invited learner"} {
+		if !strings.Contains(sharingPage, text) {
+			t.Errorf("sharing page is missing %q", text)
+		}
+	}
+	if strings.Count(sharingPage, "Remove Invited learner") != 1 {
+		t.Fatal("account with both roles should only appear as a collaborator")
+	}
+	request(http.MethodPost, sharing+"revoke-link", owner.ID, nil, http.StatusSeeOther)
+	request(http.MethodGet, shareURL, 0, nil, http.StatusNotFound)
+	request(http.MethodPost, "/learn/paths/follow", reader.ID, followForm, http.StatusNotFound)
+	request(http.MethodGet, pathURL, reader.ID, nil, http.StatusOK)
+	followerForm := url.Values{"member_id": {fmt.Sprint(reader.ID)}}
+	request(http.MethodPost, sharing+"remove-follower", editor.ID, followerForm, http.StatusNotFound)
+	request(http.MethodPost, sharing+"remove-follower", reader.ID, followerForm, http.StatusNotFound)
+	request(http.MethodPost, sharing+"remove-follower", owner.ID, followerForm, http.StatusSeeOther)
+	request(http.MethodGet, pathURL, reader.ID, nil, http.StatusNotFound)
+
+	copyByID := url.Values{"path_id": {pathID}}
+	request(http.MethodPost, "/learn/paths/copy", owner.ID, copyByID, http.StatusNotFound)
+	if page := request(http.MethodGet, editURL, editor.ID, nil, http.StatusOK); !strings.Contains(page.Body.String(), "Make my own copy") {
+		t.Fatal("collaborator cannot find the copy action")
+	}
+	collaboratorCopy := request(http.MethodPost, "/learn/paths/copy", editor.ID, copyByID, http.StatusSeeOther)
+	request(http.MethodPost, sharing+"remove", owner.ID, url.Values{"member_id": {fmt.Sprint(editor.ID)}}, http.StatusSeeOther)
+	request(http.MethodGet, pathURL, editor.ID, nil, http.StatusNotFound)
+	request(http.MethodPost, "/learn/paths/copy", editor.ID, copyByID, http.StatusNotFound)
+	request(http.MethodGet, collaboratorCopy.Header().Get("Location"), editor.ID, nil, http.StatusOK)
+	request(http.MethodPost, sharing+"invite", owner.ID, nil, http.StatusSeeOther)
+	reinvite, err := learning.GetPathSharing(database, owner.ID, path.ID)
+	if err != nil || len(reinvite.Invitations) != 1 {
+		t.Fatalf("reinvite collaborator: %v", err)
+	}
+	request(http.MethodPost, "/learn/invite", editor.ID, url.Values{"token": {reinvite.Invitations[0].Token}}, http.StatusSeeOther)
+	request(http.MethodPost, sharing+"leave", editor.ID, nil, http.StatusSeeOther)
+	if page := request(http.MethodGet, editURL, editor.ID, nil, http.StatusOK).Body.String(); !strings.Contains(page, "Unfollow path") || strings.Contains(page, "Leave collaboration") {
+		t.Fatal("leaving collaboration should retain read access as a follower")
+	}
+	request(http.MethodPost, "/learn/paths/"+pathID+"/unfollow", editor.ID, nil, http.StatusSeeOther)
+	request(http.MethodGet, pathURL, editor.ID, nil, http.StatusNotFound)
+	request(http.MethodPost, "/learn/paths/copy", reader.ID, url.Values{"share": {settings.Token}}, http.StatusNotFound)
+	saved := request(http.MethodGet, copied.Header().Get("Location"), reader.ID, nil, http.StatusOK)
+	if !strings.Contains(saved.Body.String(), "Shared study goals") {
+		t.Fatal("the reader's copy changed with the original")
+	}
+}

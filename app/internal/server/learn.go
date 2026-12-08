@@ -15,41 +15,54 @@ import (
 
 type learnPageData struct {
 	userPageData
-	Graph               *graphview.CurriculumGraphLayout
-	GraphView           curriculumGraphView
-	GraphSearch         unitNavigationSearchView
-	FocusedUnit         *curriculumgraph.Unit
-	ContentUnit         *curriculumgraph.Unit
-	Paths               []learning.LearningPath
-	SelectedPath        *learning.LearningPath
-	EditingPath         *learning.LearningPath
-	AllUnits            []curriculumgraph.Unit
-	NavigableUnits      []curriculumgraph.Unit
-	TargetUnitIDs       map[int64]bool
-	CompletedUnitIDs    map[int64]bool
-	CompletionStatuses  map[int64]learning.UnitCompletionStatus
-	ContentCompletion   *unitCompletionView
-	PathSaveStatus      learningPathSaveStatusView
-	ExploreAll          bool
-	CombinePaths        bool
-	ShowGraph           bool
-	ShowPathEditor      bool
-	FullPath            bool
-	Frontier            bool
-	AvailableCount      int
-	ShownAvailableCount int
-	PendingCount        int
-	OverviewURL         string
-	ToggleGraphURL      string
-	RefreshGraphURL     string
-	GraphURL            string
+	Graph                *graphview.CurriculumGraphLayout
+	GraphView            curriculumGraphView
+	GraphSearch          unitNavigationSearchView
+	FocusedUnit          *curriculumgraph.Unit
+	ContentUnit          *curriculumgraph.Unit
+	Paths                []learning.LearningPath
+	PathInvitation       *pathInvitationView
+	PathSharing          *learningPathSharingView
+	ShareToken           string
+	RetiredSharedTargets int
+	CanCopyPath          bool
+	SelectedPath         *learning.LearningPath
+	EditingPath          *learning.LearningPath
+	AllUnits             []curriculumgraph.Unit
+	NavigableUnits       []curriculumgraph.Unit
+	TargetUnitIDs        map[int64]bool
+	CompletedUnitIDs     map[int64]bool
+	CompletionStatuses   map[int64]learning.UnitCompletionStatus
+	ContentCompletion    *unitCompletionView
+	PathSaveStatus       learningPathSaveStatusView
+	ExploreAll           bool
+	CombinePaths         bool
+	ShowGraph            bool
+	ShowPathEditor       bool
+	FullPath             bool
+	Frontier             bool
+	AvailableCount       int
+	ShownAvailableCount  int
+	PendingCount         int
+	OverviewURL          string
+	ToggleGraphURL       string
+	RefreshGraphURL      string
+	GraphURL             string
 }
 
 type learningPathSaveStatusView struct {
-	Error string
+	Revision  int64
+	ReviewURL string
+	Error     string
 }
 
 func (server *Server) learn(writer http.ResponseWriter, request *http.Request) {
+	shareToken := request.URL.Query().Get("share")
+	if shareToken != "" {
+		writer.Header().Set("Referrer-Policy", "no-referrer")
+		writer.Header().Set("Cache-Control", "private, no-store")
+		writer.Header().Set("X-Robots-Tag", "noindex")
+	}
 	page, err := server.loadUserPageData(request, "learn", false)
 	if err != nil {
 		log.Printf("load learn user: %v", err)
@@ -83,7 +96,7 @@ func (server *Server) learn(writer http.ResponseWriter, request *http.Request) {
 		data.CompletedUnitIDs = completedUnitIDsFromStatuses(data.CompletionStatuses)
 	}
 
-	if editValue := request.URL.Query().Get("edit"); editValue != "" {
+	if editValue := request.URL.Query().Get("edit"); editValue != "" && shareToken == "" {
 		if !authenticated {
 			http.Redirect(writer, request, "/auth/login?next="+url.QueryEscape(request.URL.RequestURI()), http.StatusSeeOther)
 			return
@@ -105,6 +118,28 @@ func (server *Server) learn(writer http.ResponseWriter, request *http.Request) {
 				http.Error(writer, "Learning path not found", http.StatusNotFound)
 				return
 			}
+			if data.EditingPath.UserID != userID {
+				for _, unit := range data.EditingPath.Units {
+					if unit.Retired {
+						data.RetiredSharedTargets++
+					} else {
+						data.CanCopyPath = true
+					}
+				}
+			}
+			data.PathSharing, err = server.learningPathSharing(userID, pathID)
+			if err != nil {
+				log.Printf("load path sharing settings: %v", err)
+				http.Error(writer, "Unable to load sharing settings", http.StatusInternalServerError)
+				return
+			}
+			if data.PathSharing == nil {
+				http.Error(writer, "Learning path not found", http.StatusNotFound)
+				return
+			}
+			if data.PathSharing.URL != "" || len(data.PathSharing.Invitations) > 0 {
+				writer.Header().Set("Cache-Control", "private, no-store")
+			}
 		}
 		server.render(writer, "learn.html", data)
 		return
@@ -113,6 +148,9 @@ func (server *Server) learn(writer http.ResponseWriter, request *http.Request) {
 	pathValue := request.URL.Query().Get("path")
 	var visibleGraph *curriculumgraph.CurriculumGraph
 	switch {
+	case shareToken != "":
+		data.SelectedPath, err = learning.GetSharedLearningPath(server.Database, shareToken)
+		data.ShareToken = shareToken
 	case pathValue == "":
 		server.render(writer, "learn.html", data)
 		return
@@ -135,6 +173,8 @@ func (server *Server) learn(writer http.ResponseWriter, request *http.Request) {
 			return
 		}
 		data.SelectedPath, err = learning.GetLearningPath(server.Database, userID, pathID)
+	}
+	if shareToken != "" || visibleGraph == nil {
 		if err != nil {
 			log.Printf("get learning path: %v", err)
 			http.Error(writer, "Unable to load learning path", http.StatusInternalServerError)
@@ -144,9 +184,22 @@ func (server *Server) learn(writer http.ResponseWriter, request *http.Request) {
 			http.Error(writer, "Learning path not found", http.StatusNotFound)
 			return
 		}
+		if shareToken != "" {
+			for _, path := range data.Paths {
+				if path.ID == data.SelectedPath.ID {
+					data.SelectedPath.Following = path.Following
+					data.SelectedPath.CanEdit = path.CanEdit
+					break
+				}
+			}
+		}
+		data.CanCopyPath = (!authenticated || data.SelectedPath.UserID != userID) && !data.SelectedPath.CanEdit
 		targetIDs := make([]int64, 0, len(data.SelectedPath.Units))
-		data.TargetUnitIDs = make(map[int64]bool, len(data.SelectedPath.Units))
+		data.TargetUnitIDs = make(map[int64]bool)
 		for _, unit := range data.SelectedPath.Units {
+			if unit.Retired && (shareToken != "" || data.CanCopyPath) {
+				data.RetiredSharedTargets++
+			}
 			targetIDs = append(targetIDs, unit.ID)
 			data.TargetUnitIDs[unit.ID] = true
 		}
@@ -228,6 +281,9 @@ func (server *Server) learn(writer http.ResponseWriter, request *http.Request) {
 		pathQuery = strconv.FormatInt(data.SelectedPath.ID, 10)
 	}
 	data.OverviewURL = "/learn?path=" + pathQuery
+	if shareToken != "" {
+		data.OverviewURL = "/learn?share=" + url.QueryEscape(shareToken)
+	}
 	data.ToggleGraphURL = data.OverviewURL
 	if !data.FullPath {
 		data.ToggleGraphURL += "&view=full"
@@ -390,26 +446,45 @@ func (server *Server) updateLearningPath(writer http.ResponseWriter, request *ht
 		return
 	}
 	userID, _ := SessionUserID(request)
+	var revisions []int64
+	if value := request.FormValue("revision"); value != "" {
+		revision, parseErr := parsePositiveID(value)
+		if parseErr != nil {
+			http.Error(writer, "Invalid learning path revision", http.StatusBadRequest)
+			return
+		}
+		revisions = append(revisions, revision)
+	}
 	err = learning.UpdateLearningPath(
 		server.Database, userID, pathID, request.FormValue("name"),
-		parseLearningPathUnitIDs(request.Form["unit_ids"]),
+		parseLearningPathUnitIDs(request.Form["unit_ids"]), revisions...,
 	)
 	if err != nil {
 		if request.Header.Get("HX-Request") == "true" {
-			server.render(writer, "learning-path-save-status", learningPathSaveStatusView{
-				Error: learningPathError(err),
-			})
+			status := learningPathSaveStatusView{Error: learningPathError(err)}
+			if errors.Is(err, learning.ErrLearningPathConflict) {
+				status.Error = "This path changed while you were editing. Autosave paused."
+				status.ReviewURL = "/learn?edit=" + strconv.FormatInt(pathID, 10)
+			}
+			server.render(writer, "learning-path-save-status", status)
 			return
 		}
 		status := http.StatusBadRequest
-		if errors.Is(err, learning.ErrLearningPathNotFound) {
+		if errors.Is(err, learning.ErrLearningPathConflict) {
+			status = http.StatusConflict
+		} else if errors.Is(err, learning.ErrLearningPathNotFound) {
 			status = http.StatusNotFound
 		}
 		http.Error(writer, learningPathError(err), status)
 		return
 	}
 	if request.Header.Get("HX-Request") == "true" {
-		server.render(writer, "learning-path-save-status", learningPathSaveStatusView{})
+		status := learningPathSaveStatusView{}
+		if len(revisions) > 0 {
+			// The guarded transaction increments exactly the submitted revision.
+			status.Revision = revisions[0] + 1
+		}
+		server.render(writer, "learning-path-save-status", status)
 		return
 	}
 	http.Redirect(writer, request, "/learn?path="+strconv.FormatInt(pathID, 10), http.StatusSeeOther)
@@ -462,6 +537,9 @@ func parseLearningPathUnitIDs(values []string) []int64 {
 }
 
 func learningPathError(err error) string {
+	if errors.Is(err, learning.ErrLearningPathConflict) {
+		return "This path has changed. Reopen the editor to review the latest targets before saving."
+	}
 	switch curriculum.ClassifyDomainError(err) {
 	case curriculum.DomainErrorLearningPathNameRequired:
 		return "A learning path name is required."

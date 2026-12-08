@@ -113,6 +113,12 @@ kept as form state or submitted immediately.
 
 ## Interaction quality
 
+Use the shared `.button` component for text-labelled actions. Its default
+finish is outlined. Add `.button--solid` or `.button--text` for the other
+finishes, `.button--compact` for dense controls, and
+`.button--destructive` for destructive actions. Keep alignment and wrapping
+in the surrounding layout.
+
 For every new or changed interaction, verify:
 
 - normal-link or normal-form behavior where practical;

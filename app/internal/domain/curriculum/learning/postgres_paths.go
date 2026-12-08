@@ -13,14 +13,23 @@ import (
 func ListLearningPaths(database *sql.DB, userID int64) ([]LearningPath, error) {
 	rows, err := database.Query(`
 		SELECT path.id, path.user_id, path.name,
-		       path.created_at, path.updated_at,
+		       path.created_at, path.updated_at, path.revision,
+		       EXISTS (SELECT 1 FROM learning_path_collaborators c WHERE c.path_id = path.id AND c.accepted_at IS NOT NULL),
+		       access.editable, access.following,
 		       path_unit.unit_id, COALESCE(unit.name, creation.name),
 		       unit.id IS NULL
 		FROM learning_paths path
 		LEFT JOIN learning_path_units path_unit ON path_unit.path_id = path.id
 		LEFT JOIN units unit ON unit.id = path_unit.unit_id
 		LEFT JOIN curriculum_unit_creations creation ON creation.change_id = path_unit.unit_id
-		WHERE path.user_id = $1
+		CROSS JOIN LATERAL (
+			SELECT path.user_id = $1 OR EXISTS (
+				SELECT 1 FROM learning_path_collaborators c WHERE c.path_id = path.id AND c.user_id = $1
+			) AS editable, EXISTS (
+				SELECT 1 FROM learning_path_followers f WHERE f.path_id = path.id AND f.user_id = $1
+			) AS following
+		) access
+		WHERE access.editable OR access.following
 		ORDER BY path.updated_at DESC, lower(path.name), path.id,
 		         lower(COALESCE(unit.name, creation.name)), path_unit.unit_id
 	`, userID)
@@ -37,7 +46,7 @@ func ListLearningPaths(database *sql.DB, userID int64) ([]LearningPath, error) {
 		var unitRetired sql.NullBool
 		if err := rows.Scan(
 			&path.ID, &path.UserID, &path.Name,
-			&path.CreatedAt, &path.UpdatedAt,
+			&path.CreatedAt, &path.UpdatedAt, &path.Revision, &path.Collaborative, &path.CanEdit, &path.Following,
 			&unitID, &unitName, &unitRetired,
 		); err != nil {
 			return nil, fmt.Errorf("scan learning path: %w", err)
@@ -61,14 +70,24 @@ func ListLearningPaths(database *sql.DB, userID int64) ([]LearningPath, error) {
 }
 
 func GetLearningPath(q pgdatabase.QueryExecutor, userID, pathID int64) (*LearningPath, error) {
+	return readLearningPath(q, q.QueryRow(`
+		SELECT path.id, path.user_id, path.name, path.created_at, path.updated_at, path.revision,
+		       EXISTS (SELECT 1 FROM learning_path_collaborators c WHERE c.path_id = path.id AND c.accepted_at IS NOT NULL), access.editable, access.following
+		FROM learning_paths path
+		CROSS JOIN LATERAL (
+			SELECT path.user_id = $2 OR EXISTS (
+				SELECT 1 FROM learning_path_collaborators c WHERE c.path_id = path.id AND c.user_id = $2
+			) AS editable, EXISTS (
+				SELECT 1 FROM learning_path_followers f WHERE f.path_id = path.id AND f.user_id = $2
+			) AS following
+		) access
+		WHERE path.id = $1 AND (access.editable OR access.following)
+	`, pathID, userID))
+}
+
+func readLearningPath(q pgdatabase.QueryExecutor, row *sql.Row) (*LearningPath, error) {
 	var path LearningPath
-	err := q.QueryRow(`
-		SELECT id, user_id, name, created_at, updated_at
-		FROM learning_paths
-		WHERE id = $1 AND user_id = $2
-	`, pathID, userID).Scan(
-		&path.ID, &path.UserID, &path.Name, &path.CreatedAt, &path.UpdatedAt,
-	)
+	err := row.Scan(&path.ID, &path.UserID, &path.Name, &path.CreatedAt, &path.UpdatedAt, &path.Revision, &path.Collaborative, &path.CanEdit, &path.Following)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -113,21 +132,8 @@ func InsertLearningPath(q pgdatabase.QueryExecutor, path *LearningPath) error {
 	return q.QueryRow(`
 		INSERT INTO learning_paths (user_id, name)
 		VALUES ($1, $2)
-		RETURNING id, created_at, updated_at
-	`, path.UserID, path.Name).Scan(&path.ID, &path.CreatedAt, &path.UpdatedAt)
-}
-
-func updateLearningPathRow(q pgdatabase.QueryExecutor, path *LearningPath) (bool, error) {
-	result, err := q.Exec(`
-		UPDATE learning_paths
-		SET name = $3, updated_at = NOW()
-		WHERE id = $1 AND user_id = $2
-	`, path.ID, path.UserID, path.Name)
-	if err != nil {
-		return false, fmt.Errorf("update learning path: %w", err)
-	}
-	count, err := result.RowsAffected()
-	return count == 1, err
+		RETURNING id, created_at, updated_at, revision
+	`, path.UserID, path.Name).Scan(&path.ID, &path.CreatedAt, &path.UpdatedAt, &path.Revision)
 }
 
 func ReplaceLearningPathUnits(q pgdatabase.QueryExecutor, pathID int64, unitIDs []int64) error {
@@ -217,7 +223,7 @@ func MigrateLearningPathTargets(q pgdatabase.QueryExecutor, proposalID int64) er
 				return fmt.Errorf("add recognized learning path target: %w", err)
 			}
 		}
-		if _, err := q.Exec(`UPDATE learning_paths SET updated_at = NOW() WHERE id = $1`, pathID); err != nil {
+		if _, err := q.Exec(`UPDATE learning_paths SET updated_at = NOW(), revision = revision + 1 WHERE id = $1`, pathID); err != nil {
 			return fmt.Errorf("touch migrated learning path: %w", err)
 		}
 	}

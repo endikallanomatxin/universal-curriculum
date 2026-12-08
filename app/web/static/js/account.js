@@ -39,24 +39,28 @@
   });
 
   document.addEventListener("click", function (event) {
-    const button = event.target.closest("[data-copy-api-token]");
+    const button = event.target.closest("[data-copy-value-trigger]");
     if (!button) return;
-    const result = button.closest("[data-api-token-result]");
-    const value = result && result.querySelector("[data-api-token-value]");
-    const label = button.querySelector("[data-copy-api-token-label]");
-    const status = result && result.querySelector("[data-copy-api-token-status]");
+    const result = button.closest("[data-copy-value-group]");
+    const value = result && result.querySelector("[data-copy-value]");
+    const status = result && result.querySelector("[data-copy-value-status]");
     if (!value) return;
 
+    const label = button.querySelector("[data-copy-value-label]") || button;
+    const originalLabel = label.dataset.originalLabel || label.textContent.trim();
+    label.dataset.originalLabel = originalLabel;
     button.disabled = true;
-    copyText(value.textContent.trim()).then(function () {
-      if (label) label.textContent = "Copied";
-      if (status) status.textContent = "Token copied to clipboard.";
+    copyText(value.href || value.value || value.textContent.trim()).then(function () {
+      label.textContent = "Copied";
+      if (status) status.textContent = "Copied to clipboard.";
       window.clearTimeout(button.copyResetTimer);
       button.copyResetTimer = window.setTimeout(function () {
-        if (label) label.textContent = "Copy";
+        label.textContent = originalLabel;
       }, 2000);
     }).catch(function () {
-      if (status) status.textContent = "Unable to copy the token. Select it and copy it manually.";
+      if (status) status.textContent = value.href
+        ? "Use the link’s context menu to copy its address."
+        : "Select the text and copy it manually.";
     }).finally(function () {
       button.disabled = false;
     });
