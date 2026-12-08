@@ -16,7 +16,9 @@ learning material.
 The server renders GitHub-Flavoured Markdown with Goldmark. Its math extension
 preserves LaTeX before Markdown can interpret its punctuation or escapes. It
 emits the formula source as escaped text in elements marked for inline or
-display math. Code spans and code blocks retain their literal contents.
+display math. Standalone display formulas are parsed as blocks so a line
+containing only `=` stays part of the formula. Code spans and code blocks
+retain their literal contents.
 
 The client enhances the resulting document with vendored dependencies:
 
