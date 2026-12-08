@@ -32,6 +32,7 @@
                     <div><dt class="label">Status</dt><dd>{{ if eq .ActiveProposal.Status "submitted" }}Pending review{{ else if and .ProposalRebase (eq .ProposalRebase.Status "needs_review") }}Needs rebase review{{ else }}Up to date{{ end }}</dd></div>
                   </dl>
                   {{ if eq .ActiveProposal.Status "draft" }}{{ template "proposal-metadata-save-status" . }}{{ end }}
+                  {{ template "auto-refresh-button" }}
                 </div>
                 {{ if eq .ActiveProposal.Status "draft" }}<label class="label proposal-workspace__purpose-label" for="working-proposal-rationale">Purpose</label>
                 <textarea class="proposal-workspace__rationale-input" id="working-proposal-rationale" name="rationale" required rows="1" maxlength="1000" data-autoresize data-autoresize-unbounded data-proposal-rationale-input>{{ .ActiveProposal.Rationale }}</textarea>

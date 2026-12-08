@@ -286,6 +286,12 @@
   color: var(--color-danger);
 }
 
+.icon-button[data-auto-refresh]:hover,
+.icon-button[data-auto-refresh][aria-pressed="true"] {
+  background: color-mix(in srgb, var(--color-ink) 8%, transparent);
+  color: var(--color-ink-strong);
+}
+
 .icon-button:disabled {
   background: transparent;
   color: color-mix(in srgb, var(--color-muted) 45%, transparent);

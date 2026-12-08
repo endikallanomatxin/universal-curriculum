@@ -21,10 +21,13 @@
                 <span class="material-symbols-rounded" aria-hidden="true">close</span>
               </a>
             </header>
-            <dl class="proposal-details">
-              <div><dt class="label">Author</dt><dd>{{ .AuthorName }}</dd></div>
-              <div><dt class="label">Status</dt><dd>Accepted</dd></div>
-            </dl>
+            <div class="proposal-workspace__metadata-summary">
+              <dl class="proposal-details">
+                <div><dt class="label">Author</dt><dd>{{ .AuthorName }}</dd></div>
+                <div><dt class="label">Status</dt><dd>Accepted</dd></div>
+              </dl>
+              {{ template "auto-refresh-button" }}
+            </div>
             {{ with .Rationale }}<section class="related-proposal__purpose"><h2 class="label">Purpose</h2><p>{{ . }}</p></section>{{ end }}
             <section class="related-proposal__changes" aria-labelledby="related-proposal-changes-title">
               <h2 class="label" id="related-proposal-changes-title">Accepted changes</h2>

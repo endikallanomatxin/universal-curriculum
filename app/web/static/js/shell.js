@@ -68,7 +68,10 @@
   });
   document.addEventListener("htmx:beforeSwap", function (event) {
     const shell = document.querySelector("#app-shell");
-    if (shell && targetsWorkspace(event)) shell.classList.add("is-shell-navigation");
+    if (shell && !event.defaultPrevented && event.detail.shouldSwap &&
+        !event.detail.backgroundRefresh && targetsWorkspace(event)) {
+      shell.classList.add("is-shell-navigation");
+    }
   });
   document.addEventListener("htmx:afterSwap", function (event) {
     if (event.target && event.target.id === "workspace") synchroniseShell();
