@@ -118,16 +118,16 @@
             </button>
           </header>
           {{ if .NewAPIToken }}
-            <div class="account-access__secret" role="status" data-api-token-result>
+            <div class="account-access__secret" role="status" data-api-token-result data-copy-value-group>
               <strong>Copy this token now. It will not be shown again.</strong>
               <div class="account-access__secret-value">
-                <code data-api-token-value>{{ .NewAPIToken }}</code>
-                <button class="secondary-button" type="button" data-copy-api-token>
+                <code data-copy-value>{{ .NewAPIToken }}</code>
+                <button class="secondary-button" type="button" data-copy-value-trigger>
                   <span class="material-symbols-rounded" aria-hidden="true">content_copy</span>
-                  <span data-copy-api-token-label>Copy</span>
+                  <span data-copy-value-label>Copy</span>
                 </button>
               </div>
-              <p class="account-access__copy-status" aria-live="polite" data-copy-api-token-status></p>
+              <p class="account-access__copy-status" aria-live="polite" data-copy-value-status></p>
             </div>
           {{ end }}
           <form class="editor-form editor-form--panel" method="post" action="/account/api-tokens" data-api-token-form {{ if .NewAPIToken }}hidden{{ end }}>

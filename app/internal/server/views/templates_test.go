@@ -193,7 +193,7 @@ func TestAccountAPITokenCreationUsesNestedPanel(t *testing.T) {
 	created := render(map[string]any{"NewAPIToken": "uc_api_secret"})
 	if !strings.Contains(created, `API token created`) ||
 		!strings.Contains(created, `role="status"`) ||
-		!strings.Contains(created, `data-copy-api-token`) ||
+		!strings.Contains(created, `data-copy-value-trigger`) ||
 		!strings.Contains(created, `data-api-token-form hidden`) ||
 		!strings.Contains(created, `uc_api_secret`) {
 		t.Fatal("new API token is not shown with copy controls in the open panel")

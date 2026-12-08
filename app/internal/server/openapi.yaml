@@ -137,7 +137,7 @@ paths:
       security: [{bearerAuth: []}]
       responses:
         '200':
-          description: The token owner's learning paths
+          description: Learning paths the token owner owns, follows or collaborates on
           content:
             application/json:
               schema:
@@ -176,7 +176,7 @@ paths:
       security: [{bearerAuth: []}]
       responses:
         '200':
-          description: Owned learning path
+          description: Learning path the token owner owns, follows or collaborates on
           content:
             application/json:
               schema: {$ref: '#/components/schemas/LearningPath'}
@@ -186,6 +186,7 @@ paths:
     put:
       tags: [Learning]
       operationId: replaceLearningPath
+      description: Collaborative paths require the revision returned by the latest read.
       security: [{bearerAuth: []}]
       requestBody:
         required: true
@@ -201,6 +202,11 @@ paths:
         '400': {$ref: '#/components/responses/BadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '404': {$ref: '#/components/responses/NotFound'}
+        '409':
+          description: The path revision is stale or a collaborative update is missing its revision
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
         '500': {$ref: '#/components/responses/InternalError'}
     delete:
       tags: [Learning]
@@ -780,6 +786,7 @@ components:
       additionalProperties: false
       required: [name, target_unit_ids]
       properties:
+        revision: {type: integer, format: int64, minimum: 1, description: Revision for collaborative updates.}
         name: {type: string, minLength: 1, maxLength: 200}
         target_unit_ids:
           type: array
@@ -788,7 +795,7 @@ components:
           items: {type: integer, format: int64, minimum: 1}
     LearningPath:
       type: object
-      required: [id, name, target_units, created_at, updated_at]
+      required: [id, name, target_units, created_at, updated_at, revision, collaborative, can_edit, following]
       properties:
         id: {type: integer, format: int64}
         name: {type: string, minLength: 1, maxLength: 200}
@@ -797,6 +804,10 @@ components:
           items: {$ref: '#/components/schemas/UnitSummary'}
         created_at: {type: string, format: date-time}
         updated_at: {type: string, format: date-time}
+        revision: {type: integer, format: int64, minimum: 1}
+        collaborative: {type: boolean}
+        can_edit: {type: boolean}
+        following: {type: boolean}
     Recommendation:
       type: object
       required: [learning_path_id, learning_path_name, units]

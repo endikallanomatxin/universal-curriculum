@@ -155,6 +155,61 @@
   margin: 0;
 }
 
+.button {
+  --button-tone: var(--color-ink-strong);
+  align-items: center;
+  background: transparent;
+  border: 1px solid color-mix(in srgb, var(--button-tone) 30%, transparent);
+  border-radius: var(--radius-control);
+  color: var(--button-tone);
+  cursor: pointer;
+  display: inline-flex;
+  font-size: 0.8rem;
+  font-weight: 700;
+  gap: 0.3rem;
+  justify-content: center;
+  min-height: 2.625rem;
+  padding: 0.55rem 0.9rem;
+  text-decoration: none;
+}
+
+.button--compact {
+  min-height: 2rem;
+  padding: 0.3rem 0.65rem;
+}
+
+.button--destructive {
+  --button-tone: var(--color-danger);
+}
+
+.button--solid {
+  background: var(--button-tone);
+  border-color: transparent;
+  color: var(--color-surface);
+}
+
+.button--text {
+  border-color: transparent;
+}
+
+.button:not(.button--text):not(:disabled):hover {
+  filter: brightness(0.9);
+}
+
+.button:focus-visible {
+  outline: 2px solid var(--color-selection-outline);
+  outline-offset: 2px;
+}
+
+.button:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.button .material-symbols-rounded {
+  font-size: 1.1rem;
+}
+
 .primary-button {
   background: var(--color-ink-strong);
   border: 0;

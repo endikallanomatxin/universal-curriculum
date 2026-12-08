@@ -26,12 +26,12 @@
             <div class="learning-path-list learning-path-list--cards">
             {{ range .Paths }}
               {{ $path := . }}
-              <article class="learning-path-card selectable-surface {{ if $.EditingPath }}{{ if eq $.EditingPath.ID $path.ID }}is-selected{{ end }}{{ else }}{{ with $.SelectedPath }}{{ if eq .ID $path.ID }}is-selected{{ end }}{{ end }}{{ end }}">
+              <article class="learning-path-card selectable-surface {{ if $.EditingPath }}{{ if eq $.EditingPath.ID $path.ID }}is-selected{{ end }}{{ else }}{{ if not $.ShareToken }}{{ with $.SelectedPath }}{{ if eq .ID $path.ID }}is-selected{{ end }}{{ end }}{{ end }}{{ end }}">
                 <a href="/learn?path={{ .ID }}" hx-get="/learn?path={{ .ID }}" hx-target="#workspace" hx-select="#workspace" hx-swap="outerHTML transition:true" hx-push-url="true" data-panel-navigation="open-or-replace">
                   <span class="material-symbols-rounded" aria-hidden="true">route</span>
                   <span>
                     <strong>{{ .Name }}</strong>
-                    <small>{{ .UnitCount }} target {{ if eq .UnitCount 1 }}unit{{ else }}units{{ end }}</small>
+                    <small>{{ .UnitCount }} target {{ if eq .UnitCount 1 }}unit{{ else }}units{{ end }}{{ if and .Collaborative .CanEdit }} · Shared{{ else if .Following }} · Following{{ end }}</small>
                   </span>
                 </a>
                 <a class="icon-button"
@@ -42,8 +42,8 @@
                    hx-swap="outerHTML"
                    hx-push-url="true"
                    data-panel-navigation="open"
-                   aria-label="Edit {{ .Name }}">
-                  <span class="material-symbols-rounded" aria-hidden="true">edit</span>
+                   aria-label="Manage {{ .Name }}">
+                  <span class="material-symbols-rounded" aria-hidden="true">tune</span>
                 </a>
               </article>
             {{ end }}

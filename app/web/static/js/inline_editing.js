@@ -1,6 +1,13 @@
 (function () {
   "use strict";
 
+  document.addEventListener("htmx:beforeRequest", function (event) {
+    if (event.detail.elt.matches("[data-learning-path-form]") &&
+        document.querySelector("#learning-path-save-status[data-learning-path-conflict]")) {
+      event.preventDefault();
+    }
+  });
+
   function initializeInlineEditors(root) {
     root.querySelectorAll("[data-inline-editor-trigger]").forEach(function (trigger) {
       if (trigger.inlineEditorInitialized) return;

@@ -21,9 +21,10 @@ type createLearningPathInput struct {
 }
 
 type updateLearningPathInput struct {
-	LearningPathID int64   `json:"learning_path_id" jsonschema:"ID of a learning path owned by the authenticated user."`
+	LearningPathID int64   `json:"learning_path_id" jsonschema:"ID of a learning path the authenticated user can edit."`
 	Name           string  `json:"name" jsonschema:"The complete replacement name, at most 200 characters."`
 	TargetUnitIDs  []int64 `json:"target_unit_ids" jsonschema:"The complete replacement set of target unit IDs."`
+	Revision       *int64  `json:"revision,omitempty" jsonschema:"Revision from the latest read. Required for collaborative paths."`
 }
 
 type deleteLearningPathInput struct {
@@ -49,16 +50,16 @@ type recommendationsOutput struct {
 
 func (application *adapter) addLearningTools(server *mcp.Server) {
 	addTool(server, "get_learning_paths", "Get learning paths",
-		"Returns only learning paths owned by the authenticated user.",
+		"Returns learning paths owned, followed, or shared for editing by the authenticated user.",
 		readOnly("Get learning paths"), application.getLearningPaths)
 	addTool(server, "create_learning_path", "Create learning path",
 		"Creates a private path toward one or more published target units. This creation is not safe to retry after an ambiguous transport failure.",
 		mutation("Create learning path", false, false), application.createLearningPath)
 	addTool(server, "update_learning_path", "Update learning path",
-		"Replaces the name and target units of a path owned by the authenticated user.",
+		"Replaces the name and target units. Collaborative paths require the revision from the latest read.",
 		mutation("Update learning path", true, true), application.updateLearningPath)
 	addTool(server, "delete_learning_path", "Delete learning path",
-		"Deletes one private learning path. It does not erase recorded progress.",
+		"Deletes one learning path owned by the authenticated user. It does not erase recorded progress.",
 		mutation("Delete learning path", true, true), application.deleteLearningPath)
 	addTool(server, "get_progress", "Get recorded progress",
 		"Returns authoritative direct, recognized and overall completion state for the authenticated user.",
@@ -107,8 +108,15 @@ func (application *adapter) updateLearningPath(
 	_ context.Context, request *mcp.CallToolRequest, input updateLearningPathInput,
 ) (*mcp.CallToolResult, toolOutput[learningPath], error) {
 	user := userFromRequest(request)
+	var revisions []int64
+	if input.Revision != nil {
+		if *input.Revision <= 0 {
+			return failed[learningPath]("validation_failed", "The revision must be positive.", nil)
+		}
+		revisions = append(revisions, *input.Revision)
+	}
 	err := learning.UpdateLearningPath(
-		application.database, user.ID, input.LearningPathID, input.Name, input.TargetUnitIDs,
+		application.database, user.ID, input.LearningPathID, input.Name, input.TargetUnitIDs, revisions...,
 	)
 	if err != nil {
 		return learningPathFailure[learningPath]("update learning path", err)
@@ -116,6 +124,9 @@ func (application *adapter) updateLearningPath(
 	updated, err := learning.GetLearningPath(application.database, user.ID, input.LearningPathID)
 	if err != nil {
 		return internalFailure[learningPath]("reload updated learning path", err)
+	}
+	if updated == nil {
+		return learningPathFailure[learningPath]("reload updated learning path", learning.ErrLearningPathNotFound)
 	}
 	return ok(newLearningPath(*updated))
 }
@@ -202,6 +213,8 @@ func learningPathFailure[T any](
 	operation string, err error,
 ) (*mcp.CallToolResult, toolOutput[T], error) {
 	switch curriculum.ClassifyDomainError(err) {
+	case curriculum.DomainErrorLearningPathConflict:
+		return failed[T]("learning_path_conflict", "Reload the path and supply its current revision before saving.", nil)
 	case curriculum.DomainErrorLearningPathNotFound:
 		return failed[T]("learning_path_not_found", "The learning path was not found.", nil)
 	case curriculum.DomainErrorLearningPathNameRequired:

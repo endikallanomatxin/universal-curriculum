@@ -1,0 +1,121 @@
+{{ define "learning-path-copy-link" -}}
+  <a class="learning-path-sharing__url" href="{{ . }}" title="{{ . }}" data-copy-value>{{ . }}</a>
+  <button type="button" class="button button--text button--compact" data-copy-value-trigger>
+    <span class="material-symbols-rounded" aria-hidden="true">content_copy</span>
+    <span data-copy-value-label>Copy link</span>
+  </button>
+{{- end }}
+
+{{ define "learning-path-sharing" -}}
+{{ $path := .EditingPath }}
+{{ if .PathSharing }}
+  <section id="learning-path-sharing" class="editor-form learning-path-sharing" aria-labelledby="learning-path-sharing-title">
+    <h2 id="learning-path-sharing-title">Share learning path</h2>
+    <p>Your learning progress stays private.</p>
+    <section class="editor-form" aria-labelledby="learning-path-link-title">
+      <h3 id="learning-path-link-title">Read-only link</h3>
+      <p>Anyone with the link can view this path and save an independent copy.</p>
+      {{ if .PathSharing.URL }}
+        <div class="editor-form__field" data-copy-value-group>
+          <div class="learning-path-sharing__link-actions">
+            {{ template "learning-path-copy-link" .PathSharing.URL }}
+            <form action="/learn/paths/{{ $path.ID }}/sharing/revoke-link" method="post">
+              <input type="hidden" name="csrf_token" value="{{ .CSRFToken }}">
+              <button type="submit" class="button button--text button--compact button--destructive">Revoke link</button>
+            </form>
+          </div>
+          <span role="status" data-copy-value-status></span>
+        </div>
+      {{ else }}
+        <form action="/learn/paths/{{ $path.ID }}/sharing/enable-link" method="post">
+          <input type="hidden" name="csrf_token" value="{{ .CSRFToken }}">
+          <button type="submit" class="button">Create read-only link</button>
+        </form>
+      {{ end }}
+    </section>
+    <section class="editor-form" aria-labelledby="learning-path-invite-title">
+      <h3 id="learning-path-invite-title">Edit together</h3>
+      <p>The first account to accept an invitation can edit this path’s name and targets. Each link expires after seven days.</p>
+      {{ if .PathSharing.Invitations }}
+        <h4>Pending invitations</h4>
+        {{ range .PathSharing.Invitations }}
+          <div class="editor-form__field" data-copy-value-group>
+            <div class="learning-path-sharing__link-actions">
+              {{ template "learning-path-copy-link" .URL }}
+              <form action="/learn/paths/{{ $path.ID }}/sharing/cancel-invitation" method="post">
+                <input type="hidden" name="csrf_token" value="{{ $.CSRFToken }}">
+                <input type="hidden" name="invitation_id" value="{{ .ID }}">
+                <button type="submit" class="button button--text button--compact button--destructive">Cancel invitation</button>
+              </form>
+              <small class="learning-path-sharing__expiry">Expires {{ .Expiry }}</small>
+            </div>
+            <span role="status" data-copy-value-status></span>
+          </div>
+        {{ end }}
+      {{ end }}
+      <form class="learning-path-sharing__create-invite" action="/learn/paths/{{ $path.ID }}/sharing/invite" method="post">
+        <input type="hidden" name="csrf_token" value="{{ .CSRFToken }}">
+        <button type="submit" class="button button--solid">
+          <span class="material-symbols-rounded" aria-hidden="true">add</span>
+          Create invite link
+        </button>
+      </form>
+      {{ if .PathSharing.Collaborators }}
+        <h4>Collaborators</h4>
+        <ul class="selection-list">
+          {{ range .PathSharing.Collaborators }}
+            <li>
+              <span>{{ .Name }}</span>
+              <form action="/learn/paths/{{ $path.ID }}/sharing/remove" method="post">
+                <input type="hidden" name="csrf_token" value="{{ $.CSRFToken }}">
+                <input type="hidden" name="member_id" value="{{ .UserID }}">
+                <button type="submit" class="button button--text button--compact button--destructive" aria-label="Remove {{ .Name }}">Remove access</button>
+              </form>
+            </li>
+          {{ end }}
+        </ul>
+      {{ end }}
+    </section>
+  </section>
+{{ end }}
+{{- end }}
+
+{{ define "learning-path-invitation-pane" -}}
+{{ with .PathInvitation }}
+  <section class="ui-pane" aria-labelledby="path-invitation-title" data-nested-panel data-layout-panel data-panel-modes="mobile:20 content:34" data-panel-required-mode="mobile" data-panel-fill data-panel-breadcrumb="Invitation">
+    <article class="ui-pane__inner editor-form" data-pane-content-width="narrow">
+      <header class="nested-panel__header">
+        <div>
+          <p class="label">Invitation to edit together</p>
+          <h1 id="path-invitation-title">{{ .Name }}</h1>
+        </div>
+        <a class="icon-button ui-pane__close" href="/learn" aria-label="Close invitation">
+          <span class="material-symbols-rounded" aria-hidden="true">close</span>
+        </a>
+      </header>
+      <p>{{ .OwnerName }} invited you to edit this learning path. You can change its name and targets. Your learning progress stays private.</p>
+      <section class="selection-editor" aria-labelledby="path-invitation-targets">
+        <h2 class="editor-form__label" id="path-invitation-targets">Target units</h2>
+        {{ if .Targets }}
+          <ul class="selection-list">
+            {{ range .Targets }}<li>{{ .Name }}{{ if .Retired }} (retired){{ end }}</li>{{ end }}
+          </ul>
+        {{ else }}
+          <p>This path has no target units.</p>
+        {{ end }}
+      </section>
+      {{ if .IsOwner }}
+        <p>You already own this path.</p>
+      {{ else if $.User }}
+        <form action="/learn/invite" method="post">
+          <input type="hidden" name="csrf_token" value="{{ $.CSRFToken }}">
+          <input type="hidden" name="token" value="{{ .Token }}">
+          <button type="submit" class="button button--solid">Accept collaboration invite</button>
+        </form>
+      {{ else }}
+        <a class="button button--solid" href="{{ .LoginURL }}">Log in to accept</a>
+      {{ end }}
+    </article>
+  </section>
+{{ end }}
+{{- end }}

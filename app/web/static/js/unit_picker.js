@@ -1,6 +1,7 @@
 (function () {
   "use strict";
 
+
   function normalized(value) {
     return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase();
   }
@@ -56,7 +57,9 @@
         row.className = "selection-list__row";
         title.textContent = selectedNames.get(id) || "Selected unit";
         remove.type = "button";
-        remove.className = "secondary-button";
+        remove.className = current.dataset.unitPickerRemoveStyle === "text"
+          ? "button button--text button--compact button--destructive"
+          : "secondary-button";
         remove.textContent = "Remove";
         remove.addEventListener("click", function () {
           if (selectedIDs.size === 1 && picker.dataset.unitPickerRequiredMessage) {

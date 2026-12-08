@@ -11,16 +11,21 @@ import (
 )
 
 type apiLearningPath struct {
-	ID          int64            `json:"id"`
-	Name        string           `json:"name"`
-	TargetUnits []apiUnitSummary `json:"target_units"`
-	CreatedAt   time.Time        `json:"created_at"`
-	UpdatedAt   time.Time        `json:"updated_at"`
+	ID            int64            `json:"id"`
+	Name          string           `json:"name"`
+	TargetUnits   []apiUnitSummary `json:"target_units"`
+	CreatedAt     time.Time        `json:"created_at"`
+	UpdatedAt     time.Time        `json:"updated_at"`
+	Revision      int64            `json:"revision"`
+	Collaborative bool             `json:"collaborative"`
+	CanEdit       bool             `json:"can_edit"`
+	Following     bool             `json:"following"`
 }
 
 type apiLearningPathInput struct {
 	Name          string  `json:"name"`
 	TargetUnitIDs []int64 `json:"target_unit_ids"`
+	Revision      *int64  `json:"revision,omitempty"`
 }
 
 type apiProgress struct {
@@ -132,7 +137,15 @@ func (server *Server) apiUpdateLearningPath(writer http.ResponseWriter, request 
 		return
 	}
 	user := apiUser(request)
-	if err := learning.UpdateLearningPath(server.Database, user.ID, pathID, input.Name, input.TargetUnitIDs); err != nil {
+	var revisions []int64
+	if input.Revision != nil {
+		if *input.Revision <= 0 {
+			writeAPIError(writer, http.StatusBadRequest, "validation_failed", "The revision must be positive.", nil)
+			return
+		}
+		revisions = append(revisions, *input.Revision)
+	}
+	if err := learning.UpdateLearningPath(server.Database, user.ID, pathID, input.Name, input.TargetUnitIDs, revisions...); err != nil {
 		server.writeAPILearningPathError(writer, err)
 		return
 	}
@@ -140,6 +153,10 @@ func (server *Server) apiUpdateLearningPath(writer http.ResponseWriter, request 
 	if err != nil {
 		log.Printf("API reload updated learning path: %v", err)
 		writeAPIInternalError(writer)
+		return
+	}
+	if path == nil {
+		server.writeAPILearningPathError(writer, learning.ErrLearningPathNotFound)
 		return
 	}
 	writeAPIJSON(writer, http.StatusOK, newAPILearningPath(*path))
@@ -258,6 +275,7 @@ func newAPILearningPath(path learning.LearningPath) apiLearningPath {
 	resource := apiLearningPath{
 		ID: path.ID, Name: path.Name, TargetUnits: make([]apiUnitSummary, 0, len(path.Units)),
 		CreatedAt: path.CreatedAt, UpdatedAt: path.UpdatedAt,
+		Revision: path.Revision, Collaborative: path.Collaborative, CanEdit: path.CanEdit, Following: path.Following,
 	}
 	for _, unit := range path.Units {
 		resource.TargetUnits = append(resource.TargetUnits, apiUnitSummary{
@@ -310,6 +328,8 @@ func sortAPIProgress(progress []apiProgress) {
 
 func (server *Server) writeAPILearningPathError(writer http.ResponseWriter, err error) {
 	switch curriculum.ClassifyDomainError(err) {
+	case curriculum.DomainErrorLearningPathConflict:
+		writeAPIError(writer, http.StatusConflict, "learning_path_conflict", "Reload the path and supply its current revision before saving.", nil)
 	case curriculum.DomainErrorLearningPathNotFound:
 		writeAPIError(writer, http.StatusNotFound, "learning_path_not_found", "The learning path was not found.", nil)
 	case curriculum.DomainErrorLearningPathNameRequired:
