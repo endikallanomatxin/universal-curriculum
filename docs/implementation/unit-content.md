@@ -52,11 +52,10 @@ it in place with a source editor. Renames and content edits are idempotent
 within a draft: submitting the published value removes the pending change, and
 submitting another value replaces the existing change of the same kind.
 
-Opening a unit with a pending `update_content` change renders its content panel
-directly as a server-rendered word-and-punctuation diff between the stored
-previous and resulting Markdown. This source diff is the initial view and can
-be switched locally to the full before or after version, or kept as a diff.
-Each view supports both source and rendered content. Unchanged Markdown blocks
+Opening a unit with an `update_content` change shows the full resulting
+document rendered by default. The panel can switch locally between the full
+before and after versions and a word-and-punctuation diff. Each view supports
+both source and rendered content. Unchanged Markdown blocks
 appear once in the rendered diff;
 changed regions render their previous and proposed versions independently so
 structured content such as formulas and code remains valid in both. The source
