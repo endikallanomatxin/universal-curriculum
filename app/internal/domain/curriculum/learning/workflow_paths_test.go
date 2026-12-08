@@ -100,3 +100,27 @@ func TestAvailableLearningPathUnitsRequiresCompletedPrerequisites(t *testing.T) 
 		t.Fatalf("completed path recommendations = %#v pending=%d, want none", available, pending)
 	}
 }
+
+func TestPrioritizedLearningPathUnitsPrefersLongestPendingChain(t *testing.T) {
+	graph := &curriculumgraph.CurriculumGraph{
+		Units: []curriculumgraph.Unit{
+			{ID: 1, Name: "A broad branch"}, {ID: 2, Name: "Z long branch"}, {ID: 3},
+			{ID: 4}, {ID: 5}, {ID: 6, Name: "Project"},
+		},
+		Dependencies: []curriculumgraph.UnitDependency{
+			{PrerequisiteID: 1, UnitID: 4}, {PrerequisiteID: 1, UnitID: 5},
+			{PrerequisiteID: 2, UnitID: 3}, {PrerequisiteID: 3, UnitID: 4},
+			{PrerequisiteID: 4, UnitID: 6}, {PrerequisiteID: 5, UnitID: 6},
+		},
+	}
+	goals := map[int64]bool{6: true}
+	steps, pending := PrioritizedLearningPathUnits(graph, goals, nil)
+	if pending != 6 || len(steps) != 2 || steps[0].ID != 2 || steps[0].Remaining != 4 ||
+		steps[0].TargetName != "Project" || steps[1].ID != 1 {
+		t.Fatalf("unexpected priorities before progress: %+v, %d pending", steps, pending)
+	}
+	steps, _ = PrioritizedLearningPathUnits(graph, goals, map[int64]bool{2: true, 3: true})
+	if len(steps) != 1 || steps[0].ID != 1 || steps[0].Remaining != 3 {
+		t.Fatalf("remaining long branch should unlock the other branch's next step: %+v", steps)
+	}
+}

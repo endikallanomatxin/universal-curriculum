@@ -172,7 +172,10 @@ func AvailableLearningPathUnits(
 	targetIDs []int64,
 	completedUnitIDs map[int64]bool,
 ) ([]curriculumgraph.Unit, int) {
-	path := CurriculumPathSubgraph(graph, targetIDs)
+	return availableUnits(CurriculumPathSubgraph(graph, targetIDs), completedUnitIDs)
+}
+
+func availableUnits(path *curriculumgraph.CurriculumGraph, completedUnitIDs map[int64]bool) ([]curriculumgraph.Unit, int) {
 	pendingCount := 0
 	blocked := make(map[int64]bool)
 	for _, dependency := range path.Dependencies {

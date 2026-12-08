@@ -70,6 +70,15 @@ func TestLearningPathSharingKeepsCopyAndCollaborationSeparate(t *testing.T) {
 	if body := published.Body.String(); !strings.Contains(body, "Shared study goals") || !strings.Contains(body, shareURL+"&amp;view=full") {
 		t.Fatal("anonymous visitor cannot navigate the shared path")
 	}
+	targetView := request(http.MethodGet, shareURL+"&view=targets", 0, nil, http.StatusOK)
+	if body := targetView.Body.String(); !strings.Contains(body, "Target units only.") ||
+		!strings.Contains(body, fmt.Sprintf("&amp;view=targets&amp;unit=%d&amp;content=%d", unit.ID, unit.ID)) {
+		t.Fatal("target view should keep the shared URL and target mode when opening content")
+	}
+	focusedFullView := request(http.MethodGet, fmt.Sprintf("%s&view=full&unit=%d", shareURL, unit.ID), 0, nil, http.StatusOK)
+	if strings.Count(focusedFullView.Body.String(), "Show next steps") != 1 {
+		t.Fatal("a focused unit in the full path should offer only one way back to next steps")
+	}
 	if published.Header().Get("Referrer-Policy") != "no-referrer" {
 		t.Fatal("shared path exposes its URL through referrers")
 	}

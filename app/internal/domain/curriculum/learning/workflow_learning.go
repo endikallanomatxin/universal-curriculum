@@ -24,10 +24,12 @@ func LearningRecommendations(database *sql.DB, userID int64) ([]LearningRecommen
 	recommendations := make([]LearningRecommendation, 0, len(paths))
 	for _, path := range paths {
 		targetIDs := make([]int64, 0, len(path.Units))
+		targets := make(map[int64]bool, len(path.Units))
 		for _, unit := range path.Units {
+			targets[unit.ID] = true
 			targetIDs = append(targetIDs, unit.ID)
 		}
-		available, pending := AvailableLearningPathUnits(graph, targetIDs, completed)
+		available, pending := PrioritizedLearningPathUnits(CurriculumPathSubgraph(graph, targetIDs), targets, completed)
 		if pending == 0 || len(available) == 0 {
 			continue
 		}
@@ -37,7 +39,7 @@ func LearningRecommendations(database *sql.DB, userID int64) ([]LearningRecommen
 		}
 		for _, unit := range available {
 			recommendation.Units = append(recommendation.Units, RecommendedUnit{
-				Unit: unit, Reason: "all prerequisites are completed",
+				Unit: unit.Unit, Reason: unit.Reason(),
 			})
 		}
 		recommendations = append(recommendations, recommendation)

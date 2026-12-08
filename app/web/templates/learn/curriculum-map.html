@@ -64,16 +64,26 @@
               <nav class="learn-navigation" aria-label="Curriculum navigation">
                   <div class="learn-navigation__summary">
                     <div class="learn-navigation__text">
-                    {{ if .FocusedUnit }}
-                      <a class="button" href="{{ .OverviewURL }}" {{ template "shell-link-attributes" .OverviewURL }}>Back to next steps</a>
-                    {{ else if .Frontier }}
-                      <p>{{ .ShownAvailableCount }} of {{ .AvailableCount }} available units · {{ .PendingCount }} pending</p>
-                      <p>You can start any of these units now.</p>
-                    {{ else }}
-                      <p>{{ if .ExploreAll }}All published curriculum units.{{ else }}All units leading to your targets.{{ end }}</p>
-                    {{ end }}
+                      {{ if or .FocusedUnit .FullPath .TargetsOnly }}
+                        <a class="button button--text" href="{{ .OverviewURL }}" {{ template "shell-link-attributes" .OverviewURL }}>Show next steps</a>
+                      {{ end }}
+                      {{ if not .FocusedUnit }}
+                        {{ if .Frontier }}
+                          <p>{{ .ShownAvailableCount }} of {{ .AvailableCount }} available units · {{ .PendingCount }} pending</p>
+                          <p>You can start any of these units now.</p>
+                        {{ else }}
+                          <p>{{ if .TargetsOnly }}Target units only.{{ else if .ExploreAll }}All published curriculum units.{{ else }}All units leading to your targets.{{ end }}</p>
+                        {{ end }}
+                      {{ end }}
                     </div>
-                    <a class="button button--text" href="{{ .ToggleGraphURL }}" {{ template "shell-link-attributes" .ToggleGraphURL }}>{{ if .FullPath }}Show next steps{{ else if .ExploreAll }}View entire curriculum{{ else }}View entire path{{ end }}</a>
+                    <div class="learn-navigation__actions">
+                      {{ if not .FullPath }}
+                        <a class="button button--text" href="{{ .ToggleGraphURL }}" {{ template "shell-link-attributes" .ToggleGraphURL }}>{{ if .ExploreAll }}View entire curriculum{{ else }}View entire path{{ end }}</a>
+                      {{ end }}
+                      {{ if and .TargetsURL (not .TargetsOnly) }}
+                        <a class="button button--text" href="{{ .TargetsURL }}" {{ template "shell-link-attributes" .TargetsURL }}>View targets only</a>
+                      {{ end }}
+                    </div>
                   </div>
                 {{ template "unit-navigation-search" .GraphSearch }}
               </nav>

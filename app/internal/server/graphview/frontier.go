@@ -5,29 +5,33 @@ import (
 	learning "universal-curriculum/internal/domain/curriculum/learning"
 )
 
-// LearningFrontier bounds the initial presentation without choosing a mandatory
-// learning sequence. Readiness is calculated by the canonical domain rule.
-func LearningFrontier(graph *curriculumgraph.CurriculumGraph, completed map[int64]bool) (*curriculumgraph.CurriculumGraph, []CurriculumGraphBoundary, int, int, int) {
-	targets := make([]int64, 0, len(graph.Units))
-	for _, unit := range graph.Units {
-		targets = append(targets, unit.ID)
-	}
-	available, pending := learning.AvailableLearningPathUnits(graph, targets, completed)
-	included := make(map[int64]bool)
-	shown := min(12, len(available))
-	for _, unit := range available[:shown] {
-		included[unit.ID] = true
-	}
-	visible := &curriculumgraph.CurriculumGraph{}
-	for _, unit := range graph.Units {
-		if included[unit.ID] {
-			visible.Units = append(visible.Units, unit)
+type Frontier struct {
+	Graph                     *curriculumgraph.CurriculumGraph
+	Boundaries                []CurriculumGraphBoundary
+	Available, Shown, Pending int
+}
+
+// LearningFrontier bounds the initial presentation without requiring a sequence.
+func LearningFrontier(graph *curriculumgraph.CurriculumGraph, completed, goals map[int64]bool) Frontier {
+	var available []curriculumgraph.Unit
+	var frontier Frontier
+	if len(goals) == 0 {
+		targets := make([]int64, 0, len(graph.Units))
+		for _, unit := range graph.Units {
+			targets = append(targets, unit.ID)
+		}
+		available, frontier.Pending = learning.AvailableLearningPathUnits(graph, targets, completed)
+	} else {
+		steps, pending := learning.PrioritizedLearningPathUnits(graph, goals, completed)
+		frontier.Pending = pending
+		for _, step := range steps {
+			available = append(available, step.Unit)
 		}
 	}
-	for _, edge := range graph.Dependencies {
-		if included[edge.UnitID] && included[edge.PrerequisiteID] {
-			visible.Dependencies = append(visible.Dependencies, edge)
-		}
-	}
-	return visible, CurriculumGraphBoundaries(graph, visible), len(available), shown, pending
+	frontier.Available = len(available)
+	frontier.Shown = min(12, len(available))
+	// Eligible units cannot depend on one another.
+	frontier.Graph = &curriculumgraph.CurriculumGraph{Units: available[:frontier.Shown]}
+	frontier.Boundaries = CurriculumGraphBoundaries(graph, frontier.Graph)
+	return frontier
 }
