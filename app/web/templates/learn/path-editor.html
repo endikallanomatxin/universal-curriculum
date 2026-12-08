@@ -126,7 +126,7 @@
 {{- end }}
 
 {{ define "learning-path-save-status" -}}
-<span class="autosave-status learning-path-save-status {{ if .Error }}is-error{{ end }}" id="learning-path-save-status" {{ if .ReviewURL }}data-learning-path-conflict{{ end }} role="status" aria-live="polite">
+<span class="autosave-status learning-path-save-status {{ if .Error }}is-error{{ end }}" id="learning-path-save-status" {{ if .Revision }}data-save-confirmed{{ end }} {{ if .ReviewURL }}data-learning-path-conflict{{ end }} role="status" aria-live="polite">
   {{ template "autosave-status-content" . }}
   {{ if .ReviewURL }}<a href="{{ .ReviewURL }}" target="_blank" rel="noopener">Review latest version (opens in a new tab)</a>{{ end }}
 </span>
