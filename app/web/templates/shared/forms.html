@@ -14,3 +14,9 @@
     <span data-save-state-saving>Saving…</span>
   {{ end }}
 {{- end }}
+
+{{ define "auto-refresh-button" -}}
+<button class="icon-button" type="button" data-auto-refresh aria-label="Auto-refresh" aria-pressed="false" title="Auto-refresh every 5 seconds">
+  <span class="material-symbols-rounded" aria-hidden="true">sync</span>
+</button>
+{{- end }}

@@ -27,8 +27,8 @@
                 <span class="material-symbols-rounded" aria-hidden="true">close</span>
               </a>
             </header>
-            {{ if and $.CanEditProposal (not .Historical) }}
-              <div class="unit-content__editing-actions">
+            {{ if or $.ActiveProposal $.ReviewedProposal }}<div class="unit-content__actions">
+              {{ if and $.CanEditProposal (not .Historical) }}
                 <button class="secondary-button secondary-button--compact" type="button" data-inline-editor-trigger="inline-rename-unit" aria-controls="inline-rename-unit" aria-expanded="false"><span class="material-symbols-rounded" aria-hidden="true">edit</span>Rename</button>
                 <button class="secondary-button secondary-button--compact" type="button" data-inline-editor-trigger="inline-edit-unit-content" aria-controls="inline-edit-unit-content" aria-expanded="false"><span class="material-symbols-rounded" aria-hidden="true">article</span>Edit content</button>
                 <button class="secondary-button secondary-button--compact" type="button" data-open-panel="edit-dependencies-panel" data-dependent-id="{{ .ID }}" data-dependent-name="{{ .Name }}" data-prerequisite-ids="{{ range .Prerequisites }}{{ .ID }},{{ end }}" aria-controls="edit-dependencies-panel" aria-expanded="false"><span class="material-symbols-rounded" aria-hidden="true">conversion_path</span>Edit dependencies</button>
@@ -37,7 +37,10 @@
                   <input type="hidden" name="proposal_id" value="{{ $.ActiveProposal.ID }}">
                   <button class="icon-button icon-button--danger" type="submit" aria-label="Propose deleting {{ .Name }}" {{ if .Dependents }}disabled title="Remove dependent relationships first"{{ end }}><span class="material-symbols-rounded" aria-hidden="true">delete</span></button>
                 </form>
-              </div>
+              {{ end }}
+              {{ template "auto-refresh-button" }}
+            </div>{{ end }}
+            {{ if and $.CanEditProposal (not .Historical) }}
               <form class="editor-form unit-content__inline-editor unit-content__inline-editor--content" id="inline-edit-unit-content" action="/curriculum-modification/units/{{ .ID }}/content" method="post" data-inline-editor hidden>
                 <input type="hidden" name="csrf_token" value="{{ $.CSRFToken }}">
                 <input type="hidden" name="proposal_id" value="{{ $.ActiveProposal.ID }}">

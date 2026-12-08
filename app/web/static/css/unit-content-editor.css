@@ -1,17 +1,4 @@
 /* Unit content editing controls and inline editor states. */
-.unit-content__editing-actions {
-  align-items: center;
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  margin: var(--space-2) 0 var(--space-5);
-}
-
-.unit-content__editing-actions form {
-  display: flex;
-  margin: 0;
-}
-
 .unit-content__inline-editor {
   background: color-mix(in srgb, var(--color-surface) 65%, transparent);
   border-block: 1px solid color-mix(in srgb, var(--color-ink) 12%, transparent);

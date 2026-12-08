@@ -36,6 +36,11 @@ that document in a restrictive content-security policy and forces
 `sandbox="allow-scripts"` without platform-origin, cookie, parent-DOM or network
 access.
 
+Embedded documents are displayed without a decorative frame. The sandbox
+reports the intrinsic body height using a ResizeObserver so short diagrams can
+shrink and longer figures can grow without a nested scrollbar at ordinary
+content heights. The host validates and bounds the reported height.
+
 External iframe sources are rejected except for HTTPS `/embed/` URLs on the
 official YouTube and YouTube No-Cookie hosts. Those frames receive only the
 additional sandbox and feature permissions required for video playback.

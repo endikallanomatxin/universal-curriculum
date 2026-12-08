@@ -106,8 +106,8 @@ func embeddedDocument(body string) string {
 	const shell = `<!doctype html><html><head><meta charset="utf-8">` +
 		`<meta name="viewport" content="width=device-width,initial-scale=1">` +
 		`<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; font-src data:">` +
-		`<style>:root{font-family:Montserrat,system-ui,sans-serif;color:#20201e;background:#faf9f6;color-scheme:light}*{box-sizing:border-box}body{margin:0;padding:1rem;min-height:100vh}button,input{font:inherit}</style>` +
+		`<style>:root{font-family:Montserrat,system-ui,sans-serif;color:#20201e;background:transparent;color-scheme:light}*{box-sizing:border-box}body{display:flow-root;margin:0;padding:0}button,input{font:inherit}</style>` +
 		`</head><body>`
-	const resize = `<script>(()=>{const send=()=>parent.postMessage({type:"unit-visualization-height",height:document.documentElement.scrollHeight},"*");new ResizeObserver(send).observe(document.documentElement);addEventListener("load",send);send()})()</script>`
+	const resize = `<script>(()=>{const send=()=>parent.postMessage({type:"unit-visualization-height",height:Math.ceil(document.body.getBoundingClientRect().height)},"*");new ResizeObserver(send).observe(document.body);addEventListener("load",send);send()})()</script>`
 	return shell + strings.TrimSpace(body) + resize + `</body></html>`
 }
