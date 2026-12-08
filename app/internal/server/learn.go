@@ -261,11 +261,19 @@ func (server *Server) learn(writer http.ResponseWriter, request *http.Request) {
 			return
 		}
 	}
+	layoutHints := curriculumLayoutHints(request)
 	if focusID == nil && !data.FullPath {
 		data.Frontier = true
-		visibleGraph, boundaries, data.AvailableCount, data.ShownAvailableCount, data.PendingCount = graphview.LearningFrontier(visibleGraph, data.CompletedUnitIDs)
+		frontier := graphview.LearningFrontier(visibleGraph, data.CompletedUnitIDs, data.TargetUnitIDs)
+		visibleGraph, boundaries = frontier.Graph, frontier.Boundaries
+		data.AvailableCount, data.ShownAvailableCount, data.PendingCount = frontier.Available, frontier.Shown, frontier.Pending
+		if len(data.TargetUnitIDs) > 0 {
+			layoutHints.Order = make(map[int64]int, frontier.Shown)
+			for position, unit := range visibleGraph.Units {
+				layoutHints.Order[unit.ID] = position
+			}
+		}
 	}
-	layoutHints := curriculumLayoutHints(request)
 	layoutHints.AnchorID = focusID
 	data.Graph, err = graphview.BuildCurriculumGraphLayoutWithHints(visibleGraph, layoutHints)
 	if err != nil {

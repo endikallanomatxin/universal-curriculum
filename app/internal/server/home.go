@@ -187,10 +187,12 @@ func newHomeLearningRecommendations(
 	recommendations := make([]homeLearningPathRecommendation, 0, len(paths))
 	for _, path := range paths {
 		targetIDs := make([]int64, 0, len(path.Units))
+		targets := make(map[int64]bool, len(path.Units))
 		for _, unit := range path.Units {
+			targets[unit.ID] = true
 			targetIDs = append(targetIDs, unit.ID)
 		}
-		nextUnits, pendingCount := learning.AvailableLearningPathUnits(graph, targetIDs, completedUnitIDs)
+		nextUnits, pendingCount := learning.PrioritizedLearningPathUnits(learning.CurriculumPathSubgraph(graph, targetIDs), targets, completedUnitIDs)
 		if pendingCount == 0 || len(nextUnits) == 0 {
 			continue
 		}
@@ -205,7 +207,7 @@ func newHomeLearningRecommendations(
 		for _, unit := range nextUnits {
 			unitID := strconv.FormatInt(unit.ID, 10)
 			recommendation.NextUnits = append(recommendation.NextUnits, homeLearningUnitRecommendation{
-				Unit: unit,
+				Unit: unit.Unit,
 				URL:  "/learn?path=" + pathID + "&unit=" + unitID + "&content=" + unitID,
 			})
 		}

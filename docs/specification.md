@@ -158,7 +158,9 @@ Students choose one or more target units. The platform:
 5. explains why each unit is recommended.
 
 When several paths are valid, the system presents the alternatives rather than
-inventing a mandatory sequence.
+inventing a mandatory sequence. For paths with selected targets, suggested next
+steps prioritize the longest remaining chain toward a target, measured in
+pending units. Immediate unlocks break ties.
 
 Students can inspect each personal learning path separately or combine all of
 their paths into one graph of targets and required prerequisites.
