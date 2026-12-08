@@ -7,6 +7,7 @@
     const formulas = Array.from(root.querySelectorAll(pending));
     if (root.matches && root.matches(pending)) formulas.unshift(root);
     formulas.forEach(function (formula) {
+      if (formula.closest("[data-view-switcher-panel][hidden]")) return;
       window.katex.render(formula.textContent, formula, {
         displayMode: formula.dataset.unitMath === "display",
         throwOnError: false,

@@ -17,9 +17,16 @@
 .unit-content__view-header {
   align-items: center;
   display: flex;
+  flex-wrap: wrap;
   gap: var(--space-3);
   justify-content: space-between;
   margin-bottom: var(--space-2);
+}
+
+.unit-content__view-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
 }
 
 .unit-content__view-header > p {

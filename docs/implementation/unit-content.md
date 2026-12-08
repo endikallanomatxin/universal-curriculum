@@ -50,7 +50,9 @@ submitting another value replaces the existing change of the same kind.
 Opening a unit with a pending `update_content` change renders its content panel
 directly as a server-rendered word-and-punctuation diff between the stored
 previous and resulting Markdown. This source diff is the initial view and can
-be switched locally to a rendered diff. Unchanged Markdown blocks appear once;
+be switched locally to the full before or after version, or kept as a diff.
+Each view supports both source and rendered content. Unchanged Markdown blocks
+appear once in the rendered diff;
 changed regions render their previous and proposed versions independently so
 structured content such as formulas and code remains valid in both. The source
 comparison falls back to whole-document replacement for unusually large inputs.

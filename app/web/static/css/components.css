@@ -106,6 +106,14 @@
   transform: translateX(100%);
 }
 
+.view-switcher:has(button:nth-child(3))::before {
+  width: calc((100% - 0.36rem) / 3);
+}
+
+.view-switcher:has(button:nth-child(3)[aria-selected="true"])::before {
+  transform: translateX(200%);
+}
+
 .view-switcher button {
   background: transparent;
   border: 0;

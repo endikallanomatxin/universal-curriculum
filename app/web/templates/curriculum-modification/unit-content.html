@@ -56,13 +56,28 @@
               {{ if .HasContentDiff }}
                 <div class="unit-content__view-header">
                   <p>{{ if $.ViewingAcceptedProposal }}Accepted content changes{{ else }}Proposed content changes{{ end }}</p>
-                  {{ template "view-switcher" (viewSwitcher "Content view" "source" "source" "Source" "rendered" "Rendered") }}
+                  <div class="unit-content__view-actions">
+                    {{ template "view-switcher" (viewSwitcher "Content version" "diff" "before" "Before" "after" "After" "diff" "Diff") }}
+                    {{ template "view-switcher" (viewSwitcher "Content format" "source" "source" "Source" "rendered" "Rendered") }}
+                  </div>
                 </div>
-                <div class="unit-content__body unit-content__body--diff" role="tabpanel" data-view-switcher-panel="source">
+                <div class="unit-content__body unit-content__body--diff" role="tabpanel" data-view-switcher-panel="source diff">
                   {{ renderContentDiff .PreviousContent .Content }}
                 </div>
-                <div class="unit-content__body" role="tabpanel" data-view-switcher-panel="rendered" hidden>
+                <div class="unit-content__body" role="tabpanel" data-view-switcher-panel="rendered diff" hidden>
                   {{ renderRenderedContentDiff .PreviousContent .Content }}
+                </div>
+                <div class="unit-content__body" role="tabpanel" data-view-switcher-panel="source before" hidden>
+                  <pre class="content-diff">{{ .PreviousContent }}</pre>
+                </div>
+                <div class="unit-content__body" role="tabpanel" data-view-switcher-panel="rendered before" hidden>
+                  {{ renderUnitContent .PreviousContent }}
+                </div>
+                <div class="unit-content__body" role="tabpanel" data-view-switcher-panel="source after" hidden>
+                  <pre class="content-diff">{{ .Content }}</pre>
+                </div>
+                <div class="unit-content__body" role="tabpanel" data-view-switcher-panel="rendered after" hidden>
+                  {{ renderUnitContent .Content }}
                 </div>
               {{ else }}
                 <div class="unit-content__body">{{ renderUnitContent .Content }}</div>
