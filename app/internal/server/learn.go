@@ -127,16 +127,18 @@ func (server *Server) learn(writer http.ResponseWriter, request *http.Request) {
 					}
 				}
 			}
-			if data.EditingPath.UserID == userID {
-				data.PathSharing, err = server.learningPathSharing(userID, pathID)
-				if err != nil {
-					log.Printf("load path sharing settings: %v", err)
-					http.Error(writer, "Unable to load sharing settings", http.StatusInternalServerError)
-					return
-				}
-				if data.PathSharing != nil && (data.PathSharing.URL != "" || len(data.PathSharing.Invitations) > 0) {
-					writer.Header().Set("Cache-Control", "private, no-store")
-				}
+			data.PathSharing, err = server.learningPathSharing(userID, pathID)
+			if err != nil {
+				log.Printf("load path sharing settings: %v", err)
+				http.Error(writer, "Unable to load sharing settings", http.StatusInternalServerError)
+				return
+			}
+			if data.PathSharing == nil {
+				http.Error(writer, "Learning path not found", http.StatusNotFound)
+				return
+			}
+			if data.PathSharing.URL != "" || len(data.PathSharing.Invitations) > 0 {
+				writer.Header().Set("Cache-Control", "private, no-store")
 			}
 		}
 		server.render(writer, "learn.html", data)

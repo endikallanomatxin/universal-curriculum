@@ -147,6 +147,14 @@ func TestLearningPathSharingKeepsCopyAndCollaborationSeparate(t *testing.T) {
 		t.Fatal("collaborator should only see copy and unfollow in the editor")
 	}
 
+	for _, page := range []string{followed.Body.String(), editorPage} {
+		if !strings.Contains(page, shareURL) || !strings.Contains(page, "Copy link") ||
+			strings.Contains(page, "Revoke link") || strings.Contains(page, "Create invite link") {
+			t.Fatal("members should be able to copy the read-only link without seeing owner controls")
+		}
+	}
+	request(http.MethodPost, sharing+"revoke-link", editor.ID, nil, http.StatusNotFound)
+
 	concurrent := testutil.OpenConcurrentPostgresDatabase(t, database)
 	other, err := identity.RegisterLocalUser(database, "Fourth learner", "other@example.com", "long-enough-password")
 	if err != nil {
@@ -191,18 +199,24 @@ func TestLearningPathSharingKeepsCopyAndCollaborationSeparate(t *testing.T) {
 		t.Fatal("stale autosave must offer review without updating the editor revision")
 	}
 	request(http.MethodPost, "/learn/paths/"+pathID+"/delete", editor.ID, nil, http.StatusNotFound)
-	request(http.MethodPost, sharing+"revoke-link", owner.ID, nil, http.StatusSeeOther)
-	request(http.MethodGet, shareURL, 0, nil, http.StatusNotFound)
-	paths, err := learning.ListLearningPaths(database, reader.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, listed := range paths {
-		if listed.ID == path.ID && listed.Following {
-			t.Fatal("revoked link retained a follower")
+	sharingPage := request(http.MethodGet, editURL, owner.ID, nil, http.StatusOK).Body.String()
+	for _, text := range []string{"Collaborators", "Followers", "Invite to collaborate", "Read-only link", "Remove Another learner", "Remove Invited learner"} {
+		if !strings.Contains(sharingPage, text) {
+			t.Errorf("sharing page is missing %q", text)
 		}
 	}
+	if strings.Count(sharingPage, "Remove Invited learner") != 1 {
+		t.Fatal("account with both roles should only appear as a collaborator")
+	}
+	request(http.MethodPost, sharing+"revoke-link", owner.ID, nil, http.StatusSeeOther)
+	request(http.MethodGet, shareURL, 0, nil, http.StatusNotFound)
 	request(http.MethodPost, "/learn/paths/follow", reader.ID, followForm, http.StatusNotFound)
+	request(http.MethodGet, pathURL, reader.ID, nil, http.StatusOK)
+	followerForm := url.Values{"member_id": {fmt.Sprint(reader.ID)}}
+	request(http.MethodPost, sharing+"remove-follower", editor.ID, followerForm, http.StatusNotFound)
+	request(http.MethodPost, sharing+"remove-follower", reader.ID, followerForm, http.StatusNotFound)
+	request(http.MethodPost, sharing+"remove-follower", owner.ID, followerForm, http.StatusSeeOther)
+	request(http.MethodGet, pathURL, reader.ID, nil, http.StatusNotFound)
 
 	copyByID := url.Values{"path_id": {pathID}}
 	request(http.MethodPost, "/learn/paths/copy", owner.ID, copyByID, http.StatusNotFound)

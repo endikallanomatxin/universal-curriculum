@@ -356,6 +356,26 @@ a.learning-path-card {
   margin-top: var(--space-2);
 }
 
+.learning-path-sharing .selection-list {
+  margin: 0;
+  padding: 0;
+}
+
+.learning-path-sharing .selection-list__row > .person-mention {
+  flex: 1;
+}
+
+.learning-path-sharing .selection-list__row > form {
+  flex: none;
+  width: auto;
+}
+
+.learning-path-sharing .selection-list__row .person-mention > :last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .learning-path-sharing__create-invite {
   justify-self: end;
 }

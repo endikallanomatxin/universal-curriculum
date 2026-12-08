@@ -13,7 +13,7 @@ import (
 	"universal-curriculum/internal/platform/identity"
 )
 
-type pathCollaboratorView struct {
+type pathMemberView struct {
 	UserID int64
 	Name   string
 }
@@ -26,7 +26,8 @@ type pathInvitationLinkView struct {
 
 type learningPathSharingView struct {
 	URL           string
-	Collaborators []pathCollaboratorView
+	Collaborators []pathMemberView
+	Followers     []pathMemberView
 	Invitations   []pathInvitationLinkView
 }
 
@@ -115,13 +116,21 @@ func (server *Server) learningPathSharing(userID, pathID int64) (*learningPathSh
 			invitation.ExpiresAt.UTC().Format("2 Jan 2006, 15:04 UTC"),
 		})
 	}
-	for _, collaborator := range sharing.CollaboratorIDs {
-		account, err := identity.GetUserByID(server.Database, collaborator)
-		if err != nil {
-			return nil, err
-		}
-		if account != nil {
-			view.Collaborators = append(view.Collaborators, pathCollaboratorView{collaborator, account.DisplayName()})
+	for _, group := range []struct {
+		ids     []int64
+		members *[]pathMemberView
+	}{
+		{sharing.CollaboratorIDs, &view.Collaborators},
+		{sharing.FollowerIDs, &view.Followers},
+	} {
+		for _, id := range group.ids {
+			account, err := identity.GetUserByID(server.Database, id)
+			if err != nil {
+				return nil, err
+			}
+			if account != nil {
+				*group.members = append(*group.members, pathMemberView{id, account.DisplayName()})
+			}
 		}
 	}
 	return view, nil
@@ -152,13 +161,17 @@ func (server *Server) changeLearningPathSharing(writer http.ResponseWriter, requ
 		err = learning.CancelPathInvitation(server.Database, userID, pathID, invitationID)
 	case "leave":
 		err = learning.LeavePathCollaboration(server.Database, userID, pathID)
-	case "remove":
+	case "remove", "remove-follower":
 		memberID, parseErr := parsePositiveID(request.FormValue("member_id"))
 		if parseErr != nil {
-			http.Error(writer, "Invalid collaborator", http.StatusBadRequest)
+			http.Error(writer, "Invalid account", http.StatusBadRequest)
 			return
 		}
-		err = learning.RemovePathCollaborator(server.Database, userID, pathID, memberID)
+		if request.PathValue("action") == "remove-follower" {
+			err = learning.RemovePathFollower(server.Database, userID, pathID, memberID)
+		} else {
+			err = learning.RemovePathCollaborator(server.Database, userID, pathID, memberID)
+		}
 	default:
 		http.NotFound(writer, request)
 		return

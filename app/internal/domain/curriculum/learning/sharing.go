@@ -33,6 +33,7 @@ type PathInvitationPreview struct {
 type PathSharing struct {
 	Token           string
 	CollaboratorIDs []int64
+	FollowerIDs     []int64
 	Invitations     []PathInvitation
 }
 
@@ -57,21 +58,38 @@ func GetSharedLearningPath(database *sql.DB, token string) (*LearningPath, error
 
 func GetPathSharing(database *sql.DB, userID, pathID int64) (*PathSharing, error) {
 	var sharing PathSharing
+	var owner bool
 	err := database.QueryRow(`
-		SELECT COALESCE(share_token, '') FROM learning_paths WHERE id = $1 AND user_id = $2
-	`, pathID, userID).Scan(&sharing.Token)
+		SELECT COALESCE(path.share_token, ''), path.user_id = $2
+		FROM learning_paths path
+		WHERE path.id = $1 AND (
+			path.user_id = $2
+			OR EXISTS (SELECT 1 FROM learning_path_collaborators WHERE path_id = path.id AND user_id = $2)
+			OR EXISTS (SELECT 1 FROM learning_path_followers WHERE path_id = path.id AND user_id = $2)
+		)
+	`, pathID, userID).Scan(&sharing.Token, &owner)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, fmt.Errorf("load learning path sharing: %w", err)
 	}
+	if !owner {
+		return &sharing, nil
+	}
 	rows, err := database.Query(`
 		WITH owned AS (SELECT id FROM learning_paths WHERE id = $1 AND user_id = $2)
-		SELECT collaborator.user_id, NULL::bigint, NULL::text, NULL::timestamptz
+		SELECT collaborator.user_id, NULL::bigint, NULL::text, NULL::timestamptz, true
 		FROM owned JOIN learning_path_collaborators collaborator ON collaborator.path_id = owned.id
 		UNION ALL
-		SELECT NULL, invitation.id, invitation.token, invitation.expires_at
+		SELECT follower.user_id, NULL, NULL, NULL, false
+		FROM owned JOIN learning_path_followers follower ON follower.path_id = owned.id
+		WHERE NOT EXISTS (
+			SELECT 1 FROM learning_path_collaborators collaborator
+			WHERE collaborator.path_id = owned.id AND collaborator.user_id = follower.user_id
+		)
+		UNION ALL
+		SELECT NULL, invitation.id, invitation.token, invitation.expires_at, false
 		FROM owned JOIN learning_path_invitations invitation ON invitation.path_id = owned.id
 		WHERE invitation.expires_at > clock_timestamp()
 		ORDER BY 1, 2
@@ -84,11 +102,14 @@ func GetPathSharing(database *sql.DB, userID, pathID int64) (*PathSharing, error
 		var member, id sql.NullInt64
 		var token sql.NullString
 		var expiry sql.NullTime
-		if err := rows.Scan(&member, &id, &token, &expiry); err != nil {
+		var collaborator bool
+		if err := rows.Scan(&member, &id, &token, &expiry, &collaborator); err != nil {
 			return nil, fmt.Errorf("scan learning path sharing: %w", err)
 		}
-		if member.Valid {
+		if member.Valid && collaborator {
 			sharing.CollaboratorIDs = append(sharing.CollaboratorIDs, member.Int64)
+		} else if member.Valid {
+			sharing.FollowerIDs = append(sharing.FollowerIDs, member.Int64)
 		}
 		if id.Valid {
 			sharing.Invitations = append(sharing.Invitations, PathInvitation{id.Int64, token.String, expiry.Time})
@@ -98,24 +119,16 @@ func GetPathSharing(database *sql.DB, userID, pathID int64) (*PathSharing, error
 }
 
 func SetLearningPathLink(database *sql.DB, userID, pathID int64, enabled bool) error {
-	if !enabled {
-		return withPathMembership(database, pathID, func(tx *sql.Tx, owner int64) error {
-			if owner != userID {
-				return ErrLearningPathNotFound
-			}
-			if _, err := tx.Exec(`UPDATE learning_paths SET share_token = NULL WHERE id = $1`, pathID); err != nil {
-				return err
-			}
-			_, err := tx.Exec(`DELETE FROM learning_path_followers WHERE path_id = $1`, pathID)
+	var token any
+	if enabled {
+		value, err := newPathToken()
+		if err != nil {
 			return err
-		})
-	}
-	token, err := newPathToken()
-	if err != nil {
-		return err
+		}
+		token = value
 	}
 	result, err := database.Exec(`
-		UPDATE learning_paths SET share_token = COALESCE(share_token, $3)
+		UPDATE learning_paths SET share_token = CASE WHEN $3::text IS NULL THEN NULL ELSE COALESCE(share_token, $3) END
 		WHERE id = $1 AND user_id = $2
 	`, pathID, userID, token)
 	return requirePathMutation(result, err, ErrLearningPathNotFound)
@@ -254,11 +267,25 @@ func LeavePathCollaboration(database *sql.DB, userID, pathID int64) error {
 
 func RemovePathCollaborator(database *sql.DB, actorID, pathID, memberID int64) error {
 	return withPathMembership(database, pathID, func(tx *sql.Tx, owner int64) error {
-		if actorID != owner && actorID != memberID {
+		if actorID != owner {
 			return ErrLearningPathNotFound
 		}
 		result, err := tx.Exec(`DELETE FROM learning_path_collaborators WHERE path_id = $1 AND user_id = $2`, pathID, memberID)
-		return requirePathMutation(result, err, ErrLearningPathInviteNotFound)
+		if err := requirePathMutation(result, err, ErrLearningPathNotFound); err != nil {
+			return err
+		}
+		_, err = tx.Exec(`DELETE FROM learning_path_followers WHERE path_id = $1 AND user_id = $2`, pathID, memberID)
+		return err
+	})
+}
+
+func RemovePathFollower(database *sql.DB, actorID, pathID, memberID int64) error {
+	return withPathMembership(database, pathID, func(tx *sql.Tx, owner int64) error {
+		if actorID != owner {
+			return ErrLearningPathNotFound
+		}
+		result, err := tx.Exec(`DELETE FROM learning_path_followers WHERE path_id = $1 AND user_id = $2`, pathID, memberID)
+		return requirePathMutation(result, err, ErrLearningPathNotFound)
 	})
 }
 

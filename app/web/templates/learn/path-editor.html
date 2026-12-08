@@ -95,7 +95,7 @@
                 {{ if eq .EditingPath.UserID .User.ID }}
                 <form action="/learn/paths/{{ .EditingPath.ID }}/delete" method="post" data-learning-path-delete-form onsubmit="return confirm('Delete this learning path?')">
                   <input type="hidden" name="csrf_token" value="{{ .CSRFToken }}">
-                  <button class="button button--solid button--compact button--destructive" type="submit"><span class="material-symbols-rounded" aria-hidden="true">delete</span>Delete path</button>
+                  <button class="button button--solid button--destructive" type="submit"><span class="material-symbols-rounded" aria-hidden="true">delete</span>Delete path</button>
                 </form>
                 {{ else }}
                 {{ if not .EditingPath.CanEdit }}

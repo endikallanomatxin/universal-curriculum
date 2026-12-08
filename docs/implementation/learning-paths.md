@@ -81,5 +81,7 @@ Sharing controls are available in Learn.
 Following a read-only link stores a membership in the follower's path list.
 Combined paths include these targets. Following grants read access and
 permission to copy published targets, while editing checks owner or collaborator
-access. Following and revocation serialize on the path row, and revocation
-removes its follower records atomically.
+access. Following and revocation serialize on the path row. Revocation
+invalidates the URL and preserves existing follower records. Owners manage
+followers and collaborators separately. Removing a collaborator clears both
+memberships in the same transaction.
