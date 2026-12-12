@@ -33,7 +33,7 @@ type curriculumDependencyKey struct {
 
 type curriculumProposalValidationState struct {
 	units               map[int64]curriculumgraph.Unit
-	dependencies        map[curriculumDependencyKey]struct{}
+	dependents          map[int64]map[int64]bool
 	createdUnits        map[int64]bool
 	renamedUnits        map[int64]bool
 	contentUpdatedUnits map[int64]bool
@@ -44,6 +44,16 @@ type curriculumProposalValidationState struct {
 }
 
 func validateCurriculumProposal(base *curriculumgraph.CurriculumGraph, proposal *CurriculumProposal) error {
+	return validateProposalGraph(base, proposal, true)
+}
+
+// Rebase reads only documents needed for comparisons. Submission still
+// verifies the complete base, including all published documents.
+func validateRebaseCandidate(base *curriculumgraph.CurriculumGraph, proposal *CurriculumProposal) error {
+	return validateProposalGraph(base, proposal, false)
+}
+
+func validateProposalGraph(base *curriculumgraph.CurriculumGraph, proposal *CurriculumProposal, fullContent bool) error {
 	if base == nil {
 		return invalidProposal("the base curriculum is unavailable")
 	}
@@ -52,7 +62,7 @@ func validateCurriculumProposal(base *curriculumgraph.CurriculumGraph, proposal 
 	}
 	state := &curriculumProposalValidationState{
 		units:               make(map[int64]curriculumgraph.Unit, len(base.Units)),
-		dependencies:        make(map[curriculumDependencyKey]struct{}, len(base.Dependencies)),
+		dependents:          make(map[int64]map[int64]bool, len(base.Units)),
 		createdUnits:        make(map[int64]bool),
 		renamedUnits:        make(map[int64]bool),
 		contentUpdatedUnits: make(map[int64]bool),
@@ -62,7 +72,7 @@ func validateCurriculumProposal(base *curriculumgraph.CurriculumGraph, proposal 
 		recognitions:        make(map[string]bool),
 	}
 	for _, unit := range base.Units {
-		if unit.ID <= 0 || !validCurriculumText(unit.Name) || !validCurriculumText(unit.Content) {
+		if unit.ID <= 0 || !validCurriculumText(unit.Name) || (fullContent && !validCurriculumText(unit.Content)) {
 			return invalidProposal("the base curriculum contains an invalid unit")
 		}
 		if _, exists := state.units[unit.ID]; exists {
@@ -82,13 +92,13 @@ func validateCurriculumProposal(base *curriculumgraph.CurriculumGraph, proposal 
 		if _, exists := state.units[dependency.PrerequisiteID]; !exists {
 			return invalidProposal("the base curriculum contains a dependency with a missing prerequisite")
 		}
-		if _, exists := state.dependencies[key]; exists {
+		if state.dependents[key.prerequisiteID][key.unitID] {
 			return invalidProposal("the base curriculum contains a duplicate dependency")
 		}
-		if state.dependencyCreatesCycle(key) {
-			return invalidProposal("the base curriculum contains a dependency cycle")
-		}
-		state.dependencies[key] = struct{}{}
+		state.link(key)
+	}
+	if state.hasCycle() {
+		return invalidProposal("the base curriculum contains a dependency cycle")
 	}
 
 	seenChangeIDs := make(map[int64]bool, len(proposal.Changes))
@@ -289,6 +299,9 @@ func (state *curriculumProposalValidationState) updateUnitContent(change Curricu
 	if !validCurriculumText(change.UnitContent) {
 		return invalidChange(change, "the unit content is empty or not normalized")
 	}
+	if !validCurriculumText(unit.Content) {
+		return invalidProposal("the base curriculum contains an invalid unit")
+	}
 	if change.UnitContent == unit.Content {
 		return invalidChange(change, "the content update has no effect")
 	}
@@ -312,15 +325,15 @@ func (state *curriculumProposalValidationState) deleteUnit(change CurriculumProp
 	if state.renamedUnits[change.UnitID] || state.contentUpdatedUnits[change.UnitID] {
 		return invalidChange(change, "changes superseded by the unit deletion must be omitted")
 	}
-	for dependency := range state.dependencies {
-		if dependency.prerequisiteID == change.UnitID {
-			return invalidChange(change, "another unit still depends on the unit being deleted")
-		}
-		if dependency.unitID == change.UnitID {
-			if state.changedDependencies[dependency] {
+	if len(state.dependents[change.UnitID]) != 0 {
+		return invalidChange(change, "another unit still depends on the unit being deleted")
+	}
+	for prerequisiteID, dependents := range state.dependents {
+		if dependents[change.UnitID] {
+			if state.changedDependencies[curriculumDependencyKey{change.UnitID, prerequisiteID}] {
 				return invalidChange(change, "dependency changes superseded by the unit deletion must be omitted")
 			}
-			delete(state.dependencies, dependency)
+			delete(dependents, change.UnitID)
 		}
 	}
 	delete(state.units, change.UnitID)
@@ -333,13 +346,13 @@ func (state *curriculumProposalValidationState) addDependency(change CurriculumP
 	if err != nil {
 		return err
 	}
-	if _, exists := state.dependencies[key]; exists {
+	if state.dependents[key.prerequisiteID][key.unitID] {
 		return invalidChange(change, "the dependency already exists")
 	}
 	if state.dependencyCreatesCycle(key) {
 		return invalidChange(change, "the dependency creates a cycle")
 	}
-	state.dependencies[key] = struct{}{}
+	state.link(key)
 	state.changedDependencies[key] = true
 	return nil
 }
@@ -349,10 +362,10 @@ func (state *curriculumProposalValidationState) removeDependency(change Curricul
 	if err != nil {
 		return err
 	}
-	if _, exists := state.dependencies[key]; !exists {
+	if !state.dependents[key.prerequisiteID][key.unitID] {
 		return invalidChange(change, "the dependency does not exist")
 	}
-	delete(state.dependencies, key)
+	delete(state.dependents[key.prerequisiteID], key.unitID)
 	state.changedDependencies[key] = true
 	return nil
 }
@@ -377,12 +390,40 @@ func (state *curriculumProposalValidationState) validateDependencyChange(change 
 	return key, nil
 }
 
-func (state *curriculumProposalValidationState) dependencyCreatesCycle(candidate curriculumDependencyKey) bool {
-	dependents := make(map[int64][]int64, len(state.dependencies)+1)
-	for dependency := range state.dependencies {
-		dependents[dependency.prerequisiteID] = append(dependents[dependency.prerequisiteID], dependency.unitID)
+func (state *curriculumProposalValidationState) link(key curriculumDependencyKey) {
+	if state.dependents[key.prerequisiteID] == nil {
+		state.dependents[key.prerequisiteID] = make(map[int64]bool)
 	}
-	dependents[candidate.prerequisiteID] = append(dependents[candidate.prerequisiteID], candidate.unitID)
+	state.dependents[key.prerequisiteID][key.unitID] = true
+}
+
+// Check the whole base in one topological pass. Proposed edges are checked
+// individually so a cycle can still be attributed to the change that closes it.
+func (state *curriculumProposalValidationState) hasCycle() bool {
+	remaining := make(map[int64]int, len(state.units))
+	for _, dependents := range state.dependents {
+		for id := range dependents {
+			remaining[id]++
+		}
+	}
+	var ready []int64
+	for id := range state.units {
+		if remaining[id] == 0 {
+			ready = append(ready, id)
+		}
+	}
+	for i := 0; i < len(ready); i++ {
+		for id := range state.dependents[ready[i]] {
+			remaining[id]--
+			if remaining[id] == 0 {
+				ready = append(ready, id)
+			}
+		}
+	}
+	return len(ready) != len(state.units)
+}
+
+func (state *curriculumProposalValidationState) dependencyCreatesCycle(candidate curriculumDependencyKey) bool {
 	pending := []int64{candidate.unitID}
 	visited := make(map[int64]bool)
 	for len(pending) > 0 {
@@ -395,7 +436,9 @@ func (state *curriculumProposalValidationState) dependencyCreatesCycle(candidate
 			continue
 		}
 		visited[current] = true
-		pending = append(pending, dependents[current]...)
+		for id := range state.dependents[current] {
+			pending = append(pending, id)
+		}
 	}
 	return false
 }

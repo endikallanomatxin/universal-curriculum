@@ -253,3 +253,32 @@ func validationTestGraph() *curriculumgraph.CurriculumGraph {
 		}},
 	}
 }
+
+func TestValidateCurriculumProposalRejectsDisconnectedBaseCycle(t *testing.T) {
+	base := validationTestGraph()
+	base.Dependencies = append(base.Dependencies, curriculumgraph.UnitDependency{UnitID: 1, PrerequisiteID: 2})
+	proposal := &CurriculumProposal{Changes: []CurriculumProposalChange{{ID: 10, Kind: "rename_unit", UnitID: 3, UnitName: "Plane geometry"}}}
+	var validation *ProposalValidationError
+	if err := validateCurriculumProposal(base, proposal); !errors.As(err, &validation) || validation.ChangeID != 0 {
+		t.Fatalf("want invalid base graph, got %v", err)
+	}
+}
+
+func BenchmarkValidateCurriculumProposal(b *testing.B) {
+	base := &curriculumgraph.CurriculumGraph{}
+	for id := int64(1); id <= 1800; id++ {
+		base.Units = append(base.Units, curriculumgraph.Unit{ID: id, Name: "Unit", Content: "Document"})
+		if id >= 6 {
+			base.Dependencies = append(base.Dependencies,
+				curriculumgraph.UnitDependency{UnitID: id, PrerequisiteID: id / 2},
+				curriculumgraph.UnitDependency{UnitID: id, PrerequisiteID: id / 3})
+		}
+	}
+	proposal := &CurriculumProposal{Changes: []CurriculumProposalChange{{ID: 1, Kind: "rename_unit", UnitID: 1, UnitName: "Foundations"}}}
+	b.ReportAllocs()
+	for b.Loop() {
+		if err := validateCurriculumProposal(base, proposal); err != nil {
+			b.Fatal(err)
+		}
+	}
+}

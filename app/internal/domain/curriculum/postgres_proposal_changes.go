@@ -7,15 +7,17 @@ import (
 	curriculumgraph "universal-curriculum/internal/domain/curriculum/graph"
 
 	pgdatabase "universal-curriculum/internal/infrastructure/database"
+
+	"github.com/lib/pq"
 )
 
-func listCurriculumProposalChanges(q pgdatabase.QueryExecutor, proposalID int64) ([]CurriculumProposalChange, error) {
+func listCurriculumProposalChanges(q pgdatabase.QueryExecutor, proposalIDs []int64) ([]CurriculumProposalChange, error) {
 	rows, err := q.Query(`
 		SELECT id, proposal_id, kind, unit_id,
 		       COALESCE(unit_name, ''), COALESCE(unit_content, ''),
 		       prerequisite_id
 		FROM curriculum_proposal_change_details
-		WHERE proposal_id = $1
+		WHERE proposal_id = ANY($1)
 		ORDER BY CASE kind
 		             WHEN 'create_unit' THEN 1
 		             WHEN 'rename_unit' THEN 2
@@ -28,7 +30,7 @@ func listCurriculumProposalChanges(q pgdatabase.QueryExecutor, proposalID int64)
 		         unit_id NULLS LAST,
 		         prerequisite_id NULLS LAST,
 		         id
-	`, proposalID)
+	`, pq.Array(proposalIDs))
 	if err != nil {
 		return nil, fmt.Errorf("list curriculum proposal changes: %w", err)
 	}
@@ -60,7 +62,7 @@ func listCurriculumProposalChanges(q pgdatabase.QueryExecutor, proposalID int64)
 	if err := rows.Close(); err != nil {
 		return nil, fmt.Errorf("close curriculum proposal changes: %w", err)
 	}
-	if err := loadCurriculumRecognitionMembers(q, proposalID, changes); err != nil {
+	if err := loadCurriculumRecognitionMembers(q, proposalIDs, changes); err != nil {
 		return nil, err
 	}
 	return changes, nil
@@ -143,7 +145,7 @@ func insertCurriculumProposalChangeDetail(q pgdatabase.QueryExecutor, change *Cu
 
 func loadCurriculumRecognitionMembers(
 	q pgdatabase.QueryExecutor,
-	proposalID int64,
+	proposalIDs []int64,
 	changes []CurriculumProposalChange,
 ) error {
 	changeIndexes := make(map[int64]int)
@@ -169,9 +171,9 @@ func loadCurriculumRecognitionMembers(
 		JOIN curriculum_recognitions recognition ON recognition.change_id = member.recognition_change_id
 		JOIN curriculum_proposal_changes change ON change.id = recognition.change_id
 		LEFT JOIN units unit ON unit.id = member.unit_id
-		WHERE change.proposal_id = $1
+		WHERE change.proposal_id = ANY($1)
 		ORDER BY member.recognition_change_id, member.role, lower(COALESCE(unit.name, creation.name)), member.unit_id
-	`, proposalID)
+	`, pq.Array(proposalIDs))
 	if err != nil {
 		return fmt.Errorf("list curriculum recognition members: %w", err)
 	}

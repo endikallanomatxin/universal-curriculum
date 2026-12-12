@@ -82,6 +82,15 @@ the next mutation or publication. Proposal lists report current or outdated
 state without calculating a complete plan for every draft; the full plan is
 loaded only for the opened draft.
 
+The editor reads the selected proposal, published graph and rebase plan in
+one read-only repeatable-read transaction. A recursive query follows the
+accepted lineage through the draft base. Batch queries fetch the changes
+and recognition members for that lineage. The planner loads published
+documents for renamed and edited units to compare versions and show conflicts.
+Submission checks all published documents. Both paths check the base graph
+for cycles in one topological pass and reuse the dependency index when
+checking proposed edges individually.
+
 An overlapping draft remains unchanged on its historical base. Its workspace
 shows the accepted proposals responsible for each overlap and asks the author
 to resolve every conflicting draft change. Content conflicts use one editable
@@ -109,11 +118,16 @@ and deletion are terminal draft actions and therefore remain at the end of the
 full proposal workspace rather than alongside frequently edited metadata.
 
 The workspace builds navigation, proposal previews and graph diffs from unit
-summaries and dependencies. Unit Markdown is loaded only when its document is
-opened. Current content comes from the published projection; proposal content
+summaries and dependencies. Opening a document loads the selected unit.
+Current content comes from the published projection; proposal content
 is resolved over its frozen base; and historical content follows the accepted
 lineage while replaying only changes for the requested unit. A content update
 loads that same focused base unit to produce its previous-content diff.
+
+Editor renders taking at least 500 ms emit a `slow curriculum editor` log
+entry with phase durations and graph size. The snapshot duration includes
+rebase planning. The graph duration includes historical reconstruction and
+layout. Render time includes writing the response.
 
 Dependency and recognition pickers do not embed the curriculum catalog in the
 workspace HTML. Debounced HTMX searches return at most 20 name matches. Searches

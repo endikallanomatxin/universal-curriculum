@@ -104,7 +104,7 @@ func PlanCurriculumProposalRebase(
 	if sameOptionalID(proposal.BaseProposalID, currentProposalID) {
 		return currentCurriculumProposalRebasePlan(currentProposalID), nil
 	}
-	graph, err := curriculumgraph.GetCurriculumGraphWithContent(q)
+	graph, err := curriculumgraph.GetCurriculumGraph(q)
 	if err != nil {
 		return nil, err
 	}
@@ -127,7 +127,7 @@ func TryAutoRebaseCurriculumProposal(
 	if sameOptionalID(proposal.BaseProposalID, currentProposalID) {
 		return currentCurriculumProposalRebasePlan(currentProposalID), nil
 	}
-	graph, err := curriculumgraph.GetCurriculumGraphWithContent(tx)
+	graph, err := curriculumgraph.GetCurriculumGraph(tx)
 	if err != nil {
 		return nil, err
 	}
@@ -200,7 +200,7 @@ func ResolveCurriculumProposalRebase(
 	if sameOptionalID(proposal.BaseProposalID, currentProposalID) {
 		return nil
 	}
-	graph, err := curriculumgraph.GetCurriculumGraphWithContent(tx)
+	graph, err := curriculumgraph.GetCurriculumGraph(tx)
 	if err != nil {
 		return err
 	}
@@ -251,7 +251,7 @@ func ResolveCurriculumProposalRebase(
 	candidate.Changes = retained
 	normalizeProposalForRebase(&candidate, graph)
 	if len(candidate.Changes) > 0 {
-		if err := validateCurriculumProposal(graph, &candidate); err != nil {
+		if err := validateRebaseCandidate(graph, &candidate); err != nil {
 			return err
 		}
 	}
@@ -331,17 +331,21 @@ func planCurriculumProposalRebase(
 	if sameOptionalID(proposal.BaseProposalID, currentProposalID) {
 		return plan, nil
 	}
-	accepted, err := acceptedCurriculumProposalsSince(ctx, q, proposal.BaseProposalID, currentProposalID)
+	var ids []int64
+	for _, change := range proposal.Changes {
+		if change.Kind == "update_content" || change.Kind == "rename_unit" {
+			ids = append(ids, change.UnitID)
+		}
+	}
+	if err := curriculumgraph.LoadUnitDetails(pgdatabase.WithContext(ctx, q), currentGraph, ids); err != nil {
+		return nil, err
+	}
+	accepted, base, err := acceptedCurriculumProposalsSince(ctx, q, proposal.BaseProposalID, currentProposalID)
 	if err != nil {
 		return nil, err
 	}
 	plan.AcceptedProposals = accepted
-	if proposal.BaseProposalID != nil {
-		plan.BaseProposal, err = GetCurriculumProposal(pgdatabase.WithContext(ctx, q), *proposal.BaseProposalID)
-		if err != nil {
-			return nil, err
-		}
-	}
+	plan.BaseProposal = base
 	upstreamTouches := make(map[int64][]int)
 	for proposalIndex, acceptedProposal := range accepted {
 		for _, change := range acceptedProposal.Changes {
@@ -400,7 +404,7 @@ func planCurriculumProposalRebase(
 			plan.Status = ProposalRebaseAutomatic
 			return plan, nil
 		}
-		if err := validateCurriculumProposal(currentGraph, proposal); err == nil {
+		if err := validateRebaseCandidate(currentGraph, proposal); err == nil {
 			plan.Status = ProposalRebaseAutomatic
 			return plan, nil
 		} else {
@@ -425,33 +429,30 @@ func acceptedCurriculumProposalsSince(
 	ctx context.Context,
 	q *sql.Tx,
 	baseProposalID, currentProposalID *int64,
-) ([]CurriculumProposal, error) {
-	if currentProposalID == nil {
-		if baseProposalID == nil {
-			return nil, nil
-		}
-		return nil, ErrProposalOutdated
+) ([]CurriculumProposal, *CurriculumProposal, error) {
+	proposals, err := loadAcceptedLineage(pgdatabase.WithContext(ctx, q), currentProposalID, baseProposalID)
+	if err != nil {
+		return nil, nil, err
 	}
-	cursor := currentProposalID
-	visited := make(map[int64]bool)
 	var reverse []CurriculumProposal
-	for !sameOptionalID(cursor, baseProposalID) {
-		if cursor == nil || visited[*cursor] {
-			return nil, ErrProposalOutdated
+	for cursor := currentProposalID; cursor != nil; {
+		proposal := proposals[*cursor]
+		if proposal == nil {
+			return nil, nil, ErrProposalOutdated
 		}
-		visited[*cursor] = true
-		proposal, err := GetCurriculumProposal(pgdatabase.WithContext(ctx, q), *cursor)
-		if err != nil {
-			return nil, err
-		}
-		if proposal == nil || proposal.Status != "accepted" {
-			return nil, ErrProposalOutdated
+		delete(proposals, *cursor)
+		if sameOptionalID(cursor, baseProposalID) {
+			slices.Reverse(reverse)
+			return reverse, proposal, nil
 		}
 		reverse = append(reverse, *proposal)
 		cursor = proposal.BaseProposalID
 	}
+	if baseProposalID != nil {
+		return nil, nil, ErrProposalOutdated
+	}
 	slices.Reverse(reverse)
-	return reverse, nil
+	return reverse, nil, nil
 }
 
 func curriculumChangeUnitIDs(change CurriculumProposalChange) []int64 {

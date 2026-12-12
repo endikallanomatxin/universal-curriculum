@@ -8,6 +8,8 @@ import (
 	"strings"
 
 	pgdatabase "universal-curriculum/internal/infrastructure/database"
+
+	"github.com/lib/pq"
 )
 
 func GetCurriculumGraph(database pgdatabase.QueryExecutor) (*CurriculumGraph, error) {
@@ -34,14 +36,18 @@ func getCurriculumSnapshot(database pgdatabase.QueryExecutor, includeContent boo
 	if includeContent {
 		contentColumns = "unit.content, unit.created_at, unit.updated_at"
 	}
+	// Bound the singleton before joining. Without statistics PostgreSQL can
+	// estimate millions of rows here and JIT-compile a small graph read.
 	rows, err := database.Query(`
 		SELECT state.proposal_id, unit.id, unit.name, ` + contentColumns + `,
 		       prerequisite.id, prerequisite.name
-		FROM curriculum_projection_state state
+		FROM (
+			SELECT proposal_id FROM curriculum_projection_state
+			WHERE singleton = TRUE LIMIT 1
+		) state
 		LEFT JOIN units unit ON TRUE
 		LEFT JOIN unit_dependencies dependency ON dependency.unit_id = unit.id
 		LEFT JOIN units prerequisite ON prerequisite.id = dependency.prerequisite_id
-		WHERE state.singleton = TRUE
 		ORDER BY lower(unit.name), unit.id, lower(prerequisite.name), prerequisite.id
 	`)
 	if err != nil {
@@ -223,4 +229,34 @@ func searchCurriculumUnitNames(
 		return nil, fmt.Errorf("iterate curriculum unit name search: %w", err)
 	}
 	return units, nil
+}
+
+// LoadUnitDetails fills only the requested published documents. Callers must
+// hold the projection lock or read both queries in one repeatable snapshot.
+func LoadUnitDetails(q pgdatabase.QueryExecutor, graph *CurriculumGraph, ids []int64) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	rows, err := q.Query("SELECT id, content, created_at, updated_at FROM units WHERE id = ANY($1)", pq.Array(ids))
+	if err != nil {
+		return fmt.Errorf("read unit details: %w", err)
+	}
+	defer rows.Close()
+	units := make(map[int64]*Unit, len(graph.Units))
+	for i := range graph.Units {
+		units[graph.Units[i].ID] = &graph.Units[i]
+	}
+	for rows.Next() {
+		var u Unit
+		if err := rows.Scan(&u.ID, &u.Content, &u.CreatedAt, &u.UpdatedAt); err != nil {
+			return fmt.Errorf("scan unit details: %w", err)
+		}
+		if target := units[u.ID]; target != nil {
+			target.Content, target.CreatedAt, target.UpdatedAt = u.Content, u.CreatedAt, u.UpdatedAt
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("iterate unit details: %w", err)
+	}
+	return nil
 }
