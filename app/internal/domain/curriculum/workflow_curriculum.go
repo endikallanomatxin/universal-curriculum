@@ -674,7 +674,7 @@ func beginDraftMutation(
 	if sameOptionalID(proposal.BaseProposalID, currentProposalID) {
 		return tx, proposal, nil
 	}
-	graph, err := curriculumgraph.GetCurriculumGraphWithContent(tx)
+	graph, err := curriculumgraph.GetCurriculumGraph(tx)
 	if err != nil {
 		return fail(err)
 	}

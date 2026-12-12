@@ -117,19 +117,7 @@
         preview.textContent = title;
       });
       const panel = form.closest("[data-panel-breadcrumb]");
-      const breadcrumbTitle = form.querySelector(".pane-breadcrumb__title");
-      const breadcrumb = "Working on " + title;
-      if (panel) panel.dataset.panelBreadcrumb = breadcrumb;
-      if (breadcrumbTitle) breadcrumbTitle.textContent = breadcrumb;
-      const workspace = panel && panel.parentElement;
-      const trail = workspace && workspace.querySelector(":scope > [data-mobile-panel-breadcrumbs]");
-      if (trail) {
-        const panels = Array.from(workspace.children).filter(function (candidate) {
-          return candidate.matches("[data-layout-panel][data-panel-breadcrumb]") && !candidate.hidden;
-        });
-        const index = panels.indexOf(panel);
-        if (index >= 0 && trail.children[index]) trail.children[index].textContent = breadcrumb;
-      }
+      if (panel) panel.dataset.panelBreadcrumb = "Working on " + title;
     }
     if (field.matches("[data-proposal-rationale-input]")) {
       document.querySelectorAll('[data-proposal-rationale-preview="' + CSS.escape(proposalID) + '"]').forEach(function (preview) {

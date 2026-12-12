@@ -51,11 +51,7 @@ func CreateDraftCurriculumProposal(q pgdatabase.QueryExecutor, proposal *Curricu
 	return nil
 }
 
-func GetCurriculumProposal(q pgdatabase.QueryExecutor, proposalID int64) (*CurriculumProposal, error) {
-	var proposal CurriculumProposal
-	var baseProposalID sql.NullInt64
-	var acceptedAt, submittedAt, decidedAt sql.NullTime
-	err := q.QueryRow(`
+const proposalDetailsSQL = `
 		SELECT proposal.id, authors.ids, authors.names,
 		       proposal.title, proposal.rationale, proposal.status, proposal.base_proposal_id,
 		       proposal.created_at, proposal.accepted_at, proposal.submitted_at,
@@ -68,36 +64,79 @@ func GetCurriculumProposal(q pgdatabase.QueryExecutor, proposalID int64) (*Curri
 			JOIN users ON users.id = user_id
 			WHERE proposal_id = proposal.id
 		) authors ON TRUE
-		WHERE proposal.id = $1
-	`, proposalID).Scan(
-		&proposal.ID, pq.Array(&proposal.AuthorIDs), &proposal.AuthorName, &proposal.Title,
-		&proposal.Rationale, &proposal.Status, &baseProposalID,
-		&proposal.CreatedAt, &acceptedAt, &submittedAt, &decidedAt,
-	)
+`
+
+func GetCurriculumProposal(q pgdatabase.QueryExecutor, proposalID int64) (*CurriculumProposal, error) {
+	row := q.QueryRow(proposalDetailsSQL+` WHERE proposal.id = $1`, proposalID)
+	proposal, err := scanProposalDetails(row)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, fmt.Errorf("get curriculum proposal: %w", err)
 	}
-	if baseProposalID.Valid {
-		proposal.BaseProposalID = &baseProposalID.Int64
-	}
-	if acceptedAt.Valid {
-		proposal.AcceptedAt = &acceptedAt.Time
-	}
-	if submittedAt.Valid {
-		proposal.SubmittedAt = &submittedAt.Time
-	}
-	if decidedAt.Valid {
-		proposal.DecidedAt = &decidedAt.Time
-	}
-	changes, err := listCurriculumProposalChanges(q, proposal.ID)
+	proposal.Changes, err = listCurriculumProposalChanges(q, []int64{proposalID})
 	if err != nil {
 		return nil, err
 	}
-	proposal.Changes = changes
+	return proposal, nil
+}
+
+func scanProposalDetails(row interface{ Scan(...any) error }) (*CurriculumProposal, error) {
+	var proposal CurriculumProposal
+	err := row.Scan(
+		&proposal.ID, pq.Array(&proposal.AuthorIDs), &proposal.AuthorName, &proposal.Title,
+		&proposal.Rationale, &proposal.Status, &proposal.BaseProposalID,
+		&proposal.CreatedAt, &proposal.AcceptedAt, &proposal.SubmittedAt, &proposal.DecidedAt,
+	)
+	if err != nil {
+		return nil, err
+	}
 	return &proposal, nil
+}
+
+// Include the base for the review pane. UNION bounds traversal even if the
+// lineage is malformed. The caller verifies the chain reaches the requested base.
+func loadAcceptedLineage(q pgdatabase.QueryExecutor, currentID, baseID *int64) (map[int64]*CurriculumProposal, error) {
+	rows, err := q.Query(`
+		WITH RECURSIVE lineage(id, base_proposal_id) AS (
+			SELECT id, base_proposal_id FROM curriculum_proposals
+			WHERE id = $1 AND status = 'accepted'
+			UNION
+			SELECT p.id, p.base_proposal_id FROM curriculum_proposals p
+			JOIN lineage l ON p.id = l.base_proposal_id
+			WHERE l.id IS DISTINCT FROM $2::bigint AND p.status = 'accepted'
+		)
+	`+proposalDetailsSQL+` JOIN lineage ON lineage.id = proposal.id`, currentID, baseID)
+	if err != nil {
+		return nil, fmt.Errorf("load accepted lineage: %w", err)
+	}
+	defer rows.Close()
+	proposals := make(map[int64]*CurriculumProposal)
+	var ids []int64
+	for rows.Next() {
+		p, err := scanProposalDetails(rows)
+		if err != nil {
+			return nil, fmt.Errorf("scan accepted proposal: %w", err)
+		}
+		proposals[p.ID] = p
+		ids = append(ids, p.ID)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate accepted lineage: %w", err)
+	}
+	if len(ids) == 0 {
+		return nil, ErrProposalOutdated
+	}
+	changes, err := listCurriculumProposalChanges(q, ids)
+	if err != nil {
+		return nil, err
+	}
+	for _, change := range changes {
+		p := proposals[change.ProposalID]
+		p.Changes = append(p.Changes, change)
+	}
+	return proposals, nil
 }
 
 func GetCurriculumUnitAtProposal(

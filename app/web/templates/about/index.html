@@ -1,10 +1,9 @@
 {{ define "about-index-pane" -}}
-      <section class="ui-pane about-index-pane" aria-labelledby="about-title" data-layout-panel data-panel-modes="collapsed:0 breadcrumb:4 mobile:20 content:24 wide:28" data-panel-required-mode="mobile" data-panel-fill data-panel-breadcrumb="About" data-panel-breadcrumb-url="/about">
-        <div class="ui-pane__inner about-index pane-breadcrumb" data-pane-content-width="narrow">
+      <section class="ui-pane about-index-pane" aria-labelledby="about-title" data-layout-panel data-panel-modes="collapsed:0 breadcrumb mobile:20 content:24 wide:28" data-panel-required-mode="mobile" data-panel-fill data-panel-breadcrumb="About" data-panel-breadcrumb-url="/about">
+        <div class="ui-pane__inner about-index" data-pane-content-width="narrow">
           <header class="about-index__header pane-breadcrumb__header">
             <div>
               <h1 id="about-title">About</h1>
-              <a class="pane-breadcrumb__title" href="/about" {{ template "shell-link-attributes" "/about" }}>About</a>
             </div>
           </header>
           <p class="about-index__introduction">Universal Curriculum is a platform for the collaborative development of a free, publicly accessible curriculum.</p>

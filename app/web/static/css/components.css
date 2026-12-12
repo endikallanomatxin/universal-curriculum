@@ -395,8 +395,9 @@
   background: color-mix(in srgb, var(--color-surface) 65%, transparent);
 }
 
-.unit-search__results button.is-filtered {
-  display: none;
+.search-control__results [aria-selected="true"] {
+  background: color-mix(in srgb, var(--color-ink) 10%, var(--color-surface));
+  box-shadow: inset 3px 0 var(--color-ink-strong);
 }
 
 .unit-search__results span,

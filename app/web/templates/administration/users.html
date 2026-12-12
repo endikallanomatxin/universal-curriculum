@@ -1,8 +1,8 @@
 {{ define "user-administration-pane" -}}
-<section class="ui-pane administration-users-pane" aria-labelledby="user-administration-title" data-nested-panel data-panel-motion="horizontal" data-layout-panel data-panel-modes="collapsed:0 breadcrumb:4 mobile:20 content:28 wide:34" data-panel-required-mode="content" data-panel-fill data-panel-breadcrumb="Users" data-panel-breadcrumb-url="/admin/users">
-  <div class="ui-pane__inner nested-panel pane-breadcrumb" data-pane-content-width="standard">
+<section class="ui-pane administration-users-pane" aria-labelledby="user-administration-title" data-nested-panel data-panel-motion="horizontal" data-layout-panel data-panel-modes="collapsed:0 breadcrumb mobile:20 content:28 wide:34" data-panel-required-mode="content" data-panel-fill data-panel-breadcrumb="Users" data-panel-breadcrumb-url="/admin/users">
+  <div class="ui-pane__inner nested-panel" data-pane-content-width="standard">
     <header class="nested-panel__header pane-breadcrumb__header">
-      <div><h1 id="user-administration-title">User administration</h1><a class="pane-breadcrumb__title" href="/admin/users" hx-get="/admin/users" hx-target="#workspace" hx-select="#workspace" hx-swap="outerHTML" hx-push-url="true">User administration</a></div>
+      <div><h1 id="user-administration-title">User administration</h1></div>
       <a class="icon-button ui-pane__close" href="/admin" hx-get="/admin" hx-target="#workspace" hx-select="#workspace" hx-swap="outerHTML" hx-push-url="true" data-panel-navigation="close" aria-label="Close user administration"><span class="material-symbols-rounded" aria-hidden="true">close</span></a>
     </header>
     <section class="administration-invitations" aria-labelledby="contributor-invitations-title">

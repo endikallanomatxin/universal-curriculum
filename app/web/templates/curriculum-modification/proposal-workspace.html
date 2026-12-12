@@ -1,16 +1,16 @@
 {{/* Curriculum modification proposal workspace. */}}
 {{ define "proposal-workspace-pane" -}}
       {{ if .ActiveProposal }}
-        <section class="ui-pane ui-pane--wide proposal-workspace-pane" id="proposal-workspace-panel" data-nested-panel data-panel-motion="horizontal" data-layout-panel data-panel-modes="collapsed:0 breadcrumb:4 mobile:20 content:34 wide:46" data-panel-required-mode="mobile" data-panel-fill data-panel-breadcrumb="Working on {{ .ActiveProposal.Title }}" data-panel-breadcrumb-url="/curriculum-modification?proposal={{ .ActiveProposal.ID }}" data-panel-preserve-scroll aria-labelledby="proposal-workspace-title">
-          <div class="ui-pane__inner proposal-pane pane-breadcrumb" data-pane-content-width="wide">
-            {{ if eq .ActiveProposal.Status "draft" }}<form class="proposal-workspace__metadata pane-breadcrumb__container"
+        <section class="ui-pane ui-pane--wide proposal-workspace-pane" id="proposal-workspace-panel" data-nested-panel data-panel-motion="horizontal" data-layout-panel data-panel-modes="collapsed:0 breadcrumb mobile:20 content:32 wide:46" data-panel-required-mode="mobile" data-panel-fill data-panel-breadcrumb="Working on {{ .ActiveProposal.Title }}" data-panel-breadcrumb-url="/curriculum-modification?proposal={{ .ActiveProposal.ID }}" data-panel-preserve-scroll aria-labelledby="proposal-workspace-title">
+          <div class="ui-pane__inner proposal-pane" data-pane-content-width="wide">
+            {{ if eq .ActiveProposal.Status "draft" }}<form class="proposal-workspace__metadata"
                   data-proposal-metadata="{{ .ActiveProposal.ID }}"
                   action="/curriculum-modification/proposals/{{ .ActiveProposal.ID }}"
                   method="post"
                   hx-post="/curriculum-modification/proposals/{{ .ActiveProposal.ID }}"
                   hx-trigger="input changed delay:700ms from:#working-proposal-title, input changed delay:700ms from:#working-proposal-rationale"
                   hx-target="#proposal-metadata-save-status"
-                  hx-swap="outerHTML">{{ else }}<div class="proposal-workspace__metadata pane-breadcrumb__container">{{ end }}
+                  hx-swap="outerHTML">{{ else }}<div class="proposal-workspace__metadata">{{ end }}
               {{ if eq .ActiveProposal.Status "draft" }}
               <input type="hidden" name="csrf_token" value="{{ .CSRFToken }}">
               {{ end }}
@@ -18,7 +18,6 @@
                 <div>
                   {{ if eq .ActiveProposal.Status "draft" }}<label class="visually-hidden" for="working-proposal-title">Proposal title</label>
                   <textarea class="proposal-workspace__title-input" id="working-proposal-title" name="title" required maxlength="200" rows="1" data-autoresize data-autoresize-unbounded data-proposal-title-input>{{ .ActiveProposal.Title }}</textarea>{{ else }}<h1 class="proposal-workspace__title">{{ .ActiveProposal.Title }}</h1>{{ end }}
-                <a class="pane-breadcrumb__title" href="/curriculum-modification?proposal={{ .ActiveProposal.ID }}" hx-get="/curriculum-modification?proposal={{ .ActiveProposal.ID }}" hx-target="#workspace" hx-select="#workspace" hx-swap="outerHTML transition:true" hx-push-url="true">Working on {{ .ActiveProposal.Title }}</a>
                 </div>
                 <a class="icon-button ui-pane__close" href="/curriculum-modification" hx-get="/curriculum-modification" hx-trigger="panel-close" hx-target="#workspace" hx-select="#workspace" hx-swap="outerHTML" hx-push-url="true" data-panel-navigation="close" aria-label="Close proposal workspace">
                   <span class="material-symbols-rounded" aria-hidden="true">close</span>

@@ -1,10 +1,9 @@
 {{ define "about-content-index-pane" -}}
-      <section class="ui-pane" aria-labelledby="about-content-index-title" data-nested-panel data-panel-motion="horizontal" data-layout-panel data-panel-modes="collapsed:0 mobile:20 standard:{{ if .Continuous }}42{{ else }}28{{ end }}" {{ if not .Page }}data-panel-fill{{ end }} data-panel-breadcrumb="{{ .SectionTitle }}" data-panel-breadcrumb-url="/about/{{ .SectionSlug }}" data-panel-preserve-scroll>
-        <div class="ui-pane__inner about-index pane-breadcrumb" data-pane-content-width="{{ if .Continuous }}reading{{ else }}narrow{{ end }}">
+      <section class="ui-pane" aria-labelledby="about-content-index-title" data-nested-panel data-panel-motion="horizontal" data-layout-panel data-panel-modes="collapsed:0 breadcrumb mobile:20 standard:{{ if .Continuous }}42{{ else }}28{{ end }}" {{ if not .Page }}data-panel-fill{{ end }} data-panel-breadcrumb="{{ .SectionTitle }}" data-panel-breadcrumb-url="/about/{{ .SectionSlug }}" data-panel-preserve-scroll>
+        <div class="ui-pane__inner about-index" data-pane-content-width="{{ if .Continuous }}reading{{ else }}narrow{{ end }}">
           <header class="about-index__header pane-breadcrumb__header">
             <div>
               <h1 id="about-content-index-title">{{ .SectionTitle }}</h1>
-              <a class="pane-breadcrumb__title" href="/about/{{ .SectionSlug }}" hx-get="/about/{{ .SectionSlug }}" hx-target="#workspace" hx-select="#workspace" hx-swap="outerHTML" hx-push-url="true" data-panel-navigation="close">{{ .SectionTitle }}</a>
             </div>
             <a class="icon-button ui-pane__close" href="/about" hx-get="/about" hx-trigger="panel-close" hx-target="#workspace" hx-select="#workspace" hx-swap="outerHTML" hx-push-url="true" data-panel-navigation="close" aria-label="Close {{ .SectionTitle }}">
               <span class="material-symbols-rounded" aria-hidden="true">close</span>

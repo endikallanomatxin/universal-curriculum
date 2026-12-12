@@ -1,7 +1,7 @@
 {{/* Curriculum modification unit content pane. */}}
 {{ define "curriculum-modification-unit-content-pane" -}}
       {{ with .ContentUnit }}
-        <section class="ui-pane ui-pane--wide unit-content-pane" data-nested-panel data-panel-motion="horizontal" data-layout-panel data-panel-modes="collapsed:0 breadcrumb:4 mobile:20 content:32 wide:42" data-panel-required-mode="content" data-panel-fill data-panel-breadcrumb="{{ .Name }}" data-panel-close-query="content" aria-labelledby="curriculum-modification-unit-content-title">
+        <section class="ui-pane ui-pane--wide unit-content-pane" data-nested-panel data-panel-motion="horizontal" data-layout-panel data-panel-modes="collapsed:0 breadcrumb mobile:20 content:32 wide:42" data-panel-required-mode="content" data-panel-fill data-panel-breadcrumb="{{ .Name }}" data-panel-close-query="content" aria-labelledby="curriculum-modification-unit-content-title">
           <article class="ui-pane__inner unit-content" data-pane-content-width="reading" data-inline-editing>
             <header class="nested-panel__header">
               <div>
@@ -60,11 +60,11 @@
                 <div class="unit-content__view-header">
                   <p>{{ if $.ViewingAcceptedProposal }}Accepted content changes{{ else }}Proposed content changes{{ end }}</p>
                   <div class="unit-content__view-actions">
-                    {{ template "view-switcher" (viewSwitcher "Content version" "diff" "before" "Before" "after" "After" "diff" "Diff") }}
-                    {{ template "view-switcher" (viewSwitcher "Content format" "source" "source" "Source" "rendered" "Rendered") }}
+                    {{ template "view-switcher" (viewSwitcher "Content version" "after" "before" "Before" "after" "After" "diff" "Diff") }}
+                    {{ template "view-switcher" (viewSwitcher "Content format" "rendered" "source" "Source" "rendered" "Rendered") }}
                   </div>
                 </div>
-                <div class="unit-content__body unit-content__body--diff" role="tabpanel" data-view-switcher-panel="source diff">
+                <div class="unit-content__body unit-content__body--diff" role="tabpanel" data-view-switcher-panel="source diff" hidden>
                   {{ renderContentDiff .PreviousContent .Content }}
                 </div>
                 <div class="unit-content__body" role="tabpanel" data-view-switcher-panel="rendered diff" hidden>
@@ -79,7 +79,7 @@
                 <div class="unit-content__body" role="tabpanel" data-view-switcher-panel="source after" hidden>
                   <pre class="content-diff">{{ .Content }}</pre>
                 </div>
-                <div class="unit-content__body" role="tabpanel" data-view-switcher-panel="rendered after" hidden>
+                <div class="unit-content__body" role="tabpanel" data-view-switcher-panel="rendered after">
                   {{ renderUnitContent .Content }}
                 </div>
               {{ else }}

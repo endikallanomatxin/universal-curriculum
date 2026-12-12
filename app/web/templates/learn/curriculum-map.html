@@ -1,13 +1,12 @@
 {{/* Learning curriculum map pane. */}}
 {{ define "learning-curriculum-map-pane" -}}
       {{ if .ShowGraph }}
-        <section class="ui-pane ui-pane--wide curriculum-map-pane" aria-labelledby="learn-graph-title" data-nested-panel data-panel-motion="horizontal" data-layout-panel data-panel-modes="collapsed:0 breadcrumb:4 mobile:20 content:34 wide:46" data-panel-required-mode="mobile" data-panel-fill data-panel-breadcrumb="Curriculum map" data-panel-breadcrumb-url="{{ .GraphURL }}">
-          <div class="ui-pane__inner learn-view pane-breadcrumb" data-pane-content-width="wide">
+        <section class="ui-pane ui-pane--wide curriculum-map-pane" aria-labelledby="learn-graph-title" data-nested-panel data-panel-motion="horizontal" data-layout-panel data-panel-modes="collapsed:0 breadcrumb mobile:20 content:32 wide:46" data-panel-required-mode="mobile" data-panel-fill data-panel-breadcrumb="Curriculum map" data-panel-breadcrumb-url="{{ .GraphURL }}">
+          <div class="ui-pane__inner learn-view" data-pane-content-width="wide">
             <header class="learn-heading learn-heading--closable pane-breadcrumb__header {{ if or .SelectedPath .CombinePaths }}learn-heading--path{{ end }}">
               <div>
                 <p class="label">Learning path</p>
                 <h1 id="learn-graph-title">{{ if .SelectedPath }}{{ .SelectedPath.Name }}{{ else if .CombinePaths }}All my paths{{ else }}Full curriculum{{ end }}</h1>
-                <a class="pane-breadcrumb__title" href="/learn" {{ template "shell-link-attributes" "/learn" }}>{{ if .SelectedPath }}{{ .SelectedPath.Name }}{{ else if .CombinePaths }}All my paths{{ else }}Full curriculum{{ end }}</a>
               </div>
               <a class="icon-button ui-pane__close"
                  href="/learn"

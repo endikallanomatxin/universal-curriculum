@@ -98,6 +98,13 @@ Search results use a stable results boundary and a debounced input. Clearing a
 native search field must refresh the results. Empty matches have an explicit
 empty state.
 
+Unit searches share the editable combobox in `unit_search.js`. Focus stays
+in the field while Up and Down move the active option without wrapping.
+Up from the first result clears the highlight. Enter activates the highlighted
+link or button. Escape dismisses the list and keeps the query. Tab and
+Shift+Tab leave the field without selecting a unit. Typing or replacing
+results clears the active option. A late response cannot reopen a closed list.
+
 Navigation search and picker search are distinct:
 
 - navigation loads the selected unit's neighbourhood and updates browser
@@ -108,7 +115,7 @@ Navigation search and picker search are distinct:
 Picker selection is stored outside the replaceable result list. Changing a
 query cannot silently deselect an existing choice. The prerequisite picker is
 the shared interaction precedent for dependency editing and learning-path
-targets. Both use `unit_picker.js`; domain adapters decide whether selection is
+targets. Domain adapters decide whether selection is
 kept as form state or submitted immediately.
 
 ## Interaction quality

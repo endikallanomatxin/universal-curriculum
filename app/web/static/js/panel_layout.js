@@ -1,10 +1,10 @@
 (function () {
   "use strict";
 
-  function modesFor(panel) {
+  function modesFor(panel, breadcrumbWidth) {
     const modes = (panel.dataset.panelModes || "").trim().split(/\s+/).map(function (entry) {
       const parts = entry.split(":");
-      return { name: parts[0], width: Number(parts[1]) };
+      return { name: parts[0], width: parts[0] === "breadcrumb" ? breadcrumbWidth : Number(parts[1]) };
     }).filter(function (mode) {
       return mode.name && Number.isFinite(mode.width) && mode.width >= 0;
     });
@@ -184,14 +184,14 @@
     if (changed) group.dispatchEvent(new CustomEvent("panel-layout", { bubbles: true }));
   }
 
-  function layoutGroup(group, mobile) {
+  function layoutGroup(group, mobile, breadcrumbWidth) {
     const panels = visiblePanels(group);
     if (!panels.length) return;
 
     const rootFontSize = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
     const available = group.clientWidth / rootFontSize;
     const definitions = panels.map(function (panel) {
-      return { panel: panel, modes: modesFor(panel) };
+      return { panel: panel, modes: modesFor(panel, breadcrumbWidth) };
     }).filter(function (definition) {
       return definition.modes.length > 0;
     });
@@ -201,7 +201,13 @@
       return;
     }
     definitions.forEach(reservePanePadding);
-    definitions.forEach(function (definition) {
+    definitions.forEach(function (definition, index) {
+      // Only the active pane may use the narrow mobile fallback. Keep
+      // earlier panes as breadcrumbs until their content fits comfortably.
+      if (index < definitions.length - 1 && definition.modes.some(mode => mode.name === "breadcrumb")) {
+        definition.modes = definition.modes.filter(mode => mode.name !== "mobile");
+        definition.secondary = true;
+      }
       const visibleModes = definition.modes.filter(function (mode) { return mode.width > 0; });
       if (visibleModes.length) definition.modes = visibleModes;
     });
@@ -217,6 +223,7 @@
       if (requiredSpaceExhausted) break;
       const index = allocation[allocationIndex];
       const definition = definitions[index];
+      if (definition.secondary) continue;
       const requiredWidth = ownRequiredWidth(definition);
       for (let modeIndex = 1; modeIndex < definition.modes.length; modeIndex += 1) {
         const mode = definition.modes[modeIndex];
@@ -236,8 +243,10 @@
       if (requiredSpaceExhausted || higherPriorityPanelWantsSpace) break;
       const index = allocation[allocationIndex];
       const definition = definitions[index];
-      const desiredWidth = ownDesiredWidth(definition);
+      // Give each context pane room for content before widening any of them.
+      const desiredWidth = definition.secondary ? definition.modes[1].width : ownDesiredWidth(definition);
       for (let modeIndex = selections[index] + 1; modeIndex < definition.modes.length; modeIndex += 1) {
+        if (definition.modes[modeIndex].width > desiredWidth) break;
         const increase = definition.modes[modeIndex].width - definition.modes[selections[index]].width;
         if (used + increase > available) {
           for (let donorIndex = 0; donorIndex < index && used + increase > available; donorIndex += 1) {
@@ -251,7 +260,7 @@
             }
           }
           if (used + increase > available) {
-            higherPriorityPanelWantsSpace = definition.modes[modeIndex].width <= desiredWidth;
+            higherPriorityPanelWantsSpace = true;
             break;
           }
         }
@@ -313,18 +322,16 @@
     if (changed) group.dispatchEvent(new CustomEvent("panel-layout", { bubbles: true }));
   }
 
-  function mobileCompositionEnabled() {
-    return getComputedStyle(document.documentElement)
-      .getPropertyValue("--mobile-panel-composition").trim() === "1";
-  }
-
   function layoutFrom(root) {
-    const mobile = mobileCompositionEnabled();
+    const style = getComputedStyle(document.documentElement);
+    const mobile = style.getPropertyValue("--mobile-panel-composition").trim() === "1";
+    const rem = parseFloat(style.fontSize);
+    const breadcrumbWidth = parseFloat(style.getPropertyValue("--panel-breadcrumb-width")) / rem || 2.5;
     const groups = [];
     if (root.matches && root.matches("[data-panel-group]")) groups.push(root);
     root.querySelectorAll("[data-panel-group]").forEach(function (group) { groups.push(group); });
-    groups.slice().reverse().forEach(function (group) { layoutGroup(group, mobile); });
-    groups.forEach(function (group) { layoutGroup(group, mobile); });
+    groups.slice().reverse().forEach(function (group) { layoutGroup(group, mobile, breadcrumbWidth); });
+    groups.forEach(function (group) { layoutGroup(group, mobile, breadcrumbWidth); });
     document.dispatchEvent(new CustomEvent("panel-layout:complete", {
       detail: { shell: root, mobile: mobile }
     }));

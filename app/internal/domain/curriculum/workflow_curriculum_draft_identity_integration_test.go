@@ -68,12 +68,39 @@ func TestDraftUnitIdentityCleanupAndAutomaticRebase(t *testing.T) {
 	if _, err := submitAndAcceptCurriculumProposal(database, authorID, upstreamRevision.ID); err != nil {
 		t.Fatal(err)
 	}
+	next, err := CreateCurriculumProposal(database, authorID, "Second revision", "Check chronological review across publications.")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := UpdateCurriculumUnitContent(database, authorID, next.ID, currentUnitID, "Second revision."); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := submitAndAcceptCurriculumProposal(database, authorID, next.ID); err != nil {
+		t.Fatal(err)
+	}
+	snapshot, err := ReadProposalSnapshot(t.Context(), database, authorID, false, rebasedCreation.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan := snapshot.Rebase
+	if plan == nil || plan.BaseProposal == nil || plan.BaseProposal.ID != *rebasedCreation.BaseProposalID || len(plan.AcceptedProposals) != 2 {
+		t.Fatalf("unexpected rebase history: %#v", plan)
+	}
+	for i, want := range []int64{upstreamRevision.ID, next.ID} {
+		got := plan.AcceptedProposals[i]
+		if got.ID != want || len(got.Changes) != 1 || got.Changes[0].ProposalID != want {
+			t.Fatalf("publication %d: %#v", i, got)
+		}
+	}
+	if snapshot.Graph.Unit(currentUnitID).Content != "" {
+		t.Fatal("unrelated published document loaded during rebase")
+	}
 	if plan, err := TryAutoRebaseCurriculumProposal(database, rebasedCreation.ID); err != nil || plan.Status != ProposalRebaseCurrent {
 		t.Fatalf("lazy automatic rebase = %#v err=%v", plan, err)
 	}
 	rebasedCreation, err = GetCurriculumProposal(database, rebasedCreation.ID)
 	if err != nil || rebasedCreation == nil || rebasedCreation.BaseProposalID == nil ||
-		*rebasedCreation.BaseProposalID != upstreamRevision.ID || len(rebasedCreation.Changes) != 1 ||
+		*rebasedCreation.BaseProposalID != next.ID || len(rebasedCreation.Changes) != 1 ||
 		rebasedCreation.Changes[0].Kind != "create_unit" ||
 		rebasedCreation.Changes[0].UnitName != "Rebased final name" ||
 		rebasedCreation.Changes[0].UnitContent != "Rebased final content." {

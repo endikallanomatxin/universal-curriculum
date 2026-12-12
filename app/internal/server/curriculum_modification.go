@@ -5,11 +5,11 @@ import (
 	"log"
 	"net/http"
 	"strconv"
+	"time"
+
 	"universal-curriculum/internal/domain/curriculum"
 	curriculumgraph "universal-curriculum/internal/domain/curriculum/graph"
 	learning "universal-curriculum/internal/domain/curriculum/learning"
-
-	pgdatabase "universal-curriculum/internal/infrastructure/database"
 	"universal-curriculum/internal/platform/identity"
 	"universal-curriculum/internal/server/graphview"
 )
@@ -79,6 +79,7 @@ func (server *Server) curriculumModificationUnitSearch(writer http.ResponseWrite
 }
 
 func (server *Server) renderCurriculumModification(writer http.ResponseWriter, request *http.Request, status int, message string) {
+	started := time.Now()
 	showProposalHistory := request.URL.Query().Get("history") == "1"
 	userID, _ := SessionUserID(request)
 	user, err := identity.GetUserByID(server.Database, userID)
@@ -87,41 +88,25 @@ func (server *Server) renderCurriculumModification(writer http.ResponseWriter, r
 		http.Error(writer, "Unable to load curriculum editor", http.StatusInternalServerError)
 		return
 	}
-	graph, err := curriculumgraph.GetCurriculumGraph(pgdatabase.WithContext(request.Context(), server.Database))
+	proposalID, _ := parsePositiveID(request.URL.Query().Get("proposal"))
+	snapshotStart := time.Now()
+	snapshot, err := curriculum.ReadProposalSnapshot(request.Context(), server.Database, userID, user.IsAdmin, proposalID)
 	if err != nil {
-		log.Printf("load curriculum graph: %v", err)
+		log.Printf("load curriculum proposal snapshot: %v", err)
 		http.Error(writer, "Unable to load curriculum", http.StatusInternalServerError)
 		return
 	}
+	progressStart := time.Now()
 	completionStatuses, err := learning.UnitCompletionStatuses(server.Database, userID)
 	if err != nil {
 		log.Printf("load curriculum completion indicators: %v", err)
 		http.Error(writer, "Unable to load progress", http.StatusInternalServerError)
 		return
 	}
-	var activeProposal *curriculum.CurriculumProposal
-	if proposalValue := request.URL.Query().Get("proposal"); proposalValue != "" {
-		if proposalID, parseErr := parsePositiveID(proposalValue); parseErr == nil {
-			activeProposal, err = curriculum.GetVisibleCurriculumProposal(server.Database, userID, user.IsAdmin, proposalID)
-			if err != nil && !errors.Is(err, curriculum.ErrProposalNotFound) {
-				log.Printf("load active curriculum proposal: %v", err)
-				http.Error(writer, "Unable to load curriculum proposal", http.StatusInternalServerError)
-				return
-			}
-			if errors.Is(err, curriculum.ErrProposalNotFound) {
-				activeProposal = nil
-			}
-		}
-	}
-	var rebasePlan *curriculum.CurriculumProposalRebasePlan
-	proposalBaseGraph := graph
-	if activeProposal != nil && activeProposal.Status == "draft" {
-		rebasePlan, err = curriculum.PlanCurriculumProposalRebase(request.Context(), server.Database, activeProposal)
-		if err != nil {
-			log.Printf("plan curriculum proposal rebase: %v", err)
-			http.Error(writer, "Unable to inspect curriculum proposal base", http.StatusInternalServerError)
-			return
-		}
+	graphStart := time.Now()
+	activeProposal, rebasePlan := snapshot.Proposal, snapshot.Rebase
+	proposalBaseGraph := snapshot.Graph
+	if rebasePlan != nil {
 		if rebasePlan.NeedsReview() {
 			proposalBaseGraph, err = curriculum.CurriculumGraphAtProposal(request.Context(), server.Database, activeProposal.BaseProposalID)
 			if err != nil {
@@ -220,6 +205,7 @@ func (server *Server) renderCurriculumModification(writer http.ResponseWriter, r
 	}
 	layout.Boundaries = boundaries
 	positionIsolatedCreatedUnits(layout, graphProposal)
+	listsStart := time.Now()
 	draftProposals, err := curriculum.ListDraftCurriculumProposalsByAuthor(server.Database, userID)
 	if err != nil {
 		log.Printf("load draft curriculum proposals: %v", err)
@@ -227,15 +213,9 @@ func (server *Server) renderCurriculumModification(writer http.ResponseWriter, r
 		return
 	}
 	draftViews := make([]curriculumDraftProposalView, 0, len(draftProposals))
-	currentProposalID, err := curriculumgraph.GetCurrentCurriculumProposalID(pgdatabase.WithContext(request.Context(), server.Database))
-	if err != nil {
-		log.Printf("load current curriculum proposal: %v", err)
-		http.Error(writer, "Unable to inspect draft proposals", http.StatusInternalServerError)
-		return
-	}
 	for index := range draftProposals {
 		status := curriculum.ProposalRebaseOutdated
-		if sameCurriculumProposalID(draftProposals[index].BaseProposalID, currentProposalID) {
+		if sameCurriculumProposalID(draftProposals[index].BaseProposalID, snapshot.CurrentProposalID) {
 			status = curriculum.ProposalRebaseCurrent
 		}
 		if activeProposal != nil && activeProposal.ID == draftProposals[index].ID && rebasePlan != nil {
@@ -322,6 +302,7 @@ func (server *Server) renderCurriculumModification(writer http.ResponseWriter, r
 		ViewingAcceptedProposal: reviewedWorkingGraph != nil,
 		Error:                   message,
 	}
+	viewStart := time.Now()
 	data.PublishWarning = curriculumRecognitionPublishWarning(activeProposal)
 	data.Units = curriculumUnitViews(workingGraph, layout)
 	if contentValue := request.URL.Query().Get("content"); contentValue != "" {
@@ -403,7 +384,14 @@ func (server *Server) renderCurriculumModification(writer http.ResponseWriter, r
 		workingGraph.Units,
 		navigateURL,
 	)
+	renderStart := time.Now()
 	server.renderStatus(writer, status, "curriculum-modification.html", data)
+	if elapsed := time.Since(started); elapsed >= 500*time.Millisecond {
+		log.Printf("slow curriculum editor total=%v user=%v snapshot=%v progress=%v graph=%v lists=%v view=%v render=%v units=%d dependencies=%d",
+			elapsed, snapshotStart.Sub(started), progressStart.Sub(snapshotStart), graphStart.Sub(progressStart),
+			listsStart.Sub(graphStart), viewStart.Sub(listsStart), renderStart.Sub(viewStart), time.Since(renderStart),
+			len(snapshot.Graph.Units), len(snapshot.Graph.Dependencies))
+	}
 }
 
 func sameCurriculumProposalID(left, right *int64) bool {

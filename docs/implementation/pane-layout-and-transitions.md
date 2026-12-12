@@ -12,17 +12,20 @@ Every layout participant declares ordered width modes in rem through
 usable content width; the allocator adds horizontal padding when it calculates
 the pane's outer width. Structural pane modes (`collapsed`, `breadcrumb`,
 `compact` and `mobile`), navigation and group participants instead declare
-their fixed total allocated width. The shared layout in
-`web/static/js/panel_layout.js`:
+their total allocated width. The bare `breadcrumb` token uses
+the resolved CSS length `--panel-breadcrumb-width` at each layout pass.
+The icon menu reserves 3.5 rem for square controls and side padding.
 
 A pane's largest content mode should normally match, rather than exceed, its
 `.ui-pane__inner` readable measure. Deliberate extra capacity belongs in a fill
 pane or in the group's shared padding, not in an unreachable content width.
 
 1. assigns every visible pane its smallest mode;
-2. satisfies required modes from right to left;
-3. attempts larger desired modes in the same order, collapsing lower-priority
-   panes on the left when necessary;
+2. reserves the required modes from right to left, leaving secondary
+   breadcrumb-capable panes at their rail width;
+3. prioritizes the active pane's desired width, then restores earlier panes
+   from right to left at their first content mode, skipping the narrow
+   mobile fallback for those secondary panes;
 4. distributes remaining space from right to left; and
 5. lets `data-panel-fill` absorb all otherwise unused space.
 
@@ -80,10 +83,12 @@ the shell.
 The shared navigation supports full, sidebar, icon-only and mobile-launcher
 presentations. Content panes that cannot remain useful at narrow widths may
 declare a breadcrumb mode. A breadcrumb retains the current contextual title
-vertically while removing the rest of the pane content. Its vertical offset
-must leave the mobile navigation launcher unobstructed. Long vertical labels
-are truncated within most of the viewport height rather than extending beyond
-the pane's useful controls.
+vertically while removing the rest of the pane content. Its full surface
+is a keyboard-accessible link or button using the same navigation target
+as the mobile trail. The width scales continuously between 2 and 3 rem.
+Long titles truncate within the viewport. The shared breadcrumb controller
+creates the control directly in the pane so that hidden editors and links
+stay outside the tab order.
 
 At `42rem` and below, the allocator switches to the mobile composition: only
 the rightmost visible pane in each group receives width and every pane to its
@@ -107,7 +112,7 @@ group. Flexbox therefore gives long labels less width as more contextual panes
 are present, while short labels keep only the space they need.
 
 Server-rendered panes declare `data-panel-breadcrumb-url` when returning to
-that pane requires canonical server state. Earlier mobile trail segments then
+that pane requires canonical server state. Earlier trail segments and vertical bars then
 navigate to that URL and replace the workspace in one request, producing the
 same DOM and URL as closing every descendant pane. Panes without a canonical
 URL remain client-local and use the shared close controller.
