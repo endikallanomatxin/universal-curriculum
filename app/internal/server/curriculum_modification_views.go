@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 	"universal-curriculum/internal/domain/curriculum"
 	curriculumgraph "universal-curriculum/internal/domain/curriculum/graph"
 	"universal-curriculum/internal/server/graphview"
@@ -29,13 +30,9 @@ type curriculumModificationPageData struct {
 	GraphSearch             unitNavigationSearchView
 	FocusedUnit             *curriculumgraph.Unit
 	ContentUnit             *curriculumUnitView
-	DraftProposals          []curriculumDraftProposalView
-	ReviewedProposals       []curriculum.CurriculumProposal
-	ReviewedProposalTotal   int
-	ReviewedProposalMore    bool
-	ReviewedProposalLimit   int
-	ReviewedProposalNext    int
-	ActiveProposals         []curriculum.CurriculumProposal
+	DraftProposals          []curriculumProposalCardView
+	Decisions               *proposalDecisions
+	ActiveProposals         []curriculumProposalCardView
 	ActiveProposalTotal     int
 	ActiveProposalMore      bool
 	ActiveProposalLimit     int
@@ -45,7 +42,7 @@ type curriculumModificationPageData struct {
 	RebaseTimeline          *curriculumRebaseTimelineView
 	ReviewedProposal        *curriculum.CurriculumProposal
 	ProposalHistory         []curriculumProposalHistoryView
-	RootDraftProposals      []curriculumDraftProposalView
+	RootDraftProposals      []curriculumProposalCardView
 	ShowProposalHistory     bool
 	ProposalHistoryMore     bool
 	ProposalHistoryLimit    int
@@ -80,10 +77,18 @@ type curriculumRebaseTimelineEdgeView struct {
 	Target string
 }
 
-type curriculumDraftProposalView struct {
+type curriculumProposalCardView struct {
 	curriculum.CurriculumProposal
 	RebaseStatus  string
 	ChangeSummary []curriculumProposalChangeCountView
+}
+
+func curriculumProposalCards(proposals []curriculum.CurriculumProposal) []curriculumProposalCardView {
+	cards := make([]curriculumProposalCardView, len(proposals))
+	for i, p := range proposals {
+		cards[i] = curriculumProposalCardView{CurriculumProposal: p, ChangeSummary: curriculumProposalChangeSummary(p.ChangeKindCounts)}
+	}
+	return cards
 }
 
 type curriculumProposalChangeCountView struct {
@@ -94,7 +99,7 @@ type curriculumProposalChangeCountView struct {
 
 type curriculumProposalHistoryView struct {
 	curriculum.CurriculumProposal
-	Drafts []curriculumDraftProposalView
+	Drafts []curriculumProposalCardView
 	IsHead bool
 }
 
@@ -367,13 +372,13 @@ func curriculumRecognitionPublishWarning(proposal *curriculum.CurriculumProposal
 
 func curriculumProposalHistory(
 	accepted []curriculum.CurriculumProposal,
-	drafts []curriculumDraftProposalView,
-) ([]curriculumProposalHistoryView, []curriculumDraftProposalView) {
+	drafts []curriculumProposalCardView,
+) ([]curriculumProposalHistoryView, []curriculumProposalCardView) {
 	accepted = slices.DeleteFunc(accepted, func(proposal curriculum.CurriculumProposal) bool {
 		return proposal.Status != "accepted"
 	})
-	draftsByBase := make(map[int64][]curriculumDraftProposalView)
-	var rootDrafts []curriculumDraftProposalView
+	draftsByBase := make(map[int64][]curriculumProposalCardView)
+	var rootDrafts []curriculumProposalCardView
 	for _, draft := range drafts {
 		if draft.BaseProposalID == nil {
 			rootDrafts = append(rootDrafts, draft)
@@ -506,4 +511,45 @@ func curriculumUnitViews(graph *curriculumgraph.CurriculumGraph, layout *graphvi
 		views = ordered
 	}
 	return views
+}
+
+type proposalDecisionRow struct {
+	curriculum.ProposalDecision
+	Limit    int
+	Selected bool
+}
+
+type proposalDecisions struct {
+	Recent, Archived []proposalDecisionRow
+	ArchiveCount     int
+	Expanded         bool
+	MoreURL          string
+}
+
+// The author's proposals arrive in descending decision order.
+func decisionHistory(proposals []curriculum.ProposalDecision, total, limit int, active *curriculum.CurriculumProposal, now time.Time) *proposalDecisions {
+	if len(proposals) == 0 {
+		return nil
+	}
+	cutoff := now.Add(-7 * 24 * time.Hour)
+	history := &proposalDecisions{Expanded: limit > curriculumProposalListPageSize}
+	for _, p := range proposals {
+		row := proposalDecisionRow{ProposalDecision: p, Limit: limit, Selected: active != nil && active.ID == p.ID}
+		if len(history.Recent) < 5 && !p.DecidedAt.Before(cutoff) {
+			history.Recent = append(history.Recent, row)
+		} else {
+			history.Archived = append(history.Archived, row)
+			if row.Selected {
+				history.Expanded = true
+			}
+		}
+	}
+	history.ArchiveCount = total - len(history.Recent)
+	if len(proposals) < total {
+		history.MoreURL = fmt.Sprintf("/curriculum-modification?reviewed-limit=%d", limit+curriculumProposalListPageSize)
+		if active != nil {
+			history.MoreURL += fmt.Sprintf("&proposal=%d", active.ID)
+		}
+	}
+	return history
 }

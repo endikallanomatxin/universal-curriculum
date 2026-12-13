@@ -22,7 +22,7 @@ func TestContributorCanDecideOwnSubmittedProposalsFromWorkspace(t *testing.T) {
 	if _, err := database.Exec(`UPDATE users SET is_admin = FALSE WHERE id = $1`, user.ID); err != nil {
 		t.Fatal(err)
 	}
-	handler := (&Server{Database: database}).routes()
+	handler := (&Server{Database: database, Templates: loadCurriculumModificationIntegrationTemplates(t)}).routes()
 	for _, decision := range []struct {
 		action string
 		status string
@@ -58,6 +58,16 @@ func TestContributorCanDecideOwnSubmittedProposalsFromWorkspace(t *testing.T) {
 			decided, err := curriculum.GetCurriculumProposal(database, proposal.ID)
 			if err != nil || decided == nil || decided.Status != decision.status {
 				t.Fatalf("proposal was not %s: %v, %v", decision.status, decided, err)
+			}
+			if decision.action == "reject" {
+				page := httptest.NewRecorder()
+				get := httptest.NewRequest(http.MethodGet, "/curriculum-modification?proposal="+id, nil)
+				handler.ServeHTTP(page, WithSession(get, user.ID, "csrf"))
+				body := page.Body.String()
+				if page.Code != http.StatusOK || !strings.Contains(body, "Recent decisions") || !strings.Contains(body, "Accepted") ||
+					!strings.Contains(body, "Rejected") || strings.Contains(body, "Up to date") {
+					t.Fatalf("rejected proposal not identified in list and detail: %d %s", page.Code, body)
+				}
 			}
 		})
 	}

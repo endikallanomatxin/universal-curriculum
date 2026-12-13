@@ -1,7 +1,7 @@
 {{/* Curriculum modification proposal workspace. */}}
 {{ define "proposal-workspace-pane" -}}
       {{ if .ActiveProposal }}
-        <section class="ui-pane ui-pane--wide proposal-workspace-pane" id="proposal-workspace-panel" data-nested-panel data-panel-motion="horizontal" data-layout-panel data-panel-modes="collapsed:0 breadcrumb mobile:20 content:32 wide:46" data-panel-required-mode="mobile" data-panel-fill data-panel-breadcrumb="Working on {{ .ActiveProposal.Title }}" data-panel-breadcrumb-url="/curriculum-modification?proposal={{ .ActiveProposal.ID }}" data-panel-preserve-scroll aria-labelledby="proposal-workspace-title">
+        <section class="ui-pane ui-pane--wide proposal-workspace-pane" id="proposal-workspace-panel" data-nested-panel data-panel-motion="horizontal" data-layout-panel data-panel-modes="collapsed:0 breadcrumb mobile:20 content:32 wide:46" data-panel-required-mode="mobile" data-panel-fill data-panel-breadcrumb="{{ if eq .ActiveProposal.Status "draft" }}Working on {{ end }}{{ .ActiveProposal.Title }}" data-panel-breadcrumb-url="/curriculum-modification?proposal={{ .ActiveProposal.ID }}" data-panel-preserve-scroll aria-labelledby="proposal-workspace-title">
           <div class="ui-pane__inner proposal-pane" data-pane-content-width="wide">
             {{ if eq .ActiveProposal.Status "draft" }}<form class="proposal-workspace__metadata"
                   data-proposal-metadata="{{ .ActiveProposal.ID }}"
@@ -28,7 +28,7 @@
                 <div class="proposal-workspace__metadata-summary">
                   <dl class="proposal-details">
                     <div><dt class="label">Author</dt><dd>{{ .ActiveProposal.AuthorName }}</dd></div>
-                    <div><dt class="label">Status</dt><dd>{{ if eq .ActiveProposal.Status "submitted" }}Pending review{{ else if and .ProposalRebase (eq .ProposalRebase.Status "needs_review") }}Needs rebase review{{ else }}Up to date{{ end }}</dd></div>
+                    <div><dt class="label">Status</dt><dd>{{ if eq .ActiveProposal.Status "submitted" }}Pending review{{ else if eq .ActiveProposal.Status "rejected" }}Rejected{{ else if eq .ActiveProposal.Status "accepted" }}Accepted{{ else if and .ProposalRebase (eq .ProposalRebase.Status "needs_review") }}Needs rebase review{{ else }}Up to date{{ end }}</dd></div>
                   </dl>
                   {{ if eq .ActiveProposal.Status "draft" }}{{ template "proposal-metadata-save-status" . }}{{ end }}
                   {{ template "auto-refresh-button" }}

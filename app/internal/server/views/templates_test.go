@@ -395,13 +395,14 @@ func TestCurriculumProposalRendersRecognitionWorkflowAndPublishWarning(t *testin
 func TestAdministratorCanOpenAndDecideSubmittedProposal(t *testing.T) {
 	output := renderTemplate(t, loadTestTemplates(t), "curriculum-modification.html", map[string]any{
 		"User": &identity.User{FullName: "Admin", IsAdmin: true}, "CSRFToken": "csrf",
-		"ActiveProposals":     []curriculum.CurriculumProposal{{ID: 21, Title: "Review me", Rationale: "Useful change", Status: "submitted", AuthorName: "Contributor", ChangeCount: 2}},
+		"ActiveProposals": []map[string]any{{"ID": 21, "Title": "Review me", "Rationale": "Useful change", "AuthorName": "Contributor",
+			"ChangeSummary": []map[string]any{{"Kind": "created", "Count": 2, "Label": "unit creations"}}}},
 		"ActiveProposalTotal": 26, "ActiveProposalLimit": 25, "ActiveProposalMore": true, "ActiveProposalNext": 50,
 		"ActiveProposal": &curriculum.CurriculumProposal{ID: 21, Title: "Review me", Rationale: "Useful change", Status: "submitted", AuthorName: "Contributor"},
 		"ContentUnit":    map[string]any{"ID": 7, "Name": "Energy", "Content": "Energy can be stored."},
 	})
 	for _, fragment := range []string{
-		`id="active-proposal-queue-title"`, `href="/curriculum-modification?proposal=21&amp;active-limit=25"`, "Contributor · 2 changes",
+		`id="active-proposal-queue-title"`, `href="/curriculum-modification?proposal=21&amp;active-limit=25"`, "Contributor", "2 unit creations",
 		`action="/curriculum-modification/proposals/21/accept"`, `action="/curriculum-modification/proposals/21/reject"`,
 		`name="return_to" value="/curriculum-modification?proposal=21"`, `active-limit=50`,
 	} {
@@ -441,7 +442,7 @@ func TestCurriculumModificationHidesEmptyProposalLists(t *testing.T) {
 func TestContributorCanAcceptOrRejectSubmittedProposal(t *testing.T) {
 	output := renderTemplate(t, loadTestTemplates(t), "curriculum-modification.html", map[string]any{
 		"User": &identity.User{FullName: "Contributor", IsContributor: true}, "CSRFToken": "csrf",
-		"ActiveProposals":     []curriculum.CurriculumProposal{{ID: 22, Title: "Shared proposal", Rationale: "Open for review", Status: "submitted", AuthorName: "Another contributor"}},
+		"ActiveProposals":     []map[string]any{{"ID": 22, "Title": "Shared proposal", "Rationale": "Open for review", "AuthorName": "Another contributor"}},
 		"ActiveProposalTotal": 1, "ActiveProposalLimit": 25,
 		"ActiveProposal": &curriculum.CurriculumProposal{ID: 22, Title: "Shared proposal", Rationale: "Open for review", Status: "submitted", AuthorName: "Another contributor"},
 	})

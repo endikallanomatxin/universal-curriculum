@@ -44,7 +44,7 @@ func TestRejectedProposalIsPreservedAndReadableByItsAuthor(t *testing.T) {
 		t.Fatal(err)
 	}
 	active, total, err := ListSubmittedCurriculumProposals(database, 1, 0)
-	if err != nil || total != 1 || len(active) != 1 || active[0].ID != proposal.ID {
+	if err != nil || total != 1 || len(active) != 1 || active[0].ID != proposal.ID || active[0].ChangeKindCounts["create_unit"] != 1 {
 		t.Fatalf("active proposals = %#v, total %d, err %v", active, total, err)
 	}
 	if err := RejectCurriculumProposal(database, proposal.ID); err != nil {

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"time"
 	curriculumgraph "universal-curriculum/internal/domain/curriculum/graph"
 
 	pgdatabase "universal-curriculum/internal/infrastructure/database"
@@ -666,6 +667,14 @@ func ListAcceptedCurriculumProposals(
 	return proposals, total, nil
 }
 
+func proposalChangeKindCounts(kinds []string) map[string]int {
+	counts := make(map[string]int)
+	for _, kind := range kinds {
+		counts[kind]++
+	}
+	return counts
+}
+
 func ListDraftCurriculumProposalsByAuthor(database *sql.DB, authorID int64) ([]CurriculumProposal, error) {
 	rows, err := database.Query(`
 		SELECT proposal.id, authors.ids, authors.names,
@@ -710,10 +719,7 @@ func ListDraftCurriculumProposalsByAuthor(database *sql.DB, authorID int64) ([]C
 		if baseProposalID.Valid {
 			proposal.BaseProposalID = &baseProposalID.Int64
 		}
-		proposal.ChangeKindCounts = make(map[string]int, len(changeKinds))
-		for _, kind := range changeKinds {
-			proposal.ChangeKindCounts[kind]++
-		}
+		proposal.ChangeKindCounts = proposalChangeKindCounts(changeKinds)
 		proposals = append(proposals, proposal)
 	}
 	if err := rows.Err(); err != nil {
@@ -736,8 +742,41 @@ func ListCurriculumProposalsByAuthor(database *sql.DB, authorID int64, limit, of
 	return listCurriculumProposals(database, 0, true, "", &authorID, limit, offset)
 }
 
-func ListRejectedCurriculumProposalsByAuthor(database *sql.DB, authorID int64, limit, offset int) ([]CurriculumProposal, int, error) {
-	return listCurriculumProposals(database, authorID, false, "rejected", &authorID, limit, offset)
+type ProposalDecision struct {
+	ID        int64
+	Title     string
+	Status    string
+	DecidedAt time.Time
+}
+
+// ListProposalDecisionsByAuthor returns only decisions on the user's own
+// proposals, including coauthored work, regardless of administrator access.
+func ListProposalDecisionsByAuthor(q pgdatabase.QueryExecutor, authorID int64, limit int) ([]ProposalDecision, int, error) {
+	rows, err := q.Query(`
+		SELECT p.id, p.title, p.status, p.decided_at, count(*) OVER ()
+		FROM curriculum_proposals p
+		JOIN curriculum_proposal_authors a ON a.proposal_id = p.id
+		WHERE a.user_id = $1 AND p.status IN ('accepted', 'rejected')
+		ORDER BY p.decided_at DESC, p.id DESC
+		LIMIT $2
+	`, authorID, limit)
+	if err != nil {
+		return nil, 0, fmt.Errorf("list proposal decisions: %w", err)
+	}
+	defer rows.Close()
+	var decisions []ProposalDecision
+	var total int
+	for rows.Next() {
+		var decision ProposalDecision
+		if err := rows.Scan(&decision.ID, &decision.Title, &decision.Status, &decision.DecidedAt, &total); err != nil {
+			return nil, 0, fmt.Errorf("scan proposal decision: %w", err)
+		}
+		decisions = append(decisions, decision)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, 0, fmt.Errorf("iterate proposal decisions: %w", err)
+	}
+	return decisions, total, nil
 }
 
 func listCurriculumProposals(
@@ -775,7 +814,8 @@ func listCurriculumProposals(
 		       proposal.title, proposal.rationale, proposal.status,
 		       proposal.base_proposal_id, proposal.created_at, proposal.accepted_at,
 		       proposal.submitted_at, proposal.decided_at,
-		       count(change.id)
+		       count(change.id),
+		       array_agg(change.kind) FILTER (WHERE $2 = 'submitted' AND change.id IS NOT NULL)
 		FROM curriculum_proposals proposal
 		JOIN LATERAL (
 			SELECT array_agg(user_id ORDER BY users.full_name, user_id) AS ids,
@@ -810,11 +850,12 @@ func listCurriculumProposals(
 		var proposal CurriculumProposal
 		var baseProposalID sql.NullInt64
 		var acceptedAt, submittedAt, decidedAt sql.NullTime
+		var changeKinds []string
 		if err := rows.Scan(
 			&proposal.ID, pq.Array(&proposal.AuthorIDs), &proposal.AuthorName,
 			&proposal.Title, &proposal.Rationale, &proposal.Status,
 			&baseProposalID, &proposal.CreatedAt, &acceptedAt, &submittedAt, &decidedAt,
-			&proposal.ChangeCount,
+			&proposal.ChangeCount, pq.Array(&changeKinds),
 		); err != nil {
 			return nil, 0, fmt.Errorf("scan visible curriculum proposal: %w", err)
 		}
@@ -829,6 +870,9 @@ func listCurriculumProposals(
 		}
 		if decidedAt.Valid {
 			proposal.DecidedAt = &decidedAt.Time
+		}
+		if status == "submitted" {
+			proposal.ChangeKindCounts = proposalChangeKindCounts(changeKinds)
 		}
 		proposals = append(proposals, proposal)
 	}

@@ -212,7 +212,7 @@ func (server *Server) renderCurriculumModification(writer http.ResponseWriter, r
 		http.Error(writer, "Unable to load draft curriculum proposals", http.StatusInternalServerError)
 		return
 	}
-	draftViews := make([]curriculumDraftProposalView, 0, len(draftProposals))
+	draftViews := curriculumProposalCards(draftProposals)
 	for index := range draftProposals {
 		status := curriculum.ProposalRebaseOutdated
 		if sameCurriculumProposalID(draftProposals[index].BaseProposalID, snapshot.CurrentProposalID) {
@@ -221,10 +221,7 @@ func (server *Server) renderCurriculumModification(writer http.ResponseWriter, r
 		if activeProposal != nil && activeProposal.ID == draftProposals[index].ID && rebasePlan != nil {
 			status = rebasePlan.Status
 		}
-		draftViews = append(draftViews, curriculumDraftProposalView{
-			CurriculumProposal: draftProposals[index], RebaseStatus: status,
-			ChangeSummary: curriculumProposalChangeSummary(draftProposals[index].ChangeKindCounts),
-		})
+		draftViews[index].RebaseStatus = status
 	}
 	activeLimit, err := growingProposalLimit(request, "active-limit")
 	if err != nil {
@@ -242,7 +239,7 @@ func (server *Server) renderCurriculumModification(writer http.ResponseWriter, r
 		http.Error(writer, "Invalid reviewed proposal limit", http.StatusBadRequest)
 		return
 	}
-	reviewedProposals, reviewedTotal, err := curriculum.ListRejectedCurriculumProposalsByAuthor(server.Database, userID, reviewedLimit, 0)
+	reviewedProposals, reviewedTotal, err := curriculum.ListProposalDecisionsByAuthor(server.Database, userID, reviewedLimit)
 	if err != nil {
 		log.Printf("load reviewed proposals: %v", err)
 		http.Error(writer, "Unable to load reviewed proposals", http.StatusInternalServerError)
@@ -258,7 +255,7 @@ func (server *Server) renderCurriculumModification(writer http.ResponseWriter, r
 		historyLimit = parsed
 	}
 	var history []curriculumProposalHistoryView
-	var rootDrafts []curriculumDraftProposalView
+	var rootDrafts []curriculumProposalCardView
 	historyHasMore := false
 	if showProposalHistory {
 		accepted, total, listErr := curriculum.ListAcceptedCurriculumProposals(server.Database, historyLimit, 0)
@@ -278,17 +275,13 @@ func (server *Server) renderCurriculumModification(writer http.ResponseWriter, r
 		Graph:                   layout,
 		FocusedUnit:             focusedUnit,
 		DraftProposals:          draftViews,
-		ReviewedProposals:       reviewedProposals,
-		ActiveProposals:         activeProposals,
+		Decisions:               decisionHistory(reviewedProposals, reviewedTotal, reviewedLimit, activeProposal, time.Now()),
+		ActiveProposals:         curriculumProposalCards(activeProposals),
 		ActiveProposalTotal:     activeTotal,
 		ActiveProposalMore:      len(activeProposals) < activeTotal,
 		ActiveProposalLimit:     activeLimit,
 		ActiveProposalNext:      activeLimit + curriculumProposalListPageSize,
 		ActiveProposal:          activeProposal,
-		ReviewedProposalTotal:   reviewedTotal,
-		ReviewedProposalMore:    len(reviewedProposals) < reviewedTotal,
-		ReviewedProposalLimit:   reviewedLimit,
-		ReviewedProposalNext:    reviewedLimit + curriculumProposalListPageSize,
 		ProposalRebase:          rebasePlan,
 		RebaseTimeline:          curriculumRebaseTimeline(rebasePlan, activeProposal),
 		ReviewedProposal:        reviewedProposal,
