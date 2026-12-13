@@ -431,7 +431,7 @@ func TestCurriculumModificationHidesEmptyProposalLists(t *testing.T) {
 	if strings.Contains(output, "Active proposals") || strings.Contains(output, "Your drafts") {
 		t.Fatal("empty proposal list headings are visible")
 	}
-	for _, fragment := range []string{"New proposal", "Show history"} {
+	for _, fragment := range []string{"New proposal", "Show history", `aria-label="Auto-refresh"`} {
 		if !strings.Contains(output, fragment) {
 			t.Errorf("empty proposal workspace does not contain %q", fragment)
 		}

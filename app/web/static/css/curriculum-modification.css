@@ -7,16 +7,16 @@
   margin: 0;
 }
 
-.proposal-index__header {
-  display: none;
-}
-
 .proposal-pane__header {
   align-items: center;
   display: flex;
   gap: var(--space-3);
   justify-content: space-between;
   margin-bottom: var(--space-4);
+}
+
+.proposal-index .proposal-pane__header h1 {
+  margin: 0;
 }
 
 .proposal-index__error {
