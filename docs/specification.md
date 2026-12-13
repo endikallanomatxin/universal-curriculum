@@ -185,6 +185,12 @@ recommended next steps remain individual.
 A student can mark a unit as completed or return it to pending. Completion is
 private by default and remains distinct from certification.
 
+A student can also complete a unit and all its prerequisites or return a unit
+and all its dependents to pending. Both actions include indirect dependencies
+across the published curriculum. The student reviews the units that will change
+before confirming. Completing a group preserves existing completions and
+recognitions.
+
 Sharing progress or exercise submissions with a teacher or institution requires
 explicit consent.
 

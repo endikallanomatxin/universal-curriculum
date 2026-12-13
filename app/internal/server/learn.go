@@ -247,13 +247,9 @@ func (server *Server) learn(writer http.ResponseWriter, request *http.Request) {
 			http.Error(writer, "Curriculum unit not found in this learning path", http.StatusNotFound)
 			return
 		}
-		data.ContentCompletion = &unitCompletionView{
-			UnitID:    data.ContentUnit.ID,
-			CSRFToken: page.CSRFToken,
-			ReturnURL: request.URL.RequestURI(),
-			Completed: data.CompletedUnitIDs[data.ContentUnit.ID],
-			Recognized: data.CompletionStatuses[data.ContentUnit.ID].Recognized &&
-				!data.CompletionStatuses[data.ContentUnit.ID].Direct,
+		if authenticated {
+			view := newUnitCompletionView(published, data.CompletionStatuses, data.ContentUnit.ID, page.CSRFToken, request.URL.RequestURI())
+			data.ContentCompletion = &view
 		}
 	}
 	if focusID != nil && data.TargetsOnly {
@@ -369,6 +365,20 @@ func combinedLearningPathTargets(paths []learning.LearningPath) ([]int64, map[in
 	return ids, targets
 }
 
+func newUnitCompletionView(graph *curriculumgraph.CurriculumGraph, statuses map[int64]learning.UnitCompletionStatus, id int64, csrf, returnURL string) unitCompletionView {
+	status := statuses[id]
+	index := curriculumgraph.IndexCurriculumGraph(graph)
+	return unitCompletionView{
+		UnitID:       id,
+		CSRFToken:    csrf,
+		ReturnURL:    returnURL,
+		Completed:    status.Completed(),
+		Recognized:   status.Recognized && !status.Direct,
+		CompletePlan: learning.PlanProgress(index, statuses, id, true),
+		PendingPlan:  learning.PlanProgress(index, statuses, id, false),
+	}
+}
+
 func (server *Server) setUnitCompletion(writer http.ResponseWriter, request *http.Request) {
 	request.Body = http.MaxBytesReader(writer, request.Body, 1<<20)
 	if err := request.ParseForm(); err != nil {
@@ -384,53 +394,64 @@ func (server *Server) setUnitCompletion(writer http.ResponseWriter, request *htt
 		http.Error(writer, "Invalid curriculum unit", http.StatusBadRequest)
 		return
 	}
-	completedValue := request.FormValue("completed")
-	if completedValue != "true" && completedValue != "false" {
+	userID, _ := SessionUserID(request)
+	value := request.PostForm.Get("completed")
+	switch {
+	case value == "true" || value == "false":
+		err = learning.SetPublishedUnitCompleted(server.Database, userID, unitID, value == "true")
+	case strings.HasPrefix(value, "prerequisites:"):
+		err = learning.ApplyProgressPlan(server.Database, userID, unitID, true, strings.TrimPrefix(value, "prerequisites:"))
+	case strings.HasPrefix(value, "dependents:"):
+		err = learning.ApplyProgressPlan(server.Database, userID, unitID, false, strings.TrimPrefix(value, "dependents:"))
+	default:
 		http.Error(writer, "Invalid completion value", http.StatusBadRequest)
 		return
 	}
-	unit, err := curriculumgraph.GetUnit(server.Database, unitID)
-	if err != nil {
-		log.Printf("get unit for completion: %v", err)
-		http.Error(writer, "Unable to update progress", http.StatusInternalServerError)
-		return
-	}
-	if unit == nil {
-		http.Error(writer, "Curriculum unit not found", http.StatusNotFound)
-		return
-	}
-	userID, _ := SessionUserID(request)
-	completionStatus, err := learning.SetUnitProgress(server.Database, userID, unitID, completedValue == "true")
+	stale := errors.Is(err, learning.ErrProgressChanged)
 	if errors.Is(err, curriculumgraph.ErrUnitNotFound) {
 		http.Error(writer, "Curriculum unit not found", http.StatusNotFound)
 		return
 	}
-	if err != nil {
+	if err != nil && !stale {
 		log.Printf("set unit completion: %v", err)
 		http.Error(writer, "Unable to update progress", http.StatusInternalServerError)
 		return
 	}
 	fallback := "/learn?path=all&unit=" + strconv.FormatInt(unitID, 10) + "&content=" + strconv.FormatInt(unitID, 10)
 	returnURL := safeRedirectPath(request.FormValue("return_to"), fallback)
-	completed := completionStatus.Completed()
 	if request.Header.Get("HX-Request") == "true" {
+		graph, err := curriculumgraph.GetCurriculumGraph(server.Database)
+		if err != nil {
+			http.Error(writer, "Unable to load curriculum", http.StatusInternalServerError)
+			return
+		}
+		unit := graph.Unit(unitID)
+		if unit == nil {
+			http.Error(writer, "Curriculum unit not found", http.StatusNotFound)
+			return
+		}
+		statuses, err := learning.UnitCompletionStatuses(server.Database, userID)
+		if err != nil {
+			http.Error(writer, "Unable to load progress", http.StatusInternalServerError)
+			return
+		}
+		view := newUnitCompletionView(graph, statuses, unitID, sessionCSRFToken(request), returnURL)
+		view.Stale = stale
 		writer.Header().Set("HX-Trigger-After-Swap", "learning-progress-changed")
 		server.render(writer, "unit-completion-update", unitCompletionUpdateView{
-			Completion: unitCompletionView{
-				UnitID:     unitID,
-				CSRFToken:  sessionCSRFToken(request),
-				ReturnURL:  returnURL,
-				Completed:  completed,
-				Recognized: completionStatus.Recognized && !completionStatus.Direct,
-			},
+			Completion: view,
 			Anchor: curriculumGraphNodeView{
 				CurriculumGraphNode: graphview.CurriculumGraphNode{Unit: *unit},
-				IsCompleted:         completed,
-				IsRecognized:        completionStatus.Recognized && !completionStatus.Direct,
+				IsCompleted:         view.Completed,
+				IsRecognized:        view.Recognized,
 				HasProgress:         true,
 				IsOOB:               true,
 			},
 		})
+		return
+	}
+	if stale {
+		http.Error(writer, "The selection changed. Reload the page and try again.", http.StatusConflict)
 		return
 	}
 	http.Redirect(writer, request, returnURL, http.StatusSeeOther)
