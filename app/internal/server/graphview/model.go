@@ -19,11 +19,10 @@ type CurriculumGraphBoundary struct {
 
 type CurriculumGraphNode struct {
 	curriculumgraph.Unit
-	Lane float64
+	Lane int
 }
 
 type CurriculumGraphEdge struct {
 	PrerequisiteID int64
 	DependentID    int64
-	Lane           float64
 }

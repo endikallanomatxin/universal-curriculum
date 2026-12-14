@@ -58,7 +58,6 @@
 
 .curriculum-graph {
   --curriculum-graph-width: 1.25rem;
-  --curriculum-label-min-width: 14rem;
   --curriculum-content-gap: 2px;
   --curriculum-boundary-gutter: 0px;
   --curriculum-lane-spacing: 14px;
@@ -106,6 +105,12 @@
   stroke-width: 2;
   transition: opacity 120ms ease, stroke 120ms ease, stroke-width 120ms ease;
   vector-effect: non-scaling-stroke;
+}
+
+.curriculum-graph:not(.is-filtering):has(.curriculum-graph__edge--proposed)
+  .curriculum-graph__edge:not(.curriculum-graph__edge--proposed, .curriculum-graph__edge--boundary) {
+  opacity: .58;
+  stroke-width: 1.6;
 }
 
 .curriculum-graph__edge--proposed {

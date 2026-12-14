@@ -608,7 +608,6 @@ func learningPathError(err error) string {
 func curriculumLayoutHints(request *http.Request) graphview.CurriculumGraphLayoutHints {
 	hints := graphview.CurriculumGraphLayoutHints{
 		Order: make(map[int64]int),
-		Lanes: make(map[int64]float64),
 	}
 	for index, rawID := range strings.Split(request.URL.Query().Get("layout_order"), ",") {
 		if index >= 200 || rawID == "" {
@@ -616,20 +615,6 @@ func curriculumLayoutHints(request *http.Request) graphview.CurriculumGraphLayou
 		}
 		if id, err := strconv.ParseInt(rawID, 10, 64); err == nil && id > 0 {
 			hints.Order[id] = index
-		}
-	}
-	for index, entry := range strings.Split(request.URL.Query().Get("layout_lanes"), ",") {
-		if index >= 200 || entry == "" {
-			break
-		}
-		parts := strings.SplitN(entry, ":", 2)
-		if len(parts) != 2 {
-			continue
-		}
-		id, idErr := strconv.ParseInt(parts[0], 10, 64)
-		lane, laneErr := strconv.ParseFloat(parts[1], 64)
-		if idErr == nil && laneErr == nil && id > 0 && lane >= 0 && lane < 200 {
-			hints.Lanes[id] = lane
 		}
 	}
 	return hints

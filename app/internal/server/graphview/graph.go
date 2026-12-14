@@ -24,7 +24,6 @@ const (
 
 type CurriculumGraphLayoutHints struct {
 	Order    map[int64]int
-	Lanes    map[int64]float64
 	AnchorID *int64
 }
 
@@ -346,7 +345,7 @@ func BuildCurriculumGraphLayoutWithHints(graph *curriculumgraph.CurriculumGraph,
 		}
 		improveCurriculumNodeOrder(layout, hints.Order, movementWeights, budget, seeds...)
 	}
-	assignCurriculumGraphLanes(layout, hints.Lanes, movementWeights)
+	assignCurriculumGraphLanes(layout)
 	return layout, nil
 }
 
@@ -572,13 +571,6 @@ func absoluteInt(value int) int {
 	return value
 }
 
-func absoluteFloat(value float64) float64 {
-	if value < 0 {
-		return -value
-	}
-	return value
-}
-
 func topologicallyOrderCurriculum(graph *CurriculumGraphLayout, previousOrder map[int64]int) error {
 	if graph == nil || len(graph.Nodes) < 2 {
 		return nil
@@ -659,342 +651,63 @@ func (q traversalQueue) Swap(i, j int) { q[i], q[j] = q[j], q[i] }
 func (q *traversalQueue) Push(x any)   { *q = append(*q, x.(traversalCandidate)) }
 func (q *traversalQueue) Pop() any     { last := len(*q) - 1; x := (*q)[last]; *q = (*q)[:last]; return x }
 
-func assignCurriculumGraphLanes(
-	graph *CurriculumGraphLayout,
-	previousLanes map[int64]float64,
-	movementWeights map[int64]int,
-) {
-	if graph == nil {
-		return
+// assignCurriculumGraphLanes aligns each chain vertically. Prefer the
+// shortest continuation at a fork or merge, then reuse columns once
+// the previous chain has ended with at least one row of separation.
+func assignCurriculumGraphLanes(layout *CurriculumGraphLayout) {
+	rows := make(map[int64]int, len(layout.Nodes))
+	for i, node := range layout.Nodes {
+		rows[node.ID] = i
 	}
-	fresh := cloneCurriculumGraphLayout(graph)
-	assignCurriculumGraphLaneCandidate(fresh, nil)
-	if len(previousLanes) == 0 {
-		*graph = *fresh
-		return
-	}
-	continuous := cloneCurriculumGraphLayout(graph)
-	assignCurriculumGraphLaneCandidate(continuous, previousLanes)
-	hybrid := cloneCurriculumGraphLayout(fresh)
-	stabilizeCurriculumNodeLanes(hybrid, previousLanes)
-	*graph = *preferredCurriculumLaneLayout(
-		[]*CurriculumGraphLayout{fresh, continuous, hybrid}, previousLanes, movementWeights,
-	)
-}
-
-// stabilizeCurriculumNodeLanes retains the compact fresh routing and only
-// moves persistent nodes towards their previous lane when that lane is free at
-// the node's row. The normal candidate scoring rejects the result if these
-// local continuity improvements introduce too many bends.
-func stabilizeCurriculumNodeLanes(graph *CurriculumGraphLayout, previousLanes map[int64]float64) {
-	if graph == nil || graph.LaneCount == 0 || len(previousLanes) == 0 {
-		return
-	}
-	nodeIndexes := make(map[int64]int, len(graph.Nodes))
-	for index, node := range graph.Nodes {
-		nodeIndexes[node.ID] = index
-	}
-	for index := range graph.Nodes {
-		node := &graph.Nodes[index]
-		previous, exists := previousLanes[node.ID]
-		if !exists {
-			continue
+	// Keep the SVG drawing order stable even when dependencies arrived
+	// in a different order. Equal spans prefer the earlier source.
+	sort.SliceStable(layout.Edges, func(i, j int) bool {
+		a, b := layout.Edges[i], layout.Edges[j]
+		if a.PrerequisiteID != b.PrerequisiteID {
+			return rows[a.PrerequisiteID] < rows[b.PrerequisiteID]
 		}
-		target := min(max(previous, 0), float64(graph.LaneCount-1))
-		if absoluteFloat(target-previous) >= absoluteFloat(node.Lane-previous) ||
-			curriculumLaneCrossesNodeRow(graph, nodeIndexes, index, target) {
-			continue
-		}
-		node.Lane = target
-	}
-	avoidCurriculumNodeLaneCollisions(graph, nodeIndexes)
-	compactCurriculumGraphLanes(graph)
-}
-
-func curriculumLaneCrossesNodeRow(
-	graph *CurriculumGraphLayout,
-	nodeIndexes map[int64]int,
-	nodeIndex int,
-	lane float64,
-) bool {
-	for _, edge := range graph.Edges {
-		start := nodeIndexes[edge.PrerequisiteID]
-		end := nodeIndexes[edge.DependentID]
-		if start >= nodeIndex || nodeIndex >= end {
-			continue
-		}
-		edgeLane := edge.Lane
-		if graph.Nodes[start].Lane == graph.Nodes[end].Lane {
-			edgeLane = graph.Nodes[start].Lane
-		}
-		if edgeLane == lane {
-			return true
-		}
-	}
-	return false
-}
-
-func assignCurriculumGraphLaneCandidate(graph *CurriculumGraphLayout, previousLanes map[int64]float64) {
-	if graph == nil || len(graph.Edges) == 0 {
-		return
-	}
-	nodeIndexes := make(map[int64]int, len(graph.Nodes))
-	for index, node := range graph.Nodes {
-		nodeIndexes[node.ID] = index
-	}
-	sort.SliceStable(graph.Edges, func(i, j int) bool {
-		fromI, fromJ := nodeIndexes[graph.Edges[i].PrerequisiteID], nodeIndexes[graph.Edges[j].PrerequisiteID]
-		if fromI != fromJ {
-			return fromI < fromJ
-		}
-		toI, toJ := nodeIndexes[graph.Edges[i].DependentID], nodeIndexes[graph.Edges[j].DependentID]
-		if toI != toJ {
-			return toI < toJ
-		}
-		return graph.Edges[i].PrerequisiteID < graph.Edges[j].PrerequisiteID
+		return rows[a.DependentID] < rows[b.DependentID]
 	})
-
-	laneEnds := make([]int, 0)
-	for index := range graph.Edges {
-		edge := &graph.Edges[index]
-		start, startExists := nodeIndexes[edge.PrerequisiteID]
-		end, endExists := nodeIndexes[edge.DependentID]
-		if !startExists || !endExists {
+	bySpan := make([][]int, len(layout.Nodes))
+	for _, edge := range layout.Edges {
+		from, ok := rows[edge.PrerequisiteID]
+		to, exists := rows[edge.DependentID]
+		if ok && exists && to > from {
+			bySpan[to-from] = append(bySpan[to-from], from)
+		}
+	}
+	next := make([]int, len(layout.Nodes))
+	continued := make([]bool, len(layout.Nodes))
+	for span, starts := range bySpan {
+		for _, from := range starts {
+			to := from + span
+			if next[from] == 0 && !continued[to] {
+				next[from] = to
+				continued[to] = true
+			}
+		}
+	}
+	var ends []int
+	for row := range layout.Nodes {
+		if continued[row] {
 			continue
 		}
-		lane := -1
-		for candidate, laneEnd := range laneEnds {
-			if laneEnd < start {
-				lane = candidate
+		lane := 0
+		for lane < len(ends) && ends[lane] >= row-1 {
+			lane++
+		}
+		if lane == len(ends) {
+			ends = append(ends, 0)
+		}
+		for i := row; ; i = next[i] {
+			layout.Nodes[i].Lane = lane
+			if next[i] == 0 {
+				ends[lane] = i
 				break
 			}
 		}
-		if lane == -1 {
-			lane = len(laneEnds)
-			laneEnds = append(laneEnds, -1)
-		}
-		edge.Lane = float64(lane)
-		laneEnds[lane] = end
 	}
-	assignCurriculumNodeLanes(graph, nodeIndexes)
-	if len(previousLanes) > 0 {
-		for index := range graph.Nodes {
-			if lane, exists := previousLanes[graph.Nodes[index].ID]; exists {
-				graph.Nodes[index].Lane = lane
-			}
-		}
-		avoidCurriculumNodeLaneCollisions(graph, nodeIndexes)
-	}
-	compactCurriculumGraphLanes(graph)
-}
-
-type curriculumLaneScore struct {
-	Width    int
-	Bends    float64
-	Movement float64
-}
-
-func preferredCurriculumLaneLayout(
-	candidates []*CurriculumGraphLayout,
-	previousLanes map[int64]float64,
-	movementWeights map[int64]int,
-) *CurriculumGraphLayout {
-	scores := make([]curriculumLaneScore, len(candidates))
-	bestWidth := 0
-	bestBends := 0.0
-	for index, candidate := range candidates {
-		scores[index] = scoreCurriculumLanes(candidate, previousLanes, movementWeights)
-		if index == 0 || scores[index].Width < bestWidth {
-			bestWidth = scores[index].Width
-			bestBends = scores[index].Bends
-		} else if scores[index].Width == bestWidth && scores[index].Bends < bestBends {
-			bestBends = scores[index].Bends
-		}
-	}
-	bendTolerance := float64(max(1, len(candidates[0].Edges)/8))
-	bestIndex := -1
-	for index, score := range scores {
-		if score.Width != bestWidth || score.Bends > bestBends+bendTolerance {
-			continue
-		}
-		if bestIndex == -1 || score.Movement < scores[bestIndex].Movement ||
-			score.Movement == scores[bestIndex].Movement && score.Bends < scores[bestIndex].Bends {
-			bestIndex = index
-		}
-	}
-	return candidates[bestIndex]
-}
-
-func scoreCurriculumLanes(
-	graph *CurriculumGraphLayout,
-	previousLanes map[int64]float64,
-	movementWeights map[int64]int,
-) curriculumLaneScore {
-	score := curriculumLaneScore{Width: graph.LaneCount}
-	nodeLanes := make(map[int64]float64, len(graph.Nodes))
-	for _, node := range graph.Nodes {
-		nodeLanes[node.ID] = node.Lane
-		if previous, exists := previousLanes[node.ID]; exists {
-			score.Movement += absoluteFloat(node.Lane-previous) * float64(curriculumMovementWeight(node.ID, movementWeights))
-		}
-	}
-	for _, edge := range graph.Edges {
-		score.Bends += absoluteFloat(nodeLanes[edge.PrerequisiteID]-edge.Lane) +
-			absoluteFloat(nodeLanes[edge.DependentID]-edge.Lane)
-	}
-	return score
-}
-
-func assignCurriculumNodeLanes(graph *CurriculumGraphLayout, nodeIndexes map[int64]int) {
-	incoming := make(map[int64][]CurriculumGraphEdge, len(graph.Nodes))
-	outgoing := make(map[int64][]CurriculumGraphEdge, len(graph.Nodes))
-	for _, edge := range graph.Edges {
-		incoming[edge.DependentID] = append(incoming[edge.DependentID], edge)
-		outgoing[edge.PrerequisiteID] = append(outgoing[edge.PrerequisiteID], edge)
-	}
-	for index := range graph.Nodes {
-		node := &graph.Nodes[index]
-		edges := incoming[node.ID]
-		preferredLane := node.Lane
-		if len(edges) == 1 {
-			edge := edges[0]
-			source := &graph.Nodes[nodeIndexes[edge.PrerequisiteID]]
-			sourceEdges := outgoing[source.ID]
-			if len(sourceEdges) == 1 || isPrimaryCurriculumBranch(edge, sourceEdges, nodeIndexes) {
-				preferredLane = source.Lane
-			} else {
-				preferredLane = edge.Lane
-			}
-		} else if len(edges) > 1 {
-			chosen := edges[0]
-			for _, edge := range edges[1:] {
-				chosenIndex, edgeIndex := nodeIndexes[chosen.PrerequisiteID], nodeIndexes[edge.PrerequisiteID]
-				if edgeIndex > chosenIndex || edgeIndex == chosenIndex && edge.Lane < chosen.Lane {
-					chosen = edge
-				}
-			}
-			preferredLane = graph.Nodes[nodeIndexes[chosen.PrerequisiteID]].Lane
-		} else if edges := outgoing[node.ID]; len(edges) > 0 {
-			chosen := edges[0]
-			for _, edge := range edges[1:] {
-				chosenIndex, edgeIndex := nodeIndexes[chosen.DependentID], nodeIndexes[edge.DependentID]
-				if edgeIndex > chosenIndex || edgeIndex == chosenIndex && edge.Lane < chosen.Lane {
-					chosen = edge
-				}
-			}
-			preferredLane = chosen.Lane
-		}
-		node.Lane = preferredLane
-	}
-	avoidCurriculumNodeLaneCollisions(graph, nodeIndexes)
-}
-
-// Sweep rows once. Reserve each routed lane and any projected straight
-// segment until its target. If a target moves, the routed lane is still
-// clear. A new straight segment must also clear every intervening node.
-func avoidCurriculumNodeLaneCollisions(graph *CurriculumGraphLayout, nodeIndexes map[int64]int) {
-	incoming := make([][]int, len(graph.Nodes))
-	outgoing := make([][]CurriculumGraphEdge, len(graph.Nodes))
-	for _, edge := range graph.Edges {
-		from, to := nodeIndexes[edge.PrerequisiteID], nodeIndexes[edge.DependentID]
-		incoming[to] = append(incoming[to], from)
-		outgoing[from] = append(outgoing[from], edge)
-	}
-	blockedUntil := make(map[float64]int)
-	lastUsed := make(map[float64]int)
-	for row := range graph.Nodes {
-		node := &graph.Nodes[row]
-		available := func(lane float64) bool {
-			if blockedUntil[lane] > row {
-				return false
-			}
-			for _, from := range incoming[row] {
-				if graph.Nodes[from].Lane == lane && lastUsed[lane] > from {
-					return false
-				}
-			}
-			return true
-		}
-		if !available(node.Lane) {
-			for delta := 1.0; ; delta++ {
-				if node.Lane >= delta && available(node.Lane-delta) {
-					node.Lane -= delta
-					break
-				}
-				if available(node.Lane + delta) {
-					node.Lane += delta
-					break
-				}
-			}
-		}
-		lastUsed[node.Lane] = row
-		for _, edge := range outgoing[row] {
-			to := nodeIndexes[edge.DependentID]
-			blockedUntil[edge.Lane] = max(blockedUntil[edge.Lane], to)
-			if graph.Nodes[to].Lane == node.Lane {
-				blockedUntil[node.Lane] = max(blockedUntil[node.Lane], to)
-			}
-		}
-	}
-}
-
-func isPrimaryCurriculumBranch(edge CurriculumGraphEdge, outgoing []CurriculumGraphEdge, nodeIndexes map[int64]int) bool {
-	primary := outgoing[0]
-	for _, candidate := range outgoing[1:] {
-		primaryIndex, candidateIndex := nodeIndexes[primary.DependentID], nodeIndexes[candidate.DependentID]
-		if candidateIndex > primaryIndex || candidateIndex == primaryIndex && candidate.Lane < primary.Lane {
-			primary = candidate
-		}
-	}
-	return primary.PrerequisiteID == edge.PrerequisiteID && primary.DependentID == edge.DependentID
-}
-
-func compactCurriculumGraphLanes(graph *CurriculumGraphLayout) {
-	nodeLaneUsed := make(map[float64]bool)
-	edgeLaneUsed := make(map[float64]bool)
-	nodeLanes := make(map[int64]float64, len(graph.Nodes))
-	for _, node := range graph.Nodes {
-		nodeLaneUsed[node.Lane] = true
-		nodeLanes[node.ID] = node.Lane
-	}
-	for _, edge := range graph.Edges {
-		if nodeLanes[edge.PrerequisiteID] != nodeLanes[edge.DependentID] {
-			edgeLaneUsed[edge.Lane] = true
-		}
-	}
-	nodeLanesInUse := sortedLanes(nodeLaneUsed)
-	edgeOnlyLanes := make([]float64, 0, len(edgeLaneUsed))
-	for lane := range edgeLaneUsed {
-		if !nodeLaneUsed[lane] {
-			edgeOnlyLanes = append(edgeOnlyLanes, lane)
-		}
-	}
-	sort.Float64s(edgeOnlyLanes)
-	orderedLanes := append(nodeLanesInUse, edgeOnlyLanes...)
-	compactLane := make(map[float64]float64, len(orderedLanes))
-	for lane, originalLane := range orderedLanes {
-		compactLane[originalLane] = float64(lane)
-	}
-	for index := range graph.Edges {
-		lane, exists := compactLane[graph.Edges[index].Lane]
-		if !exists {
-			lane = compactLane[nodeLanes[graph.Edges[index].PrerequisiteID]]
-		}
-		graph.Edges[index].Lane = lane
-	}
-	for index := range graph.Nodes {
-		graph.Nodes[index].Lane = compactLane[graph.Nodes[index].Lane]
-	}
-	graph.LaneCount = len(orderedLanes)
-}
-
-func sortedLanes(lanes map[float64]bool) []float64 {
-	result := make([]float64, 0, len(lanes))
-	for lane := range lanes {
-		result = append(result, lane)
-	}
-	sort.Float64s(result)
-	return result
+	layout.LaneCount = len(ends)
 }
 
 // BuildProposalLayout uses the proposed dependencies for ordering. Removed

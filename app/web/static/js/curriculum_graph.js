@@ -3,6 +3,136 @@
 
   const svgNamespace = "http://www.w3.org/2000/svg";
 
+  // Round only the bends. The two terminal segments stay radial and
+  // straight, even when the channel is very close to the node.
+  function roundedRail(points) {
+    const first = points[0], last = points[points.length - 1];
+    let path = `M ${first.x} ${first.y}`;
+    for (let i = 1; i < points.length - 1; i++) {
+      const a = points[i - 1], b = points[i], c = points[i + 1];
+      const incoming = Math.hypot(a.x - b.x, a.y - b.y);
+      const outgoing = Math.hypot(c.x - b.x, c.y - b.y);
+      const radius = Math.min(12, incoming / 2, outgoing / 2);
+      if (!radius) continue;
+      const before = radius / incoming, after = radius / outgoing;
+      path += ` L ${b.x + (a.x - b.x) * before} ${b.y + (a.y - b.y) * before}
+        Q ${b.x} ${b.y} ${b.x + (c.x - b.x) * after} ${b.y + (c.y - b.y) * after}`;
+    }
+    return path + ` L ${last.x} ${last.y}`;
+  }
+
+  function flowPaths(points, edges, width, gutter) {
+    const rows = [...points.values()];
+    const paths = new Map();
+    const links = edges.filter(edge => points.has(edge.prerequisiteID) && points.has(edge.dependentID)).map(edge => {
+      const a = points.get(edge.prerequisiteID), b = points.get(edge.dependentID);
+      return { edge, a, b, span: Math.abs(a.row - b.row) };
+    }).sort((a, b) => a.span - b.span);
+    const directions = new Map();
+    const occupied = rows.map(() => []);
+    function direction(a, b) {
+      const length = Math.hypot(b.x - a.x, b.y - a.y);
+      return { x: (b.x - a.x) / length, y: (b.y - a.y) / length };
+    }
+    function endpointCost(node, vector) {
+      let cost = 0;
+      for (const other of directions.get(node) || []) {
+        const dot = vector.x * other.x + vector.y * other.y;
+        cost += Math.max(0, dot - .86) * 900;
+      }
+      return cost;
+    }
+    function remember(node, vector, gap) {
+      if (!directions.has(node)) directions.set(node, []);
+      directions.get(node).push(vector);
+      const radius = node.width / 2 + gap;
+      return { x: node.x + radius * vector.x, y: node.y + radius * vector.y };
+    }
+
+    // Give short links first choice. Try line of sight before introducing
+    // a bend. Compare alternatives at the same row heights as the nodes.
+    for (const { edge, a, b, span } of links) {
+      const step = Math.sign(b.row - a.row);
+      const height = Math.abs(b.y - a.y);
+      const direct = Math.hypot(b.x - a.x, height);
+      let best = Infinity, route;
+      function consider(vertices) {
+        const start = direction(a, vertices[1]);
+        const end = direction(b, vertices[vertices.length - 2]);
+        let cost = endpointCost(a, start) + endpointCost(b, end) + (vertices.length - 2) * 13;
+        if (cost >= best) return;
+        let length = 0;
+        for (let i = 1; i < vertices.length; i++) {
+          const p = vertices[i - 1], q = vertices[i];
+          length += Math.hypot(q.x - p.x, q.y - p.y);
+        }
+        cost += length - direct;
+        const samples = [];
+        let segment = 1;
+        for (let i = a.row; i !== b.row; i += step) {
+          const next = i + step;
+          const row = rows[next];
+          const mid = (rows[i].y + row.y) / 2;
+          while (step * (mid - vertices[segment].y) > 0) segment++;
+          const p = vertices[segment - 1], q = vertices[segment];
+          const slope = (q.x - p.x) / (q.y - p.y);
+          const x = p.x + (mid - p.y) * slope;
+          const slot = Math.min(i, next);
+          for (const other of occupied[slot]) {
+            const gap = Math.abs(other.x - x);
+            const divergence = Math.abs(other.slope - slope);
+            if (gap < 6 && divergence < .25) cost += 85;
+            else if (gap < divergence * Math.abs(row.y - mid) - 1) {
+              // Shallow crossings look like one line splitting in two.
+              const sine = divergence / (Math.hypot(1, slope) * Math.hypot(1, other.slope));
+              cost += 20 + 90 * Math.max(0, .7 - sine);
+            }
+          }
+          samples.push({ slot, x, slope });
+          if (next !== b.row) {
+            while (step * (row.y - vertices[segment].y) > 0) segment++;
+            const u = vertices[segment - 1], v = vertices[segment];
+            const dx = v.x - u.x, dy = v.y - u.y;
+            const clearance = Math.abs((row.x - u.x) * dy - (row.y - u.y) * dx) / Math.hypot(dx, dy);
+            if (clearance < row.width / 2 + 6) cost += 1000;
+          }
+          if (cost >= best) return;
+        }
+        best = cost;
+        route = { vertices, start, end, samples };
+      }
+      // An inverted dependency can be shown alongside its deleted
+      // reverse. Route the upward annotation around the live arrow.
+      if (step > 0 && (span === 1 || a.x === b.x)) consider([a, b]);
+      if ((span > 1 || step < 0) && best > 0) {
+        const inset = Math.min(height * .4, 38);
+        const spacing = Math.max(8, width / (edges.length > 160 ? 8 : 24));
+        const margin = Math.min(width / 4, gutter || 7);
+        for (let x = margin; x <= width - margin; x += spacing) {
+          if (step < 0 && span === 1 && Math.abs(x - (a.x + b.x) / 2) < 14) continue;
+          const first = { x, y: a.y + step * inset };
+          const last = { x, y: b.y - step * inset };
+          consider([a, first, last, b]);
+          // Separate crowded arrowheads by changing where the straight
+          // approach leaves the track, keeping it radial all the way.
+          if (directions.has(b) && Math.abs(x - b.x) > 14) {
+            consider([a, first, { x, y: b.y - step * 19 }, b]);
+          }
+        }
+      }
+      if (!route) consider([a, b]);
+      // Bound the crossing comparisons per gap on dense overviews.
+      for (const sample of route.samples) {
+        const gap = occupied[sample.slot];
+        if (gap.length < 48) gap.push(sample);
+      }
+      route.vertices[0] = remember(a, route.start, 0);
+      route.vertices[route.vertices.length - 1] = remember(b, route.end, 3);
+      paths.set(edge, roundedRail(route.vertices));
+    }
+    return paths;
+  }
+
   function initializeCurriculumGraph(root) {
     if (!root || root.curriculumGraphInitialized) return;
     root.curriculumGraphInitialized = true;
@@ -44,7 +174,6 @@
     let renderedPaths = [];
     let highlightedUnitID = "";
     let frame = 0;
-    let optimizedLanes = false;
 
     function scheduleDraw() {
       window.cancelAnimationFrame(frame);
@@ -55,26 +184,26 @@
       if (!root.isConnected || root.clientWidth === 0) return;
       const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
       const anchorWidth = (root.clientWidth <= 32 * rem ? 1.1 : 1.2) * rem;
-      const preferredLaneSpacing = Math.ceil(anchorWidth + 9);
-      const rootStyle = getComputedStyle(root);
-      const preferredBoundaryGutter = boundaries.length > 0 ? 22 : 0;
+      const preferredBoundaryGutter = boundaries.length ? 18 : 0;
       const row = root.querySelector(".curriculum-graph__row");
       const rowStyle = row ? getComputedStyle(row) : null;
       const item = root.querySelector(".curriculum-graph__item");
       const currentGraphWidth = item ? parseFloat(getComputedStyle(item).gridTemplateColumns) : 0;
       const rowPadding = rowStyle ? Math.max(0, parseFloat(rowStyle.paddingLeft) - currentGraphWidth) + parseFloat(rowStyle.paddingRight) : 72;
-      const labelMinimum = parseFloat(rootStyle.getPropertyValue("--curriculum-label-min-width")) * rem || 14 * rem;
       const usableWidth = Math.max(0, root.clientWidth - rowPadding);
       // Reserve readable text first; exceptionally narrow panels share the
       // available width instead of imposing a minimum wider than the panel.
       const fixedGraphWidth = 16 + anchorWidth + 2 * preferredBoundaryGutter;
-      const labelWidth = Math.min(labelMinimum, Math.max(0, usableWidth - fixedGraphWidth));
-      const graphBudget = Math.max(0, usableWidth - labelWidth);
-      const graphWidth = Math.min(graphBudget, fixedGraphWidth + (nodeLaneCount - 1) * preferredLaneSpacing);
-      const laneSpacing = nodeLaneCount > 1 ? Math.max(0, graphWidth - fixedGraphWidth) / (nodeLaneCount - 1) : preferredLaneSpacing;
+      const labelWidth = Math.max(7 * rem, Math.min(9 * rem, usableWidth - 128));
+      const extraWidth = Math.min(256, (nodeLaneCount - 1) * 64 + 56);
+      const available = Math.max(0, usableWidth - labelWidth - fixedGraphWidth);
+      const extra = Math.min(available, extraWidth);
+      const graphWidth = Math.min(usableWidth, fixedGraphWidth + extra);
+      const sideSpace = Math.min(28, Math.max(0, extra - 32 * (nodeLaneCount - 1)) / 2);
+      const laneSpacing = (extra - 2 * sideSpace) / Math.max(1, nodeLaneCount - 1);
       root.style.setProperty("--curriculum-graph-width", graphWidth + "px");
       root.style.setProperty("--curriculum-lane-spacing", laneSpacing + "px");
-      root.style.setProperty("--curriculum-boundary-gutter", preferredBoundaryGutter + "px");
+      root.style.setProperty("--curriculum-boundary-gutter", (preferredBoundaryGutter + sideSpace) + "px");
 
       frame = window.requestAnimationFrame(function () {
         if (!root.isConnected || root.clientWidth === 0) return;
@@ -97,363 +226,19 @@
         }
 
         const nodePoints = new Map();
-        const orderedPoints = [];
         nodes.forEach(function (item, unitID) {
           const point = anchorPoint(item);
           if (!point) return;
-          point.row = orderedPoints.length;
-          orderedPoints.push(point);
+          point.row = nodePoints.size;
           nodePoints.set(unitID, point);
         });
-        const rowSpacing = orderedPoints.length > 1
-          ? orderedPoints[1].y - orderedPoints[0].y
-          : 48;
-        const branchInset = rowSpacing * 0.35;
-        const edgeKey = function (edge) {
-          return edge.prerequisiteID + ":" + edge.dependentID;
-        };
-        function hasUsefulSharedSpan(edge) {
-          const source = nodePoints.get(edge.prerequisiteID);
-          const target = nodePoints.get(edge.dependentID);
-          return source && target && target.row - source.row > 3;
-        }
-        const sourceYs = new Map();
-        const targetYs = new Map();
-        nodePoints.forEach(function (point, unitID) {
-          if (!point) return;
-          sourceYs.set(unitID, point.y);
-          targetYs.set(unitID, point.y - point.height / 2 - 5);
-        });
-        const outgoingHubs = new Map();
-        const groupedOutgoingEdges = new Set();
-        outgoing.forEach(function (sourceEdges, unitID) {
-          const groupedEdges = sourceEdges.filter(hasUsefulSharedSpan);
-          if (groupedEdges.length < 2) return;
-          const sourceY = sourceYs.get(unitID);
-          const firstTargetY = Math.min(...groupedEdges.map(function (edge) {
-            return targetYs.get(edge.dependentID);
-          }));
-          outgoingHubs.set(unitID, {
-            targets: groupedEdges.map(function (edge) { return nodePoints.get(edge.dependentID); }),
-            y: Math.max(sourceY, firstTargetY - branchInset)
-          });
-          groupedEdges.forEach(function (edge) {
-            groupedOutgoingEdges.add(edgeKey(edge));
-          });
-        });
-        const incomingHubs = new Map();
-        const groupedIncomingEdges = new Set();
-        incoming.forEach(function (targetEdges, unitID) {
-          const groupedEdges = targetEdges.filter(hasUsefulSharedSpan);
-          if (groupedEdges.length < 2) return;
-          const targetY = targetYs.get(unitID);
-          const lastSourceY = Math.max(...groupedEdges.map(function (edge) {
-            return sourceYs.get(edge.prerequisiteID);
-          }));
-          incomingHubs.set(unitID, Math.min(targetY, lastSourceY + branchInset));
-          groupedEdges.forEach(function (edge) {
-            groupedIncomingEdges.add(edgeKey(edge));
-          });
-        });
-
-        const verticalHandle = 28;
-        const minimumX = 4;
-        const maximumX = Math.max(minimumX, graphWidth - 4);
-
-        function cubicAt(start, control1, control2, end, t) {
-          const u = 1 - t;
-          return u * u * u * start + 3 * u * u * t * control1 +
-            3 * u * t * t * control2 + t * t * t * end;
-        }
-
-        function xAtY(start, control1, control2, end, y) {
-          if (y <= start.y) return start.x;
-          if (y >= end.y) return end.x;
-          if (start.x === end.x) return start.x;
-          let lower = 0;
-          let upper = 1;
-          // Control points stay within the vertical span, so the curve can
-          // be located by row without measuring an SVG path in the browser.
-          for (let step = 0; step < 12; step += 1) {
-            const mid = (lower + upper) / 2;
-            if (cubicAt(start.y, control1.y, control2.y, end.y, mid) < y) lower = mid;
-            else upper = mid;
-          }
-          return cubicAt(start.x, control1.x, control2.x, end.x, (lower + upper) / 2);
-        }
-
-        function smoothConnection(start, end, startSlope = 0, endSlope = 0) {
-          const handle = Math.min(verticalHandle, Math.max(0, end.y - start.y) / 2);
-          return [
-            { x: start.x + startSlope * handle, y: start.y + handle },
-            { x: end.x - endSlope * handle, y: end.y - handle }
-          ];
-        }
-
-        function waypointSlope(before, point, after) {
-          const incoming = (point.x - before.x) / (point.y - before.y);
-          const outgoing = (after.x - point.x) / (after.y - point.y);
-          if (incoming * outgoing <= 0) return 0;
-          return Math.sign(incoming) * Math.min(0.65, Math.abs(incoming), Math.abs(outgoing));
-        }
-
-        function quadraticControls(start, end) {
-          const controlY = Math.max(start.y, end.y - verticalHandle);
-          return [
-            { x: start.x + (end.x - start.x) * 2 / 3, y: start.y + (controlY - start.y) * 2 / 3 },
-            { x: end.x, y: end.y + (controlY - end.y) * 2 / 3 }
-          ];
-        }
-
-        function svgPath(segments) {
-          const start = segments[0][0];
-          let path = "M " + start.x + " " + start.y;
-          for (const [, control1, control2, end] of segments) {
-            path += " C " + control1.x + " " + control1.y +
-              " " + control2.x + " " + control2.y + " " + end.x + " " + end.y;
-          }
-          return path;
-        }
-
-        function startAtNodeRim(start, control1, control2, end) {
-          const radius = start.width / 2 + 1;
-          let lower = 0;
-          let upper = 1;
-          for (let step = 0; step < 12; step += 1) {
-            const mid = (lower + upper) / 2;
-            const x = cubicAt(start.x, control1.x, control2.x, end.x, mid);
-            const y = cubicAt(start.y, control1.y, control2.y, end.y, mid);
-            if (Math.hypot(x - start.x, y - start.y) < radius) lower = mid;
-            else upper = mid;
-          }
-          const t = upper;
-          const interpolate = function (left, right) {
-            return { x: left.x + (right.x - left.x) * t, y: left.y + (right.y - left.y) * t };
-          };
-          // Subdivide the cubic so trimming the origin preserves its shape.
-          const middle = interpolate(control1, control2);
-          const last = interpolate(control2, end);
-          const newControl = interpolate(middle, last);
-          const rim = interpolate(interpolate(interpolate(start, control1), middle), newControl);
-          return [rim, newControl, last, end];
-        }
-
-        function routeSegment(segments, start, control1, control2, end, sourceRow, targetRow) {
-          const append = function (from, first, second, to) {
-            segments.push(from.width ? startAtNodeRim(from, first, second, to) : [from, first, second, to]);
-          };
-          const waypoints = [];
-          // Each segment is monotone in X and Y. Its X range across a node's
-          // vertical extent gives a conservative collision check.
-          const minX = Math.min(start.x, end.x);
-          const maxX = Math.max(start.x, end.x);
-          const xAt = function (y) { return xAtY(start, control1, control2, end, y); };
-          for (let row = sourceRow + 1; row < targetRow; row += 1) {
-            const node = orderedPoints[row];
-            const radius = node.width / 2 + 3;
-            const top = node.y - radius;
-            const bottom = node.y + radius;
-            if (bottom <= start.y) continue;
-            if (top >= end.y) break;
-            if (node.x + radius < minX || node.x - radius > maxX) continue;
-            const topX = xAt(top);
-            const bottomX = xAt(bottom);
-            if (Math.max(topX, bottomX) < node.x - radius ||
-                Math.min(topX, bottomX) > node.x + radius) continue;
-
-            if (node.y <= start.y || node.y >= end.y) continue;
-
-            // A single, wider waypoint lets the curve round the obstacle
-            // instead of entering and leaving a vertical clearance segment.
-            const clearance = radius + 4;
-            const left = node.x - clearance;
-            const right = node.x + clearance;
-            const centerX = (topX + bottomX) / 2;
-            // Keep the detour inside the graph and prefer the closer side.
-            const moveLeft = left >= minimumX && (right > maximumX || centerX <= node.x);
-            const x = Math.max(minimumX, Math.min(maximumX, moveLeft ? left : right));
-            waypoints.push({ x: x, y: node.y });
-          }
-          if (waypoints.length === 0) {
-            append(start, control1, control2, end);
-            return;
-          }
-
-          let previous = start;
-          let slope = 0;
-          for (let index = 0; index < waypoints.length; index += 1) {
-            const point = waypoints[index];
-            const nextSlope = waypointSlope(previous, point, waypoints[index + 1] || end);
-            append(previous, ...smoothConnection(previous, point, slope, nextSlope), point);
-            previous = point;
-            slope = nextSlope;
-          }
-          append(previous, ...smoothConnection(previous, end, slope), end);
-        }
-
-        function buildRoutes() {
-          outgoingHubs.forEach(function (hub) {
-            hub.x = hub.targets.reduce(function (total, target) { return total + target.x; }, 0) / hub.targets.length;
-          });
-          return edges.flatMap(function (edge) {
-            const source = nodePoints.get(edge.prerequisiteID);
-            const target = nodePoints.get(edge.dependentID);
-            if (!source || !target) return [];
-            const segments = [];
-            // Removed dependencies may point upwards. Route top to bottom
-            // for obstacle checks, then reverse the curve and its arrow.
-            if (source.row > target.row) {
-              const top = { x: target.x, y: target.y + target.height / 2 + 5 };
-              const bottom = { x: source.x, y: source.y - source.height / 2 };
-              const controls = smoothConnection(top, bottom);
-              if (source.row === target.row + 1) {
-                const offset = top.x > minimumX + 16 ? -16 : 16;
-                controls[0].x += offset;
-                controls[1].x += offset;
-              }
-              routeSegment(segments, top, ...controls, bottom, target.row, source.row);
-              segments.reverse().forEach(function (segment) { segment.reverse(); });
-              return [{ edge: edge, segments: segments }];
-            }
-            const targetPoint = { x: target.x, y: targetYs.get(edge.dependentID) };
-            const key = edgeKey(edge);
-            const fromHub = groupedOutgoingEdges.has(key);
-            const sourceHub = fromHub ? outgoingHubs.get(edge.prerequisiteID) : source;
-            const targetHubY = groupedIncomingEdges.has(key) ? incomingHubs.get(edge.dependentID) : targetPoint.y;
-            const append = function (start, controls, end) {
-              routeSegment(segments, start, controls[0], controls[1], end, source.row, target.row);
-            };
-            if (targetHubY - sourceHub.y < branchInset) {
-              append(source, quadraticControls(source, targetPoint), targetPoint);
-            } else {
-              if (fromHub) append(source, quadraticControls(source, sourceHub), sourceHub);
-              const targetHub = { x: targetPoint.x, y: targetHubY };
-              const controls = fromHub
-                ? smoothConnection(sourceHub, targetHub)
-                : quadraticControls(sourceHub, targetHub);
-              append(sourceHub, controls, targetHub);
-              if (targetHub.y < targetPoint.y) append(targetHub, smoothConnection(targetHub, targetPoint), targetPoint);
-            }
-            return [{ edge: edge, segments: segments }];
-          });
-        }
-
-        function sampledRoute(route) {
-          const points = [route.segments[0][0]];
-          for (const [start, control1, control2, end] of route.segments) {
-            for (let sample = 1; sample <= 8; sample += 1) {
-              const t = sample / 8;
-              points.push({
-                x: cubicAt(start.x, control1.x, control2.x, end.x, t),
-                y: cubicAt(start.y, control1.y, control2.y, end.y, t)
-              });
-            }
-          }
-          return points;
-        }
-
-        function countRouteCrossings(left, right) {
-          let i = 0;
-          let j = 0;
-          let previousSide = 0;
-          let crossings = 0;
-          const bottom = Math.min(left[left.length - 1].y, right[right.length - 1].y);
-          let y = Math.max(left[0].y, right[0].y);
-          const xAt = function (from, to) {
-            return from.x + (to.x - from.x) * (y - from.y) / (to.y - from.y);
-          };
-          while (y < bottom) {
-            while (left[i + 1].y <= y) i += 1;
-            while (right[j + 1].y <= y) j += 1;
-            const separation = xAt(left[i], left[i + 1]) - xAt(right[j], right[j + 1]);
-            // A shared trunk or nearly coincident segment is not a crossing.
-            if (Math.abs(separation) >= 1) {
-              const side = Math.sign(separation);
-              if (previousSide && previousSide !== side) crossings += 1;
-              previousSide = side;
-            }
-            y = Math.min(left[i + 1].y, right[j + 1].y);
-          }
-          return crossings;
-        }
-
-        function crossingScore(routes, onCrossing) {
-          routes = routes.filter(function (route) { return route.edge.proposalState !== "deleted"; });
-          const samples = routes.map(sampledRoute);
-          let total = 0;
-          for (let i = 0; i < samples.length; i += 1) {
-            for (let j = i + 1; j < samples.length; j += 1) {
-              const count = countRouteCrossings(samples[i], samples[j]);
-              if (count && onCrossing) onCrossing(routes[i].edge, routes[j].edge, count);
-              total += count;
-            }
-          }
-          return total;
-        }
-
-        function optimizeLaneOrder(routes) {
-          const lanes = Array.from({ length: nodeLaneCount }, function () { return []; });
-          nodes.forEach(function (item, unitID) {
-            const point = nodePoints.get(unitID);
-            if (!point) return;
-            point.lane = Number(item.dataset.nodeLane) || 0;
-            lanes[point.lane].push({ item: item, point: point, x: point.x });
-          });
-          const traffic = Array(nodeLaneCount).fill(0);
-          const baseline = crossingScore(routes, function (left, right, count) {
-            for (const edge of [left, right]) {
-              traffic[nodePoints.get(edge.prerequisiteID).lane] += count;
-              traffic[nodePoints.get(edge.dependentID).lane] += count;
-            }
-          });
-          const improvement = Math.max(2, Math.ceil(baseline * 0.03));
-          if (baseline < improvement) return false;
-          const candidates = traffic.slice(0, -1).map(function (count, lane) {
-            return { lane: lane, weight: count + traffic[lane + 1] };
-          }).filter(function (candidate) {
-            return candidate.weight > 0 && lanes[candidate.lane].length && lanes[candidate.lane + 1].length;
-          }).sort(function (left, right) { return right.weight - left.weight; }).slice(0, 8);
-
-          let bestLane = -1;
-          let bestScore = baseline - improvement + 1;
-          for (const candidate of candidates) {
-            const lane = candidate.lane;
-            lanes[lane].forEach(function (node) { node.point.x = node.x - laneSpacing; });
-            lanes[lane + 1].forEach(function (node) { node.point.x = node.x + laneSpacing; });
-            const score = crossingScore(buildRoutes());
-            if (score < bestScore) {
-              bestScore = score;
-              bestLane = lane;
-            }
-            for (const node of lanes[lane].concat(lanes[lane + 1])) node.point.x = node.x;
-          }
-          if (bestLane === -1) return false;
-          for (const lane of [bestLane, bestLane + 1]) {
-            const nextLane = 2 * bestLane + 1 - lane;
-            for (const node of lanes[lane]) {
-              node.point.x = node.x + (lane - nextLane) * laneSpacing;
-              node.item.dataset.nodeLane = String(nextLane);
-              node.item.style.setProperty("--curriculum-node-lane", nextLane);
-            }
-          }
-          return true;
-        }
-
-        let routes = buildRoutes();
-        if (!optimizedLanes) {
-          optimizedLanes = true;
-          // Keep the selected order when the pane is resized. Limit the
-          // quadratic comparison to graphs with a bounded number of edges.
-          if (laneSpacing >= 2 && nodeLaneCount > 2 && nodes.size <= 80 &&
-              edges.length <= 160 && optimizeLaneOrder(routes)) {
-            routes = buildRoutes();
-          }
-        }
+        if (nodePoints.size !== nodes.size || !layoutBox.height) return;
+        const routes = flowPaths(nodePoints, edges, graphWidth, preferredBoundaryGutter);
         const paths = document.createDocumentFragment();
-        routes.forEach(function (route) {
-          const edge = route.edge;
+        edges.forEach(function (edge) {
+          if (!routes.has(edge)) return;
           const path = document.createElementNS(svgNamespace, "path");
-          path.setAttribute("d", svgPath(route.segments));
+          path.setAttribute("d", routes.get(edge));
           const arrowMarker = edge.proposalState
             ? pathLayer.dataset.proposedArrowMarker
             : pathLayer.dataset.arrowMarker;
@@ -629,9 +414,6 @@
     const nodes = Array.from(graph.querySelectorAll("[data-curriculum-node]"));
     event.detail.parameters.layout_order = nodes.map(function (node) {
       return node.dataset.unitId;
-    }).join(",");
-    event.detail.parameters.layout_lanes = nodes.map(function (node) {
-      return node.dataset.unitId + ":" + (Number(node.dataset.nodeLane) || 0);
     }).join(",");
   });
 })();
