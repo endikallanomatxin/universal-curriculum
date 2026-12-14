@@ -351,14 +351,13 @@ func TestBuildCurriculumGraphLayoutImprovesCrossingPreviousOrder(t *testing.T) {
 	}
 }
 
-func TestLargeCurriculumLayoutsSkipCombinatorialOrderSearch(t *testing.T) {
-	withinLimit := &CurriculumGraphLayout{Nodes: make([]CurriculumGraphNode, curriculumOrderNodeLimit)}
-	aboveLimit := &CurriculumGraphLayout{Nodes: make([]CurriculumGraphNode, curriculumOrderNodeLimit+1)}
-	if !shouldOptimizeCurriculumNodeOrder(withinLimit) {
-		t.Fatal("layout at the node limit skipped order optimization")
-	}
-	if shouldOptimizeCurriculumNodeOrder(aboveLimit) {
-		t.Fatal("large layout retained combinatorial order optimization")
+func TestLayeredGraphKeepsDependencyLanesClear(t *testing.T) {
+	for _, n := range []int64{30, 60, 61, 250} {
+		layout, err := BuildCurriculumGraphLayout(layeredGraph(n))
+		if err != nil {
+			t.Fatal(err)
+		}
+		assertNoCurriculumNodeLaneCollisions(t, layout)
 	}
 }
 

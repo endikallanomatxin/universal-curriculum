@@ -12,13 +12,18 @@ their old and new positions.
 
 ## Layout optimization
 
-The server produces two deterministic topological seeds: one follows the
-previous visible order and one ignores it in favour of graph structure. A
-single shared budget explores at most 128 states in total, reachable through
-adjacent independent units, so multi-start continuity does not multiply the
-request cost. Views above 60 visible nodes keep the deterministic topological
-order and skip this combinatorial search; lane assignment still produces a
-complete usable layout.
+A priority queue orders available units by previous position, most recent
+prerequisite, name and ID. Only a view with previous positions and an active
+search needs a second, canonical topological order. Removed dependencies
+participate in neighbourhood selection and are drawn as annotations after
+layout, so reversing a dependency does not introduce a structural cycle.
+
+Adjacent independent units may swap within a shared budget of up to 128
+expanded states. The budget decreases with the number of nodes copied and
+the number of edge interval comparisons. Large or dense views use the
+initial topological order directly. Lane assignment sweeps rows in order,
+tracking occupied intervals and the last node on each lane to prevent a
+new straight segment from passing through an existing node.
 
 Candidates first establish the minimum crossing count and edge span. Orders
 with that crossing count and an edge span within a small deterministic quality
