@@ -653,3 +653,27 @@ func TestCurriculumNeighborhoodUsesOneUpstreamAndTwoDownstreamLevels(t *testing.
 		t.Fatalf("expected boundaries at both horizons, got %#v", boundaries)
 	}
 }
+
+func TestProposalContextPrioritizesBridgesAndSharedNeighbours(t *testing.T) {
+	g := &curriculumgraph.CurriculumGraph{}
+	for id := int64(1); id <= 42; id++ {
+		g.Units = append(g.Units, curriculumgraph.Unit{ID: id})
+		if id > 2 {
+			g.Dependencies = append(g.Dependencies, curriculumgraph.UnitDependency{PrerequisiteID: 1, UnitID: id})
+		}
+	}
+	g.Dependencies = append(g.Dependencies, curriculumgraph.UnitDependency{PrerequisiteID: 42, UnitID: 2}, curriculumgraph.UnitDependency{PrerequisiteID: 2, UnitID: 41})
+	p := &curriculum.CurriculumProposal{Changes: []curriculum.CurriculumProposalChange{{UnitID: 1}, {UnitID: 2}}}
+	visible, _, bounds, err := CurriculumProposalNeighborhood(g, p, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []int64{1, 2, 41, 42} {
+		if visible.Unit(id) == nil {
+			t.Fatalf("missing unit %d", id)
+		}
+	}
+	if len(visible.Units) > 12 || len(bounds) != 1 || bounds[0].Count != len(g.Units)-len(visible.Units) {
+		t.Fatalf("unexpected context size %d, boundaries %v", len(visible.Units), bounds)
+	}
+}

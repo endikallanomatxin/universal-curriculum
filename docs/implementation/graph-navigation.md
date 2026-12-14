@@ -121,8 +121,9 @@ curriculum; see `learning-paths.md`.
 
 An open proposal instead starts in a proposal overview. Every unit touched by
 one of its changes is included, including both dependency endpoints and every
-recognition member, together with each affected unit's immediate prerequisites
-and dependents. After navigation, the selected unit contributes the normal
+recognition member. The extra context budget grows logarithmically from 8 to
+30 units. Immediate neighbours linking changes in both directions rank first,
+then neighbours touching more changes, with stable IDs breaking ties. After navigation, the selected unit contributes the normal
 neighbourhood while all affected units remain visible without bringing along
 their own neighbours. Returning to `Proposal overview` removes the focus from
 the URL and restores the initial context. A proposal without changes retains

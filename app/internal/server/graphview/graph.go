@@ -4,6 +4,7 @@ import (
 	"container/heap"
 	"errors"
 	"fmt"
+	"math"
 	"sort"
 	"strings"
 	"universal-curriculum/internal/domain/curriculum"
@@ -81,7 +82,7 @@ func CurriculumNeighborhood(graph *curriculumgraph.CurriculumGraph, focusID *int
 }
 
 // CurriculumProposalNeighborhood keeps a proposal's affected units visible as
-// stable context. Its overview adds their immediate graph neighbours; once a
+// stable context. Its overview adds a bounded selection of neighbours; once a
 // unit is focused, only that unit contributes its navigable neighbourhood.
 func CurriculumProposalNeighborhood(
 	graph *curriculumgraph.CurriculumGraph,
@@ -110,20 +111,52 @@ func CurriculumProposalNeighborhood(
 			included[unit.ID] = true
 		}
 	} else {
-		affected := make(map[int64]bool, len(included))
-		for unitID := range included {
-			affected[unitID] = true
-		}
-		for _, dependency := range graph.Dependencies {
-			if affected[dependency.UnitID] || affected[dependency.PrerequisiteID] {
-				included[dependency.UnitID] = true
-				included[dependency.PrerequisiteID] = true
-			}
-		}
+		addProposalContext(graph, included)
 	}
 
 	visible := curriculumSubgraph(graph, included)
 	return visible, focus, CurriculumGraphBoundaries(graph, visible), nil
+}
+
+// Rank one-hop bridges first, then neighbours shared by multiple
+// changes. Only context consumes the budget, never changed units.
+func addProposalContext(graph *curriculumgraph.CurriculumGraph, affected map[int64]bool) {
+	type score struct{ incoming, outgoing int }
+	scores := make(map[int64]score)
+	for _, edge := range graph.Dependencies {
+		from, to := edge.PrerequisiteID, edge.UnitID
+		if affected[from] == affected[to] {
+			continue
+		}
+		if affected[from] {
+			c := scores[to]
+			c.incoming++
+			scores[to] = c
+		} else {
+			c := scores[from]
+			c.outgoing++
+			scores[from] = c
+		}
+	}
+	budget := min(30, 8+int(math.Round(7*math.Log1p(float64(len(affected)-1)/5))))
+	ranked := make([]int64, 0, len(scores))
+	for id := range scores {
+		ranked = append(ranked, id)
+	}
+	sort.Slice(ranked, func(i, j int) bool {
+		a, b := scores[ranked[i]], scores[ranked[j]]
+		bridgeA, bridgeB := a.incoming > 0 && a.outgoing > 0, b.incoming > 0 && b.outgoing > 0
+		if bridgeA != bridgeB {
+			return bridgeA
+		}
+		if a.incoming+a.outgoing != b.incoming+b.outgoing {
+			return a.incoming+a.outgoing > b.incoming+b.outgoing
+		}
+		return ranked[i] < ranked[j]
+	})
+	for _, id := range ranked[:min(budget, len(ranked))] {
+		affected[id] = true
+	}
 }
 
 func proposalAffectedUnitIDs(proposal *curriculum.CurriculumProposal) map[int64]bool {

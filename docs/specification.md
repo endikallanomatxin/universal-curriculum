@@ -279,6 +279,10 @@ A proposal is a coherent collection of changes. It may change:
 A proposal contains its authors, rationale, the accepted proposal on which it
 is based and a readable diff of both content and graph changes.
 
+The proposal overview shows every affected unit. It adds a limited number
+of neighbours, favouring units that connect changes and those shared by
+several affected units. Boundary counts indicate hidden connections.
+
 A draft is private to its authors and administrators. Submitting a proposal
 makes it an active proposal visible in the collaborative workspace and ends
 draft editing. A rejected proposal is
