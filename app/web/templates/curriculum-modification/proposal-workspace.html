@@ -111,30 +111,7 @@
               </div>{{ end }}
 
               {{ if .Graph.Nodes }}
-                <section class="curriculum-explorer" id="curriculum-explorer" aria-live="polite">
-                  <nav class="learn-navigation" aria-label="Curriculum navigation">
-                    {{ if and .ActiveProposal .ActiveProposal.Changes }}
-                      {{ if .FocusedUnit }}
-                        <p>Showing this unit’s neighbourhood alongside every unit affected by the proposal.</p>
-                        <button class="secondary-button" type="button"
-                                hx-get="/curriculum-modification?proposal={{ .ActiveProposal.ID }}"
-                                hx-target="#workspace"
-                                hx-select="#workspace"
-                                hx-swap="outerHTML transition:true"
-                                hx-push-url="true">
-                          <span class="material-symbols-rounded" aria-hidden="true">zoom_out_map</span>
-                          Proposal overview
-                        </button>
-                      {{ else }}
-                        <p>Showing every affected unit and its immediate context.</p>
-                      {{ end }}
-                    {{ else if not .FocusedUnit }}
-                      <p>Choose a unit to navigate its neighbourhood and read its content.</p>
-                    {{ end }}
-                    {{ template "unit-navigation-search" .GraphSearch }}
-                  </nav>
-                {{ template "curriculum-graph" .GraphView }}
-                </section>
+                {{ template "proposal-explorer" $ }}
               {{ else }}
                 <div class="empty-state empty-state--bounded">
                   <span class="material-symbols-rounded" aria-hidden="true">conversion_path</span>
@@ -161,4 +138,25 @@
         </section>
       {{ end }}
 
+{{- end }}
+
+{{ define "proposal-explorer" -}}
+  <section class="curriculum-explorer" id="curriculum-explorer" aria-live="polite">
+    <nav class="learn-navigation" aria-label="Curriculum navigation">
+      {{ if .FocusedUnit }}
+        <a class="secondary-button" href="{{ .GraphURL }}" {{ template "shell-link-attributes" .GraphURL }}>
+          <span class="material-symbols-rounded" aria-hidden="true">zoom_out_map</span>
+          Proposal overview
+        </a>
+      {{ else if .ViewingAcceptedProposal }}
+        <p>Showing the curriculum produced by this proposal, including all affected units and selected neighbours.</p>
+      {{ else if and .ActiveProposal .ActiveProposal.Changes }}
+        <p>Showing all affected units and selected neighbours.</p>
+      {{ else }}
+        <p>Choose a unit to navigate its neighbourhood and read its content.</p>
+      {{ end }}
+      {{ template "unit-navigation-search" .GraphSearch }}
+    </nav>
+    {{ template "curriculum-graph" .GraphView }}
+  </section>
 {{- end }}

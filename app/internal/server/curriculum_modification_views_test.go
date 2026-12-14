@@ -32,12 +32,10 @@ func TestCurriculumUnitViewsConnectBothDirections(t *testing.T) {
 			UnitID: 2, UnitName: "Algebra", PrerequisiteID: 1, PrerequisiteName: "Foundations",
 		}},
 	}
-	views := curriculumUnitViews(graph, nil)
-	if len(views) != 2 || len(views[0].Dependents) != 1 || views[0].Dependents[0].ID != 2 {
-		t.Fatalf("prerequisite view does not contain its dependent: %#v", views)
-	}
-	if len(views[1].Prerequisites) != 1 || views[1].Prerequisites[0].ID != 1 {
-		t.Fatalf("dependent view does not contain its prerequisite: %#v", views)
+	_, dependents := curriculumUnitRelations(graph, 1)
+	prerequisites, _ := curriculumUnitRelations(graph, 2)
+	if len(dependents) != 1 || dependents[0].ID != 2 || len(prerequisites) != 1 || prerequisites[0].ID != 1 {
+		t.Fatalf("unexpected relations %v %v", prerequisites, dependents)
 	}
 }
 

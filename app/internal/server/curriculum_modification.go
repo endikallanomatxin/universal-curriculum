@@ -90,14 +90,24 @@ func (server *Server) renderCurriculumModification(writer http.ResponseWriter, r
 	}
 	proposalID, _ := parsePositiveID(request.URL.Query().Get("proposal"))
 	snapshotStart := time.Now()
-	snapshot, err := curriculum.ReadProposalSnapshot(request.Context(), server.Database, userID, user.IsAdmin, proposalID)
+	query := request.URL.Query()
+	listOnly := proposalID == 0 && query.Get("review-proposal") == "" && query.Get("unit") == "" && query.Get("content") == ""
+	snapshot := &curriculum.ProposalSnapshot{Graph: &curriculumgraph.CurriculumGraph{}}
+	if listOnly {
+		snapshot.CurrentProposalID, err = curriculumgraph.GetCurrentCurriculumProposalID(server.Database)
+	} else {
+		snapshot, err = curriculum.ReadProposalSnapshot(request.Context(), server.Database, userID, user.IsAdmin, proposalID)
+	}
 	if err != nil {
 		log.Printf("load curriculum proposal snapshot: %v", err)
 		http.Error(writer, "Unable to load curriculum", http.StatusInternalServerError)
 		return
 	}
 	progressStart := time.Now()
-	completionStatuses, err := learning.UnitCompletionStatuses(server.Database, userID)
+	var completionStatuses map[int64]learning.UnitCompletionStatus
+	if !listOnly {
+		completionStatuses, err = learning.UnitCompletionStatuses(server.Database, userID)
+	}
 	if err != nil {
 		log.Printf("load curriculum completion indicators: %v", err)
 		http.Error(writer, "Unable to load progress", http.StatusInternalServerError)
@@ -175,36 +185,45 @@ func (server *Server) renderCurriculumModification(writer http.ResponseWriter, r
 		graphProposal = reviewedProposal
 	}
 	applyCurriculumChangeLabels(graphProposal, workingGraph)
-	visualGraph := curriculumGraphWithRemovedDependencies(workingGraph, proposalBaseGraph, graphProposal)
-	var focusID *int64
-	if unitValue := request.URL.Query().Get("unit"); unitValue != "" {
-		unitID, parseErr := parsePositiveID(unitValue)
-		if parseErr != nil {
-			http.Error(writer, "Invalid curriculum unit", http.StatusBadRequest)
+	var layout *graphview.CurriculumGraphLayout
+	var focusedUnit *curriculumgraph.Unit
+	if !listOnly {
+		visualGraph := curriculumGraphWithRemovedDependencies(workingGraph, proposalBaseGraph, graphProposal)
+		var focusID *int64
+		if unitValue := request.URL.Query().Get("unit"); unitValue != "" {
+			unitID, parseErr := parsePositiveID(unitValue)
+			if parseErr != nil {
+				http.Error(writer, "Invalid curriculum unit", http.StatusBadRequest)
+				return
+			}
+			focusID = &unitID
+		}
+		visibleGraph, focus, boundaries, err := graphview.CurriculumProposalNeighborhood(visualGraph, graphProposal, focusID)
+		if errors.Is(err, graphview.ErrCurriculumUnitNotFound) {
+			http.Error(writer, "Curriculum unit not found", http.StatusNotFound)
 			return
 		}
-		focusID = &unitID
+		if err != nil {
+			log.Printf("build curriculum modification neighborhood: %v", err)
+			http.Error(writer, "Unable to navigate curriculum", http.StatusInternalServerError)
+			return
+		}
+		layoutHints := curriculumLayoutHints(request)
+		layoutHints.AnchorID = focusID
+		if visualGraph == workingGraph {
+			layout, err = graphview.BuildCurriculumGraphLayoutWithHints(visibleGraph, layoutHints)
+		} else {
+			layout, err = graphview.BuildProposalLayout(visibleGraph, workingGraph, layoutHints)
+		}
+		if err != nil {
+			log.Printf("layout curriculum graph: %v", err)
+			http.Error(writer, "Unable to lay out curriculum", http.StatusInternalServerError)
+			return
+		}
+		focusedUnit = focus
+		layout.Boundaries = boundaries
+		positionIsolatedCreatedUnits(layout, graphProposal)
 	}
-	visibleGraph, focusedUnit, boundaries, err := graphview.CurriculumProposalNeighborhood(visualGraph, graphProposal, focusID)
-	if errors.Is(err, graphview.ErrCurriculumUnitNotFound) {
-		http.Error(writer, "Curriculum unit not found", http.StatusNotFound)
-		return
-	}
-	if err != nil {
-		log.Printf("build curriculum modification neighborhood: %v", err)
-		http.Error(writer, "Unable to navigate curriculum", http.StatusInternalServerError)
-		return
-	}
-	layoutHints := curriculumLayoutHints(request)
-	layoutHints.AnchorID = focusID
-	layout, err := graphview.BuildProposalLayout(visibleGraph, workingGraph, layoutHints)
-	if err != nil {
-		log.Printf("layout curriculum graph: %v", err)
-		http.Error(writer, "Unable to lay out curriculum", http.StatusInternalServerError)
-		return
-	}
-	layout.Boundaries = boundaries
-	positionIsolatedCreatedUnits(layout, graphProposal)
 	listsStart := time.Now()
 	draftProposals, err := curriculum.ListDraftCurriculumProposalsByAuthor(server.Database, userID)
 	if err != nil {
@@ -271,7 +290,6 @@ func (server *Server) renderCurriculumModification(writer http.ResponseWriter, r
 		userPageData: userPageData{
 			User: user, CSRFToken: sessionCSRFToken(request), CurrentSection: "curriculum-modification",
 		},
-		Dependencies:            proposalBaseGraph.Dependencies,
 		Graph:                   layout,
 		FocusedUnit:             focusedUnit,
 		DraftProposals:          draftViews,
@@ -297,19 +315,11 @@ func (server *Server) renderCurriculumModification(writer http.ResponseWriter, r
 	}
 	viewStart := time.Now()
 	data.PublishWarning = curriculumRecognitionPublishWarning(activeProposal)
-	data.Units = curriculumUnitViews(workingGraph, layout)
 	if contentValue := request.URL.Query().Get("content"); contentValue != "" {
 		contentID, parseErr := parsePositiveID(contentValue)
 		if parseErr != nil {
 			http.Error(writer, "Invalid curriculum unit", http.StatusBadRequest)
 			return
-		}
-		var contentView *curriculumUnitView
-		for index := range data.Units {
-			if data.Units[index].ID == contentID {
-				contentView = &data.Units[index]
-				break
-			}
 		}
 		resolved, previous, historical, resolveErr := curriculum.CurriculumProposalUnit(
 			request.Context(), server.Database, graphProposal, contentID,
@@ -323,13 +333,12 @@ func (server *Server) renderCurriculumModification(writer http.ResponseWriter, r
 			http.Error(writer, "Curriculum unit not found", http.StatusNotFound)
 			return
 		}
-		if contentView == nil {
-			contentView = &curriculumUnitView{Historical: historical}
-			contentView.Prerequisites, contentView.Dependents = curriculumUnitRelations(proposalBaseGraph, contentID)
+		relations := workingGraph
+		if workingGraph.Unit(contentID) == nil {
+			relations = proposalBaseGraph
 		}
-		contentView.Unit = *resolved
-		contentView.Historical = historical
-		data.ContentUnit = contentView
+		data.ContentUnit = &curriculumUnitView{Unit: *resolved, Historical: historical}
+		data.ContentUnit.Prerequisites, data.ContentUnit.Dependents = curriculumUnitRelations(relations, contentID)
 		applyUnitContentDiff(data.ContentUnit, graphProposal)
 		if data.ContentUnit.HasContentDiff && previous != nil {
 			data.ContentUnit.PreviousContent = previous.Content
@@ -358,32 +367,34 @@ func (server *Server) renderCurriculumModification(writer http.ResponseWriter, r
 	if data.ContentUnit != nil {
 		data.UnitContentCloseURL = unitURL(data.ContentUnit.ID)
 	}
-	navigateURL, contentURL := curriculumUnitURLs(unitURL, data.ContentUnit != nil)
-	data.GraphView = newCurriculumGraphView(
-		"curriculum-modification",
-		"Arrows go from each prerequisite to the units that depend on it. Select a unit to navigate, or use its document action to open the content.",
-		layout,
-		focusedUnit,
-		nil,
-		completionStatuses,
-		true,
-		navigateURL,
-		contentURL,
-	)
-	applyProposalGraphStates(&data.GraphView, graphProposal)
-	data.GraphSearch = newUnitNavigationSearchView(
-		"curriculum-graph-search-results",
-		"Find a unit in the curriculum",
-		workingGraph.Units,
-		navigateURL,
-	)
+	if !listOnly {
+		navigateURL, contentURL := curriculumUnitURLs(unitURL, data.ContentUnit != nil)
+		data.GraphView = newCurriculumGraphView(
+			"curriculum-modification",
+			"Arrows go from each prerequisite to the units that depend on it. Select a unit to navigate, or use its document action to open the content.",
+			layout,
+			focusedUnit,
+			nil,
+			completionStatuses,
+			true,
+			navigateURL,
+			contentURL,
+		)
+		applyProposalGraphStates(&data.GraphView, graphProposal)
+		data.GraphSearch = newUnitNavigationSearchView(
+			"curriculum-graph-search-results",
+			"Find a unit in the curriculum",
+			workingGraph.Units,
+			navigateURL,
+		)
+	}
 	renderStart := time.Now()
 	server.renderStatus(writer, status, "curriculum-modification.html", data)
 	if elapsed := time.Since(started); elapsed >= 500*time.Millisecond {
 		log.Printf("slow curriculum editor total=%v user=%v snapshot=%v progress=%v graph=%v lists=%v view=%v render=%v units=%d dependencies=%d",
 			elapsed, snapshotStart.Sub(started), progressStart.Sub(snapshotStart), graphStart.Sub(progressStart),
 			listsStart.Sub(graphStart), viewStart.Sub(listsStart), renderStart.Sub(viewStart), time.Since(renderStart),
-			len(snapshot.Graph.Units), len(snapshot.Graph.Dependencies))
+			len(workingGraph.Units), len(workingGraph.Dependencies))
 	}
 }
 

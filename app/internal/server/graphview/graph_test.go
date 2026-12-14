@@ -43,7 +43,7 @@ func TestCurriculumProposalOverviewShowsAffectedUnitsAndImmediateContext(t *test
 	}
 }
 
-func TestFocusedProposalGraphKeepsAffectedUnitsWithoutTheirNeighbours(t *testing.T) {
+func TestFocusedProposalGraphOmitsDisconnectedChanges(t *testing.T) {
 	graph := &curriculumgraph.CurriculumGraph{
 		Units: []curriculumgraph.Unit{
 			{ID: 1, Name: "Focus"},
@@ -70,7 +70,7 @@ func TestFocusedProposalGraphKeepsAffectedUnitsWithoutTheirNeighbours(t *testing
 	if focus == nil || focus.ID != focusID {
 		t.Fatalf("focused unit = %#v", focus)
 	}
-	assertCurriculumUnitIDs(t, visible, []int64{1, 2, 4})
+	assertCurriculumUnitIDs(t, visible, []int64{1, 2})
 }
 
 func TestProposalAffectedUnitsIncludeDependencyAndRecognitionMembers(t *testing.T) {
@@ -676,4 +676,11 @@ func TestProposalContextPrioritizesBridgesAndSharedNeighbours(t *testing.T) {
 	if len(visible.Units) > 12 || len(bounds) != 1 || bounds[0].Count != len(g.Units)-len(visible.Units) {
 		t.Fatalf("unexpected context size %d, boundaries %v", len(visible.Units), bounds)
 	}
+	focus := int64(1)
+	p.Changes = append(p.Changes, curriculum.CurriculumProposalChange{UnitID: 42})
+	local, _, _, err := CurriculumProposalNeighborhood(g, p, &focus)
+	if err != nil || local.Unit(42) == nil {
+		t.Fatalf("focused graph omitted a changed direct neighbour: %v", err)
+	}
+
 }

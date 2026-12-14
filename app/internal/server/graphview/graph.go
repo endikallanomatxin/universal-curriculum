@@ -28,6 +28,10 @@ type CurriculumGraphLayoutHints struct {
 }
 
 func CurriculumNeighborhood(graph *curriculumgraph.CurriculumGraph, focusID *int64) (*curriculumgraph.CurriculumGraph, *curriculumgraph.Unit, []CurriculumGraphBoundary, error) {
+	return curriculumNeighborhood(graph, focusID, nil)
+}
+
+func curriculumNeighborhood(graph *curriculumgraph.CurriculumGraph, focusID *int64, affected map[int64]bool) (*curriculumgraph.CurriculumGraph, *curriculumgraph.Unit, []CurriculumGraphBoundary, error) {
 	neighborhood := &curriculumgraph.CurriculumGraph{}
 	if graph == nil {
 		return neighborhood, nil, nil, nil
@@ -48,8 +52,8 @@ func CurriculumNeighborhood(graph *curriculumgraph.CurriculumGraph, focusID *int
 		}
 		focus = unit
 		included[unit.ID] = true
-		includeCurriculumNeighbors(included, index.Prerequisites(unit.ID), curriculumDirectNeighborLimit)
-		directDependents := includeCurriculumNeighbors(included, index.Dependents(unit.ID), curriculumDirectNeighborLimit)
+		includeCurriculumNeighbors(included, prioritizeAffected(index.Prerequisites(unit.ID), affected), curriculumDirectNeighborLimit)
+		directDependents := includeCurriculumNeighbors(included, prioritizeAffected(index.Dependents(unit.ID), affected), curriculumDirectNeighborLimit)
 		includeSecondCurriculumNeighbors(included, directDependents, index, curriculumSecondNeighborLimit)
 
 		coPrerequisites := make(map[int64]bool)
@@ -61,29 +65,32 @@ func CurriculumNeighborhood(graph *curriculumgraph.CurriculumGraph, focusID *int
 			}
 		}
 		if len(coPrerequisites) <= curriculumCoPrerequisiteLimit {
-			for _, candidate := range graph.Units {
-				if coPrerequisites[candidate.ID] {
-					included[candidate.ID] = true
-				}
+			for id := range coPrerequisites {
+				included[id] = true
 			}
 		}
 	}
-	for _, unit := range graph.Units {
-		if included[unit.ID] {
-			neighborhood.Units = append(neighborhood.Units, unit)
-		}
-	}
-	for _, dependency := range graph.Dependencies {
-		if included[dependency.UnitID] && included[dependency.PrerequisiteID] {
-			neighborhood.Dependencies = append(neighborhood.Dependencies, dependency)
-		}
-	}
-	return neighborhood, focus, CurriculumGraphBoundaries(graph, neighborhood), nil
+	neighborhood = curriculumSubgraph(graph, included)
+	return neighborhood, focus, graphBoundaries(index, neighborhood), nil
 }
 
-// CurriculumProposalNeighborhood keeps a proposal's affected units visible as
-// stable context. Its overview adds a bounded selection of neighbours; once a
-// unit is focused, only that unit contributes its navigable neighbourhood.
+func prioritizeAffected(ids []int64, affected map[int64]bool) []int64 {
+	if len(affected) == 0 || len(ids) <= curriculumDirectNeighborLimit {
+		return ids
+	}
+	result := make([]int64, 0, len(ids))
+	for _, changed := range []bool{true, false} {
+		for _, id := range ids {
+			if affected[id] == changed {
+				result = append(result, id)
+			}
+		}
+	}
+	return result
+}
+
+// CurriculumProposalNeighborhood keeps all changes in the overview and
+// prioritizes nearby changes within the focused unit's normal limits.
 func CurriculumProposalNeighborhood(
 	graph *curriculumgraph.CurriculumGraph,
 	proposal *curriculum.CurriculumProposal,
@@ -100,22 +107,12 @@ func CurriculumProposalNeighborhood(
 	if len(included) == 0 {
 		return CurriculumNeighborhood(graph, focusID)
 	}
-	var focus *curriculumgraph.Unit
 	if focusID != nil {
-		neighborhood, focusedUnit, _, err := CurriculumNeighborhood(graph, focusID)
-		if err != nil {
-			return nil, nil, nil, err
-		}
-		focus = focusedUnit
-		for _, unit := range neighborhood.Units {
-			included[unit.ID] = true
-		}
-	} else {
-		addProposalContext(graph, included)
+		return curriculumNeighborhood(graph, focusID, included)
 	}
-
+	addProposalContext(graph, included)
 	visible := curriculumSubgraph(graph, included)
-	return visible, focus, CurriculumGraphBoundaries(graph, visible), nil
+	return visible, nil, CurriculumGraphBoundaries(graph, visible), nil
 }
 
 // Rank one-hop bridges first, then neighbours shared by multiple
@@ -211,11 +208,15 @@ func CurriculumGraphBoundaries(
 	if graph == nil || visible == nil {
 		return nil
 	}
+	return graphBoundaries(curriculumgraph.IndexCurriculumGraph(graph), visible)
+}
+
+func graphBoundaries(index *curriculumgraph.CurriculumGraphIndex, visible *curriculumgraph.CurriculumGraph) []CurriculumGraphBoundary {
 	visibleIDs := make(map[int64]bool, len(visible.Units))
 	for _, unit := range visible.Units {
 		visibleIDs[unit.ID] = true
 	}
-	index := curriculumgraph.IndexCurriculumGraph(graph)
+
 	var boundaries []CurriculumGraphBoundary
 	for _, unit := range visible.Units {
 		hiddenPrerequisites := countHiddenCurriculumNeighbors(index.Prerequisites(unit.ID), visibleIDs)

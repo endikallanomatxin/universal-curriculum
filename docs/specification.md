@@ -282,6 +282,8 @@ is based and a readable diff of both content and graph changes.
 The proposal overview shows every affected unit. It adds a limited number
 of neighbours, favouring units that connect changes and those shared by
 several affected units. Boundary counts indicate hidden connections.
+Selecting a unit focuses on its neighbourhood, prioritizing nearby changes.
+The reviewer can return to the full proposal overview in one step.
 
 A draft is private to its authors and administrators. Submitting a proposal
 makes it an active proposal visible in the collaborative workspace and ends
