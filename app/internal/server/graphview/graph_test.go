@@ -673,7 +673,7 @@ func TestProposalContextPrioritizesBridgesAndSharedNeighbours(t *testing.T) {
 			t.Fatalf("missing unit %d", id)
 		}
 	}
-	if len(visible.Units) > 12 || len(bounds) != 1 || bounds[0].Count != len(g.Units)-len(visible.Units) {
+	if len(visible.Units) != 4 || len(bounds) != 1 || bounds[0].Count != len(g.Units)-len(visible.Units) {
 		t.Fatalf("unexpected context size %d, boundaries %v", len(visible.Units), bounds)
 	}
 	focus := int64(1)
@@ -683,4 +683,23 @@ func TestProposalContextPrioritizesBridgesAndSharedNeighbours(t *testing.T) {
 		t.Fatalf("focused graph omitted a changed direct neighbour: %v", err)
 	}
 
+}
+
+func TestProposalOverviewKeepsContextOnlyForIsolatedChanges(t *testing.T) {
+	g := &curriculumgraph.CurriculumGraph{}
+	for id := int64(1); id <= 9; id++ {
+		g.Units = append(g.Units, curriculumgraph.Unit{ID: id})
+	}
+	for _, edge := range [][2]int64{{1, 2}, {2, 3}, {3, 4}, {5, 7}, {6, 7}, {7, 8}, {7, 9}} {
+		g.Dependencies = append(g.Dependencies, curriculumgraph.UnitDependency{PrerequisiteID: edge[0], UnitID: edge[1]})
+	}
+	p := &curriculum.CurriculumProposal{Changes: []curriculum.CurriculumProposalChange{{UnitID: 2}, {UnitID: 3}, {UnitID: 7}}}
+	visible, _, bounds, err := CurriculumProposalNeighborhood(g, p, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertCurriculumUnitIDs(t, visible, []int64{2, 3, 5, 7, 8})
+	if len(bounds) != 4 {
+		t.Fatalf("expected hidden relationships on both clusters: %v", bounds)
+	}
 }

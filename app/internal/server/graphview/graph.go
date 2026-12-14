@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"sort"
 	"strings"
 	"universal-curriculum/internal/domain/curriculum"
@@ -110,35 +111,39 @@ func CurriculumProposalNeighborhood(
 	if focusID != nil {
 		return curriculumNeighborhood(graph, focusID, included)
 	}
-	addProposalContext(graph, included)
+	index := curriculumgraph.IndexCurriculumGraph(graph)
+	addProposalContext(graph, index, included)
 	visible := curriculumSubgraph(graph, included)
-	return visible, nil, CurriculumGraphBoundaries(graph, visible), nil
+	return visible, nil, graphBoundaries(index, visible), nil
 }
 
 // Rank one-hop bridges first, then neighbours shared by multiple
 // changes. Only context consumes the budget, never changed units.
-func addProposalContext(graph *curriculumgraph.CurriculumGraph, affected map[int64]bool) {
+func addProposalContext(graph *curriculumgraph.CurriculumGraph, index *curriculumgraph.CurriculumGraphIndex, affected map[int64]bool) {
 	type score struct{ incoming, outgoing int }
 	scores := make(map[int64]score)
-	for _, edge := range graph.Dependencies {
-		from, to := edge.PrerequisiteID, edge.UnitID
-		if affected[from] == affected[to] {
-			continue
+	for id := range affected {
+		for _, from := range index.Prerequisites(id) {
+			if !affected[from] {
+				c := scores[from]
+				c.outgoing++
+				scores[from] = c
+			}
 		}
-		if affected[from] {
-			c := scores[to]
-			c.incoming++
-			scores[to] = c
-		} else {
-			c := scores[from]
-			c.outgoing++
-			scores[from] = c
+		for _, to := range index.Dependents(id) {
+			if !affected[to] {
+				c := scores[to]
+				c.incoming++
+				scores[to] = c
+			}
 		}
 	}
 	budget := min(30, 8+int(math.Round(7*math.Log1p(float64(len(affected)-1)/5))))
 	ranked := make([]int64, 0, len(scores))
-	for id := range scores {
-		ranked = append(ranked, id)
+	for id, s := range scores {
+		if s.incoming+s.outgoing > 1 {
+			ranked = append(ranked, id)
+		}
 	}
 	sort.Slice(ranked, func(i, j int) bool {
 		a, b := scores[ranked[i]], scores[ranked[j]]
@@ -153,6 +158,28 @@ func addProposalContext(graph *curriculumgraph.CurriculumGraph, affected map[int
 	})
 	for _, id := range ranked[:min(budget, len(ranked))] {
 		affected[id] = true
+	}
+	budget -= len(ranked)
+	// A change with no visible relationship gets at most one neighbour
+	// on each side. Never expand the context units themselves.
+	visible := func(id int64) bool { return affected[id] }
+	for _, unit := range graph.Units {
+		if budget <= 0 {
+			break
+		}
+		if !affected[unit.ID] {
+			continue
+		}
+		before, after := index.Prerequisites(unit.ID), index.Dependents(unit.ID)
+		if slices.ContainsFunc(before, visible) || slices.ContainsFunc(after, visible) {
+			continue
+		}
+		for _, ids := range [][]int64{before, after} {
+			if len(ids) > 0 && budget > 0 {
+				affected[slices.Min(ids)] = true
+				budget--
+			}
+		}
 	}
 }
 

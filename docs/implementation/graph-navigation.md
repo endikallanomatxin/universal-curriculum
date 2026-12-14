@@ -121,9 +121,12 @@ curriculum; see `learning-paths.md`.
 
 An open proposal instead starts in a proposal overview. Every unit touched by
 one of its changes is included, including both dependency endpoints and every
-recognition member. The extra context budget grows logarithmically from 8 to
-30 units. Immediate neighbours linking changes in both directions rank first,
+recognition member. The extra context ceiling grows logarithmically from 8 to
+30 units. The overview does not try to fill it. Immediate neighbours linking changes in both directions rank first,
 then neighbours touching more changes, with stable IDs breaking ties.
+Only neighbours touching at least two affected units qualify. For changes
+still isolated after that selection, include at most one prerequisite and
+one dependent within the remaining budget. Never expand those neighbours.
 Selecting a unit switches to its bounded local neighbourhood. Changed units
 have priority when choosing between direct neighbours. Unrelated changes
 remain accessible in the overview and the proposal change list.

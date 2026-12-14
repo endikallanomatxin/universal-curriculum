@@ -279,9 +279,9 @@ A proposal is a coherent collection of changes. It may change:
 A proposal contains its authors, rationale, the accepted proposal on which it
 is based and a readable diff of both content and graph changes.
 
-The proposal overview shows every affected unit. It adds a limited number
-of neighbours, favouring units that connect changes and those shared by
-several affected units. Boundary counts indicate hidden connections.
+The proposal overview shows every affected unit. It adds neighbours that
+connect changes or are shared by several affected units, with limited
+extra context for changes that would otherwise appear isolated. Boundary counts indicate hidden connections.
 Selecting a unit focuses on its neighbourhood, prioritizing nearby changes.
 The reviewer can return to the full proposal overview in one step.
 
