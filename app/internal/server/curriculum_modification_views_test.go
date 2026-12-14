@@ -306,3 +306,18 @@ func TestDecisionHistoryKeepsRecentDecisionsAndRevealsSelectedArchive(t *testing
 		t.Fatalf("selected decision not visible: %+v", h)
 	}
 }
+
+func TestProposalCanReverseDependency(t *testing.T) {
+	a, b := int64(1), int64(2)
+	base := &curriculumgraph.CurriculumGraph{Units: []curriculumgraph.Unit{{ID: a}, {ID: b}}, Dependencies: []curriculumgraph.UnitDependency{{PrerequisiteID: a, UnitID: b}}}
+	p := &curriculum.CurriculumProposal{Changes: []curriculum.CurriculumProposalChange{{Kind: "remove_dependency", PrerequisiteID: &a, UnitID: b}, {Kind: "add_dependency", PrerequisiteID: &b, UnitID: a}}}
+	working := curriculumGraphWithProposal(base, p)
+	visual := curriculumGraphWithRemovedDependencies(working, base, p)
+	layout, err := graphview.BuildProposalLayout(visual, working, graphview.CurriculumGraphLayoutHints{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(layout.Edges) != 2 || layout.Nodes[0].ID != b {
+		t.Fatalf("expected both directions with B first: %+v", layout)
+	}
+}

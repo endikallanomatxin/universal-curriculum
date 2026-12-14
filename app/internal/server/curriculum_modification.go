@@ -197,7 +197,7 @@ func (server *Server) renderCurriculumModification(writer http.ResponseWriter, r
 	}
 	layoutHints := curriculumLayoutHints(request)
 	layoutHints.AnchorID = focusID
-	layout, err := graphview.BuildCurriculumGraphLayoutWithHints(visibleGraph, layoutHints)
+	layout, err := graphview.BuildProposalLayout(visibleGraph, workingGraph, layoutHints)
 	if err != nil {
 		log.Printf("layout curriculum graph: %v", err)
 		http.Error(writer, "Unable to lay out curriculum", http.StatusInternalServerError)

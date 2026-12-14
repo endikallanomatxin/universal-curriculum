@@ -300,6 +300,21 @@
             const target = nodePoints.get(edge.dependentID);
             if (!source || !target) return [];
             const segments = [];
+            // Removed dependencies may point upwards. Route top to bottom
+            // for obstacle checks, then reverse the curve and its arrow.
+            if (source.row > target.row) {
+              const top = { x: target.x, y: target.y + target.height / 2 + 5 };
+              const bottom = { x: source.x, y: source.y - source.height / 2 };
+              const controls = smoothConnection(top, bottom);
+              if (source.row === target.row + 1) {
+                const offset = top.x > minimumX + 16 ? -16 : 16;
+                controls[0].x += offset;
+                controls[1].x += offset;
+              }
+              routeSegment(segments, top, ...controls, bottom, target.row, source.row);
+              segments.reverse().forEach(function (segment) { segment.reverse(); });
+              return [{ edge: edge, segments: segments }];
+            }
             const targetPoint = { x: target.x, y: targetYs.get(edge.dependentID) };
             const key = edgeKey(edge);
             const fromHub = groupedOutgoingEdges.has(key);
@@ -363,6 +378,7 @@
         }
 
         function crossingScore(routes, onCrossing) {
+          routes = routes.filter(function (route) { return route.edge.proposalState !== "deleted"; });
           const samples = routes.map(sampledRoute);
           let total = 0;
           for (let i = 0; i < samples.length; i += 1) {

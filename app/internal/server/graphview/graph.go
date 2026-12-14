@@ -997,3 +997,24 @@ func sortedLanes(lanes map[float64]bool) []float64 {
 	sort.Float64s(result)
 	return result
 }
+
+// BuildProposalLayout uses the proposed dependencies for ordering. Removed
+// edges remain visible as annotations and may point against that order.
+func BuildProposalLayout(visible, working *curriculumgraph.CurriculumGraph, hints CurriculumGraphLayoutHints) (*CurriculumGraphLayout, error) {
+	index := curriculumgraph.IndexCurriculumGraph(working)
+	structural := &curriculumgraph.CurriculumGraph{Units: visible.Units}
+	var removed []CurriculumGraphEdge
+	for _, d := range visible.Dependencies {
+		if index.HasDependency(d.UnitID, d.PrerequisiteID) {
+			structural.Dependencies = append(structural.Dependencies, d)
+		} else {
+			removed = append(removed, CurriculumGraphEdge{PrerequisiteID: d.PrerequisiteID, DependentID: d.UnitID})
+		}
+	}
+	layout, err := BuildCurriculumGraphLayoutWithHints(structural, hints)
+	if err != nil {
+		return nil, err
+	}
+	layout.Edges = append(layout.Edges, removed...)
+	return layout, nil
+}
