@@ -74,9 +74,9 @@
   margin-bottom: var(--space-5);
 }
 
-.active-proposal-queue,
-.proposal-decisions {
-  margin-bottom: var(--space-5);
+.active-proposals > section,
+.active-proposals > .pane-list-actions {
+  margin-top: var(--space-6);
 }
 
 .active-proposal-list {
@@ -271,7 +271,7 @@
   font-size: var(--font-size-pane-title);
   font-weight: 700;
   letter-spacing: -0.045em;
-  line-height: 1;
+  line-height: var(--line-height-h1);
 }
 
 .proposal-workspace__title {
@@ -644,10 +644,6 @@
     justify-content: center;
     width: 100%;
   }
-}
-
-.active-proposal-queue {
-  margin-top: var(--space-5);
 }
 
 .active-proposals .section-heading h2 {
