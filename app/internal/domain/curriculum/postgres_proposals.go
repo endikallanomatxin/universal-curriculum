@@ -376,7 +376,9 @@ func GetCurriculumGraphAtProposal(
 
 func UpdateDraftCurriculumProposal(q pgdatabase.QueryExecutor, proposalID, authorID int64, title, rationale string) (bool, error) {
 	result, err := q.Exec(`
-		UPDATE curriculum_proposals SET title = $3, rationale = $4
+		UPDATE curriculum_proposals SET title = $3, rationale = $4,
+		    authored_at = CASE WHEN (title, rationale) IS DISTINCT FROM ($3, $4)
+		                       THEN clock_timestamp() ELSE authored_at END
 		WHERE id = $1 AND status = 'draft'
 		  AND EXISTS (SELECT 1 FROM curriculum_proposal_authors WHERE proposal_id = id AND user_id = $2)
 	`, proposalID, authorID, title, rationale)
@@ -489,7 +491,7 @@ func UpdateDraftCurriculumUnitCreation(
 func SubmitDraftCurriculumProposal(q pgdatabase.QueryExecutor, proposalID, authorID int64) (bool, error) {
 	result, err := q.Exec(`
 		UPDATE curriculum_proposals
-		SET status = 'submitted', submitted_at = clock_timestamp()
+		SET status = 'submitted', submitted_at = clock_timestamp(), authored_at = clock_timestamp()
 		WHERE id = $1 AND status = 'draft'
 		  AND EXISTS (SELECT 1 FROM curriculum_proposal_authors WHERE proposal_id = id AND user_id = $2)
 	`, proposalID, authorID)

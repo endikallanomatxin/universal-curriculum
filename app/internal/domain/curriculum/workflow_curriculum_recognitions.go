@@ -70,7 +70,7 @@ func addCurriculumRecognition(
 		}
 		return err
 	}
-	if err := tx.Commit(); err != nil {
+	if err := commitDraftEdit(tx, proposalID); err != nil {
 		return fmt.Errorf("commit curriculum recognition: %w", err)
 	}
 	return nil

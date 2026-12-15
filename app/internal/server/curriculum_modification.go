@@ -89,6 +89,39 @@ func (server *Server) renderCurriculumModification(writer http.ResponseWriter, r
 		return
 	}
 	proposalID, _ := parsePositiveID(request.URL.Query().Get("proposal"))
+	if status == http.StatusOK && request.Header.Get("X-Proposal-Refresh") != "" {
+		activity, err := curriculum.ReadProposalActivity(request.Context(), server.Database, userID, proposalID, user.IsAdmin)
+		if err != nil {
+			log.Printf("check proposal activity: %v", err)
+			http.Error(writer, "Unable to check proposals", http.StatusInternalServerError)
+			return
+		}
+		writer.Header().Set("Cache-Control", "private, no-store")
+		writer.Header().Set("X-Proposal-Version", activity.Version)
+		writer.Header().Set("X-Proposal-Activity", strconv.FormatInt(activity.LatestMicros, 10))
+		if request.Header.Get("X-Proposal-Version") == activity.Version {
+			writer.WriteHeader(http.StatusNoContent)
+			return
+		}
+		previous, parseErr := strconv.ParseInt(request.Header.Get("X-Proposal-Activity"), 10, 64)
+		target := proposalID
+		if proposalID != 0 && !activity.SelectedVisible {
+			target = 0
+		}
+		if request.Header.Get("X-Proposal-Refresh") == "list" && parseErr == nil && activity.LatestMicros > previous {
+			target = activity.LatestID
+		}
+		if target != proposalID {
+			request = request.Clone(request.Context())
+			request.URL.RawQuery = ""
+			if target != 0 {
+				request.URL.RawQuery = "proposal=" + strconv.FormatInt(target, 10)
+			}
+			writer.Header().Set("X-Proposal-Location", request.URL.RequestURI())
+			proposalID = target
+			showProposalHistory = false
+		}
+	}
 	snapshotStart := time.Now()
 	query := request.URL.Query()
 	listOnly := proposalID == 0 && query.Get("review-proposal") == "" && query.Get("unit") == "" && query.Get("content") == ""
@@ -189,6 +222,21 @@ func (server *Server) renderCurriculumModification(writer http.ResponseWriter, r
 	var focusedUnit *curriculumgraph.Unit
 	if !listOnly {
 		visualGraph := curriculumGraphWithRemovedDependencies(workingGraph, proposalBaseGraph, graphProposal)
+		// An external edit can remove the open draft unit. Fall back to the
+		// overview without turning subsequent checks into repeated 404s.
+		if request.Header.Get("X-Proposal-Refresh") != "" {
+			for _, key := range []string{"unit", "content"} {
+				id, err := parsePositiveID(query.Get(key))
+				if err == nil && visualGraph.Unit(id) == nil && proposalBaseGraph.Unit(id) == nil {
+					query.Del("unit")
+					query.Del("content")
+					request = request.Clone(request.Context())
+					request.URL.RawQuery = query.Encode()
+					writer.Header().Set("X-Proposal-Location", request.URL.RequestURI())
+					break
+				}
+			}
+		}
 		var focusID *int64
 		if unitValue := request.URL.Query().Get("unit"); unitValue != "" {
 			unitID, parseErr := parsePositiveID(unitValue)

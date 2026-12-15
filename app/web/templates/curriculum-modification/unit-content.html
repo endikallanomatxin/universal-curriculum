@@ -38,7 +38,7 @@
                   <button class="icon-button icon-button--danger" type="submit" aria-label="Propose deleting {{ .Name }}" {{ if .Dependents }}disabled title="Remove dependent relationships first"{{ end }}><span class="material-symbols-rounded" aria-hidden="true">delete</span></button>
                 </form>
               {{ end }}
-              {{ template "auto-refresh-button" }}
+              {{ template "auto-refresh-button" "unit" }}
             </div>{{ end }}
             {{ if and $.CanEditProposal (not .Historical) }}
               <form class="editor-form unit-content__inline-editor unit-content__inline-editor--content" id="inline-edit-unit-content" action="/curriculum-modification/units/{{ .ID }}/content" method="post" data-inline-editor hidden>

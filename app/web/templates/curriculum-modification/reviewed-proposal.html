@@ -26,7 +26,7 @@
                 <div><dt class="label">Author</dt><dd>{{ .AuthorName }}</dd></div>
                 <div><dt class="label">Status</dt><dd>Accepted</dd></div>
               </dl>
-              {{ template "auto-refresh-button" }}
+              {{ template "auto-refresh-button" "proposal" }}
             </div>
             {{ with .Rationale }}<section class="related-proposal__purpose"><h2 class="label">Purpose</h2><p>{{ . }}</p></section>{{ end }}
             <section class="related-proposal__changes" aria-labelledby="related-proposal-changes-title">

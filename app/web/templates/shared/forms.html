@@ -16,7 +16,8 @@
 {{- end }}
 
 {{ define "auto-refresh-button" -}}
-<button class="icon-button" type="button" data-auto-refresh aria-label="Auto-refresh" aria-pressed="false" title="Auto-refresh every 5 seconds">
+<button class="icon-button" type="button" data-auto-refresh="{{ . }}" aria-label="Auto-refresh" aria-pressed="false" title="Auto-refresh">
+  <svg aria-hidden="true" viewBox="0 0 36 36"><circle cx="18" cy="18" r="17" pathLength="1"></circle></svg>
   <span class="material-symbols-rounded" aria-hidden="true">sync</span>
 </button>
 {{- end }}

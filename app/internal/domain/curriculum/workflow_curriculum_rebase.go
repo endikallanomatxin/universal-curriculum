@@ -221,7 +221,7 @@ func ResolveCurriculumProposalRebase(
 		if !updated {
 			return ErrProposalOutdated
 		}
-		return commitCurriculumProposalRebase(tx)
+		return commitDraftEdit(tx, proposalID)
 	}
 
 	conflictingChanges := make(map[int64]bool, len(plan.Conflicts))
@@ -286,7 +286,7 @@ func ResolveCurriculumProposalRebase(
 	if !updated {
 		return ErrProposalOutdated
 	}
-	return commitCurriculumProposalRebase(tx)
+	return commitDraftEdit(tx, proposalID)
 }
 
 func loadProposalRebaseState(
@@ -567,11 +567,4 @@ func appendUniqueInt(values []int, value int) []int {
 		return values
 	}
 	return append(values, value)
-}
-
-func commitCurriculumProposalRebase(tx *sql.Tx) error {
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("commit curriculum proposal rebase: %w", err)
-	}
-	return nil
 }

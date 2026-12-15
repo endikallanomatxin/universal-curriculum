@@ -39,6 +39,13 @@ func LoadTemplates() (*template.Template, error) {
 		return nil, fmt.Errorf("version static assets: %w", err)
 	}
 	templates, err := template.New("application").Funcs(template.FuncMap{
+		"contentFingerprint": func(content string) string {
+			if content == "" {
+				return ""
+			}
+			digest := sha256.Sum256([]byte(content))
+			return hex.EncodeToString(digest[:12])
+		},
 		"assetVersion":              func() string { return assetVersion },
 		"renderContentDiff":         RenderContentDiff,
 		"renderRenderedContentDiff": RenderRenderedContentDiff,

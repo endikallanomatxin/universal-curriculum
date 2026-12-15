@@ -695,3 +695,31 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
+
+.icon-button[data-auto-refresh] {
+  position: relative;
+}
+
+.icon-button[data-auto-refresh] svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .icon-button[data-auto-refresh].is-checking .material-symbols-rounded {
+    animation: refresh-spin 700ms linear infinite;
+  }
+}
+
+@keyframes refresh-spin {
+  to { transform: rotate(360deg); }
+}

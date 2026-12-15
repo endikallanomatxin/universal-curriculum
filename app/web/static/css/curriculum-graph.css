@@ -457,3 +457,12 @@
     width: 100%;
   }
 }
+
+.curriculum-graph__item.is-recent-change {
+  animation: recent-unit-change 4s ease-out;
+}
+
+@keyframes recent-unit-change {
+  from, 35% { background-color: color-mix(in srgb, var(--color-dependency) 14%, transparent); }
+  to { background-color: transparent; }
+}

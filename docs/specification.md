@@ -285,6 +285,13 @@ extra context for changes that would otherwise appear isolated. Boundary counts 
 Selecting a unit focuses on its neighbourhood, prioritizing nearby changes.
 The reviewer can return to the full proposal overview in one step.
 
+Contributors can enable automatic refresh from the proposal list to follow
+their latest draft or submission as they work, including through MCP.
+Opening a proposal or unit manually limits following to that view. New
+changes briefly highlight the affected units. Automatic navigation preserves
+browser history and pauses during editing or while the page is hidden.
+Checks become less frequent during inactivity and accelerate after a change.
+
 A draft is private to its authors and administrators. Submitting a proposal
 makes it an active proposal visible in the collaborative workspace and ends
 draft editing. A rejected proposal is

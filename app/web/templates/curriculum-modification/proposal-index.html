@@ -4,7 +4,7 @@
         <div class="ui-pane__inner proposal-pane proposal-index" data-pane-content-width="narrow">
           <header class="proposal-pane__header">
             <h1 id="proposal-index-title">Proposals</h1>
-            {{ template "auto-refresh-button" }}
+            {{ template "auto-refresh-button" "list" }}
           </header>
 
           {{ if .Error }}<p class="form-error proposal-index__error" role="alert">{{ .Error }}</p>{{ end }}

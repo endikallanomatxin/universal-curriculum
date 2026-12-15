@@ -281,3 +281,69 @@ func createCurriculumModificationFixture(t *testing.T, database *sql.DB) (*ident
 	}
 	return user, unit
 }
+
+func TestProposalRefreshTracksAuthorActivity(t *testing.T) {
+	database := openAPIIntegrationDatabase(t)
+	user, _ := createCurriculumModificationFixture(t, database)
+	other, err := identity.CreateLocalUser(database, "Other", "other@example.com", []byte("hash"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler := (&Server{Database: database, Templates: loadCurriculumModificationIntegrationTemplates(t)}).routes()
+	const list = "/curriculum-modification"
+	check := func(path, scope string, previous http.Header, status int, location string) http.Header {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		req.Header.Set("X-Proposal-Refresh", scope)
+		for _, key := range []string{"X-Proposal-Version", "X-Proposal-Activity"} {
+			req.Header.Set(key, previous.Get(key))
+		}
+		res := httptest.NewRecorder()
+		handler.ServeHTTP(res, WithSession(req, user.ID, "csrf"))
+		if res.Code != status || res.Header().Get("X-Proposal-Location") != location || res.Header().Get("X-Proposal-Version") == "" {
+			t.Fatalf("refresh %s: %d %v", path, res.Code, res.Header())
+		}
+		if status == http.StatusNoContent && res.Body.Len() != 0 {
+			t.Fatal("unchanged workspace returned markup")
+		}
+		if location != "" && location != list && !strings.Contains(res.Body.String(), "Tracked draft") {
+			t.Fatal("missing followed proposal")
+		}
+		return res.Header()
+	}
+	initial := check(list, "list", nil, 200, "")
+	if _, err := curriculum.CreateCurriculumProposal(database, other.ID, "Private", "Unrelated draft"); err != nil {
+		t.Fatal(err)
+	}
+	check(list, "list", initial, 204, "")
+	draft, err := curriculum.CreateCurriculumProposal(database, user.ID, "Tracked draft", "Visible work")
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := list + "?proposal=" + strconv.FormatInt(draft.ID, 10)
+	state := check(list, "list", initial, 200, path)
+	check(path, "list", state, 204, "")
+	unit, err := curriculum.CreateCurriculumUnit(database, user.ID, draft.ID, "First unit", "Original.")
+	if err != nil {
+		t.Fatal(err)
+	}
+	state = check(path, "proposal", state, 200, "")
+	if err := curriculum.UpdateCurriculumUnitContent(database, user.ID, draft.ID, unit.ID, "Edited."); err != nil {
+		t.Fatal(err)
+	}
+	state = check(path, "proposal", state, 200, "")
+	next, err := curriculum.CreateCurriculumProposal(database, user.ID, "Tracked draft two", "More work")
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(path, "list", state, 200, list+"?proposal="+strconv.FormatInt(next.ID, 10))
+	state = check(path, "proposal", state, 200, "")
+	if err := curriculum.DeleteCurriculumUnit(database, user.ID, draft.ID, unit.ID); err != nil {
+		t.Fatal(err)
+	}
+	state = check(path+"&content="+strconv.FormatInt(unit.ID, 10), "unit", state, 200, path)
+	if err := curriculum.DeleteCurriculumProposal(database, user.ID, draft.ID); err != nil {
+		t.Fatal(err)
+	}
+	check(path, "list", state, 200, list)
+}
