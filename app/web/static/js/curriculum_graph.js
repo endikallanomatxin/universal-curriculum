@@ -21,14 +21,16 @@
     return path + ` L ${last.x} ${last.y}`;
   }
 
-  function flowPaths(points, edges, width, gutter) {
+  function flowPaths(points, edges, width, gutter, dense) {
     const rows = [...points.values()];
     const paths = new Map();
     const links = edges.filter(edge => points.has(edge.prerequisiteID) && points.has(edge.dependentID)).map(edge => {
       const a = points.get(edge.prerequisiteID), b = points.get(edge.dependentID);
       return { edge, a, b, span: Math.abs(a.row - b.row) };
     }).sort((a, b) => a.span - b.span);
+    const trunks = new Map();
     const directions = new Map();
+    const bends = rows.map(() => []);
     const occupied = rows.map(() => []);
     function direction(a, b) {
       const length = Math.hypot(b.x - a.x, b.y - a.y);
@@ -56,10 +58,28 @@
       const height = Math.abs(b.y - a.y);
       const direct = Math.hypot(b.x - a.x, height);
       let best = Infinity, route;
-      function consider(vertices) {
+      const long = dense && step > 0 && span >= 5 && !edge.proposalState;
+      const trunk = long && trunks.get(a);
+      const firstGap = Math.min(a.row, a.row + step);
+      const lastGap = Math.min(b.row, b.row - step);
+      function closeTurn(turn, gap) {
+        for (let i = Math.max(0, gap - 1); i <= gap + 1; i++) {
+          for (const other of bends[i]) {
+            if (Math.abs(other.x - turn.x) < 10 && Math.abs(other.y - turn.y) < 24) return true;
+          }
+        }
+        return false;
+      }
+      function consider(vertices, shared = false) {
         const start = direction(a, vertices[1]);
         const end = direction(b, vertices[vertices.length - 2]);
-        let cost = endpointCost(a, start) + endpointCost(b, end) + (vertices.length - 2) * 13;
+        let cost = (shared ? 0 : endpointCost(a, start)) + endpointCost(b, end) + (vertices.length - 2) * 13;
+        // The midpoint samples can miss two nearby turns that look
+        // like a junction even though their tracks are independent.
+        if (dense && vertices.length === 4) {
+          if (!shared && closeTurn(vertices[1], firstGap)) cost += 160;
+          if (closeTurn(vertices[2], lastGap)) cost += 160;
+        }
         if (cost >= best) return;
         let length = 0;
         for (let i = 1; i < vertices.length; i++) {
@@ -68,8 +88,9 @@
         }
         cost += length - direct;
         const samples = [];
-        let segment = 1;
-        for (let i = a.row; i !== b.row; i += step) {
+        // Only score the extension past the previous branch.
+        let segment = shared ? 2 : 1;
+        for (let i = shared ? trunk.row - 1 : a.row; i !== b.row; i += step) {
           const next = i + step;
           const row = rows[next];
           const mid = (rows[i].y + row.y) / 2;
@@ -79,6 +100,7 @@
           const x = p.x + (mid - p.y) * slope;
           const slot = Math.min(i, next);
           for (const other of occupied[slot]) {
+            if (shared && other === trunk.sample) continue;
             const gap = Math.abs(other.x - x);
             const divergence = Math.abs(other.slope - slope);
             if (gap < 6 && divergence < .25) cost += 85;
@@ -99,14 +121,17 @@
           if (cost >= best) return;
         }
         best = cost;
-        route = { vertices, start, end, samples };
+        route = { vertices, start, end, samples, shared };
       }
       // An inverted dependency can be shown alongside its deleted
       // reverse. Route the upward annotation around the live arrow.
       if (step > 0 && (span === 1 || a.x === b.x)) consider([a, b]);
       if ((span > 1 || step < 0) && best > 0) {
         const inset = Math.min(height * .4, 38);
-        const spacing = Math.max(8, width / (edges.length > 160 ? 8 : 24));
+        if (trunk) {
+          consider([a, trunk.first, { x: trunk.first.x, y: b.y - inset }, b], true);
+        }
+        const spacing = Math.max(8, width / (edges.length > 160 ? 8 : dense ? 40 : 24));
         const margin = Math.min(width / 4, gutter || 7);
         for (let x = margin; x <= width - margin; x += spacing) {
           if (step < 0 && span === 1 && Math.abs(x - (a.x + b.x) / 2) < 14) continue;
@@ -126,9 +151,27 @@
         const gap = occupied[sample.slot];
         if (gap.length < 48) gap.push(sample);
       }
-      route.vertices[0] = remember(a, route.start, 0);
+      route.vertices[0] = route.shared ? trunk.start : remember(a, route.start, 0);
       route.vertices[route.vertices.length - 1] = remember(b, route.end, 3);
-      paths.set(edge, roundedRail(route.vertices));
+      if (route.vertices.length === 4) {
+        if (!route.shared && bends[firstGap].length < 48) bends[firstGap].push(route.vertices[1]);
+        if (bends[lastGap].length < 48) bends[lastGap].push(route.vertices[2]);
+      }
+      const full = roundedRail(route.vertices);
+      // Paint the common segment once. Highlighting needs the entire
+      // connection even when the previous branch is unrelated.
+      const visible = route.shared ? roundedRail([trunk.fork, ...route.vertices.slice(2)]) : full;
+      paths.set(edge, {
+        full, visible, fade: long, shared: route.shared, top: a.y, bottom: route.vertices.at(-1).y,
+        turn: route.vertices.length === 4 ? route.vertices[2].y - 12 : b.y - 60
+      });
+      if (long && route.vertices.length === 4) {
+        const [start, first, last] = route.vertices;
+        trunks.set(a, {
+          start, first, row: b.row, sample: route.samples.at(-1),
+          fork: { x: last.x, y: last.y - 12 }
+        });
+      }
     }
     return paths;
   }
@@ -171,6 +214,13 @@
       outgoing.get(edge.prerequisiteID).push(edge);
     });
 
+    let peak = 0, passing = 0;
+    for (const id of nodes.keys()) {
+      passing -= incoming.get(id)?.length || 0;
+      peak = Math.max(peak, passing);
+      passing += outgoing.get(id)?.length || 0;
+    }
+    const dense = peak > 10;
     let renderedPaths = [];
     let highlightedUnitID = "";
     let frame = 0;
@@ -197,9 +247,11 @@
       const labelWidth = Math.max(7 * rem, Math.min(9 * rem, usableWidth - 128));
       const extraWidth = Math.min(256, (nodeLaneCount - 1) * 64 + 56);
       const available = Math.max(0, usableWidth - labelWidth - fixedGraphWidth);
-      const extra = Math.min(available, extraWidth);
+      const room = Math.max(0, usableWidth - fixedGraphWidth - 18 * rem);
+      const expansion = dense ? Math.min(Math.max(0, room - extraWidth), 128, (peak - 10) * 9) : 0;
+      const extra = Math.min(available, extraWidth + expansion);
       const graphWidth = Math.min(usableWidth, fixedGraphWidth + extra);
-      const sideSpace = Math.min(28, Math.max(0, extra - 32 * (nodeLaneCount - 1)) / 2);
+      const sideSpace = Math.min(28 + expansion / 4, Math.max(0, extra - 32 * (nodeLaneCount - 1)) / 2);
       const laneSpacing = (extra - 2 * sideSpace) / Math.max(1, nodeLaneCount - 1);
       root.style.setProperty("--curriculum-graph-width", graphWidth + "px");
       root.style.setProperty("--curriculum-lane-spacing", laneSpacing + "px");
@@ -233,12 +285,41 @@
           nodePoints.set(unitID, point);
         });
         if (nodePoints.size !== nodes.size || !layoutBox.height) return;
-        const routes = flowPaths(nodePoints, edges, graphWidth, preferredBoundaryGutter);
+        const routes = flowPaths(nodePoints, edges, graphWidth, preferredBoundaryGutter, dense);
         const paths = document.createDocumentFragment();
         edges.forEach(function (edge) {
           if (!routes.has(edge)) return;
           const path = document.createElementNS(svgNamespace, "path");
-          path.setAttribute("d", routes.get(edge));
+          const route = routes.get(edge);
+          path.setAttribute("d", route.visible);
+          // Stay muted through every fork. Only the branch turning
+          // toward its destination regains contrast.
+          if (route.fade) {
+            const gradient = document.createElementNS(svgNamespace, "linearGradient");
+            gradient.id = pathLayer.dataset.arrowMarker + "-fade-" + renderedPaths.length;
+            gradient.setAttribute("gradientUnits", "userSpaceOnUse");
+            gradient.setAttribute("x1", "0");
+            gradient.setAttribute("x2", "0");
+            gradient.setAttribute("y1", route.top);
+            gradient.setAttribute("y2", route.bottom);
+            const height = route.bottom - route.top;
+            const turn = (route.turn - route.top) / height;
+            // The curve overlaps the continuing track for a few pixels.
+            // Use an opaque tint so the two strokes cannot darken the fork.
+            const ink = "var(--color-muted)";
+            const faint = "color-mix(in srgb, var(--color-muted) 42%, var(--color-panel-start))";
+            const stops = route.shared ? [] : [[0, ink], [Math.min(turn, 90 / height), faint]];
+            stops.push([turn, faint], [1, ink]);
+            for (const [offset, color] of stops) {
+              const stop = document.createElementNS(svgNamespace, "stop");
+              stop.setAttribute("offset", offset);
+              stop.setAttribute("stop-color", color);
+              gradient.appendChild(stop);
+            }
+            paths.appendChild(gradient);
+            path.classList.add("curriculum-graph__edge--faded");
+            path.style.setProperty("--edge-ink", "url(#" + gradient.id + ")");
+          }
           const arrowMarker = edge.proposalState
             ? pathLayer.dataset.proposedArrowMarker
             : pathLayer.dataset.arrowMarker;
@@ -248,7 +329,7 @@
             path.classList.add("curriculum-graph__edge--proposed", "is-proposal-" + edge.proposalState);
           }
           paths.appendChild(path);
-          renderedPaths.push({ edge: edge, path: path });
+          renderedPaths.push({ edge, path, route });
         });
         boundaries.forEach(function (boundary) {
           const point = nodePoints.get(boundary.unitID);
@@ -344,6 +425,9 @@
         rendered.path.classList.toggle("is-related", related);
         if (related) rendered.path.dataset.relationDistance = String(Math.min(distance, 4));
         else delete rendered.path.dataset.relationDistance;
+        if (rendered.route.visible !== rendered.route.full) {
+          rendered.path.setAttribute("d", related ? rendered.route.full : rendered.route.visible);
+        }
         const arrowMarker = related
           ? pathLayer.dataset.highlightedArrowMarker
           : rendered.edge.proposalState

@@ -74,6 +74,7 @@
 }
 
 .curriculum-graph__svg {
+  isolation: isolate;
   height: 100%;
   inset: 0;
   overflow: visible;
@@ -101,10 +102,15 @@
 
 .curriculum-graph__edge {
   fill: none;
-  stroke: var(--color-muted);
+  stroke: var(--edge-ink, var(--color-muted));
   stroke-width: 2;
   transition: opacity 120ms ease, stroke 120ms ease, stroke-width 120ms ease;
   vector-effect: non-scaling-stroke;
+}
+
+/* A pale track must never paint over a darker crossing. */
+.curriculum-graph__edge--faded {
+  mix-blend-mode: darken;
 }
 
 .curriculum-graph:not(.is-filtering):has(.curriculum-graph__edge--proposed)

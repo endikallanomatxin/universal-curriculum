@@ -344,6 +344,8 @@ func BuildCurriculumGraphLayoutWithHints(graph *curriculumgraph.CurriculumGraph,
 			seeds = append(seeds, canonical.Nodes)
 		}
 		improveCurriculumNodeOrder(layout, hints.Order, movementWeights, budget, seeds...)
+	} else {
+		reduceGraphDensity(layout)
 	}
 	assignCurriculumGraphLanes(layout)
 	return layout, nil

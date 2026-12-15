@@ -627,3 +627,28 @@ func TestProposalOverviewKeepsContextOnlyForIsolatedChanges(t *testing.T) {
 		t.Fatalf("expected hidden relationships on both clusters: %v", bounds)
 	}
 }
+
+func TestDenseLayoutSeparatesIndependentChains(t *testing.T) {
+	graph := &curriculumgraph.CurriculumGraph{}
+	hints := CurriculumGraphLayoutHints{Order: make(map[int64]int)}
+	// Historical positions alternate between two independent chains.
+	for id := int64(1); id <= 130; id++ {
+		graph.Units = append(graph.Units, curriculumgraph.Unit{ID: id})
+		hints.Order[id] = int(id)
+		if id > 2 {
+			graph.Dependencies = append(graph.Dependencies, curriculumgraph.UnitDependency{PrerequisiteID: id - 2, UnitID: id})
+		}
+	}
+	layout, err := BuildCurriculumGraphLayoutWithHints(graph, hints)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(layout.Nodes) != len(graph.Units) {
+		t.Fatalf("got %d units, want %d", len(layout.Nodes), len(graph.Units))
+	}
+	for i, node := range layout.Nodes {
+		if node.ID > 2 && (i == 0 || layout.Nodes[i-1].ID != node.ID-2) {
+			t.Fatalf("unit %d should immediately follow its prerequisite", node.ID)
+		}
+	}
+}

@@ -20,8 +20,12 @@ layout, so reversing a dependency does not introduce a structural cycle.
 
 Adjacent independent units may swap within a shared budget of up to 128
 expanded states. The budget decreases with the number of nodes copied and
-the number of edge interval comparisons. Large or dense views use the
-initial topological order directly.
+the number of edge interval comparisons. When this budget falls to zero,
+graphs of up to 256 units use a bounded beam search over topological prefixes.
+It keeps up to 64 distinct sets of placed units at each step, reducing the
+width as the graph grows. It minimizes the sum of squared counts of edges
+crossing each row boundary to favour shorter links and fewer busy rows.
+The initial order survives ties and is used directly above 256 units.
 
 Candidates first establish the minimum crossing count and edge span. Orders
 with that crossing count and an edge span within a small deterministic quality
@@ -57,6 +61,10 @@ may use a vertical track between two straight approaches. The router scores
 candidate tracks for length, clearance, crossings, overlapping segments and
 angular separation at shared endpoints. It samples at most 48 earlier routes
 per row gap and reduces the number of candidate tracks above 160 edges.
+When more than ten links pass a row, the browser uses spare horizontal space
+while reserving 18rem for labels before expanding. Long unchanged links can
+share a track from the same source. Their middle sections fade, and highlighting
+restores each complete route independently.
 Reversed annotations take a detour to keep both directions visible.
 
 Only the bends are rounded. The terminals remain straight and radial, with
