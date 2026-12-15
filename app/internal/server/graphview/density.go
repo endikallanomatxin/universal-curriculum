@@ -2,6 +2,7 @@ package graphview
 
 import (
 	"cmp"
+	"container/heap"
 	"slices"
 )
 
@@ -9,14 +10,44 @@ import (
 // dependents. Sum of cut sizes equals total edge length. Squaring the
 // sizes favours shorter links and penalizes crowded rows more heavily.
 type placement struct {
-	placed       [4]uint64
-	cost         int64
-	open         int
+	placed [4]uint64
+	cost   int64
+	open   int
+}
+
+func (p *placement) has(i int) bool {
+	return p.placed[i/64]&(1<<(i%64)) != 0
+}
+
+type densityStep struct {
 	parent, unit int
 }
 
-func (p placement) has(i int) bool {
-	return p.placed[i/64]&(1<<(i%64)) != 0
+type densityCandidate struct {
+	parent, unit, cursor int
+	cost                 int64
+}
+
+type densityQueue []*densityCandidate
+
+func (q densityQueue) Len() int { return len(q) }
+func (q densityQueue) Less(i, j int) bool {
+	a, b := q[i], q[j]
+	if a.cost != b.cost {
+		return a.cost < b.cost
+	}
+	if a.parent != b.parent {
+		return a.parent < b.parent
+	}
+	return a.unit < b.unit
+}
+func (q densityQueue) Swap(i, j int) { q[i], q[j] = q[j], q[i] }
+func (q *densityQueue) Push(x any)   { *q = append(*q, x.(*densityCandidate)) }
+func (q *densityQueue) Pop() any {
+	last := len(*q) - 1
+	c := (*q)[last]
+	*q = (*q)[:last]
+	return c
 }
 
 // Search a bounded set of topological prefixes. The initial order breaks
@@ -50,52 +81,80 @@ func reduceGraphDensity(layout *CurriculumGraphLayout) {
 		baseline += int64(open) * int64(open)
 	}
 
-	beam := []placement{{}}
-	history := make([]placement, 0, n*width)
-	candidates := make([]placement, 0, n*width)
-	seen := make(map[[4]uint64]bool, width)
-	for row := 0; row < n; row++ {
-		candidates = candidates[:0]
-		for parent, p := range beam {
-		units:
-			for i, d := range delta {
-				if p.has(i) {
-					continue
-				}
-				for _, before := range prerequisites[i] {
-					if !p.has(before) {
-						continue units
-					}
-				}
-				next := p
-				next.placed[i/64] |= 1 << (i % 64)
-				next.open += d
-				next.cost += int64(next.open) * int64(next.open)
-				next.parent = len(history) - len(beam) + parent
-				next.unit = i
-				candidates = append(candidates, next)
-			}
-		}
-		slices.SortFunc(candidates, func(a, b placement) int {
-			return cmp.Or(cmp.Compare(a.cost, b.cost), cmp.Compare(a.parent, b.parent), cmp.Compare(a.unit, b.unit))
-		})
-		clear(seen)
-		start := len(history)
-		for _, p := range candidates {
-			// Equivalent prefixes have identical available units and cut sizes.
-			if seen[p.placed] {
+	// A legal step cannot leave a negative number of open links. For
+	// each parent, sorting by delta therefore also sorts by cost. Merge
+	// these ordered streams until we have enough distinct prefixes.
+	units := make([]int, n)
+	for i := range units {
+		units[i] = i
+	}
+	slices.SortFunc(units, func(a, b int) int { return cmp.Or(cmp.Compare(delta[a], delta[b]), cmp.Compare(a, b)) })
+	advance := func(c *densityCandidate, p *placement) bool {
+	unitsLoop:
+		for c.cursor < n {
+			i := units[c.cursor]
+			c.cursor++
+			if p.has(i) {
 				continue
 			}
-			seen[p.placed] = true
-			history = append(history, p)
-			if len(seen) == width {
-				break
+			for _, before := range prerequisites[i] {
+				if !p.has(before) {
+					continue unitsLoop
+				}
+			}
+			open := int64(p.open + delta[i])
+			c.unit = i
+			c.cost = p.cost + open*open
+			return true
+		}
+		return false
+	}
+
+	beam := make([]placement, 1, width)
+	next := make([]placement, 0, width)
+	history := make([]densityStep, 0, n*width)
+	candidates := make([]densityCandidate, width)
+	queue := make(densityQueue, 0, width)
+	seen := make(map[[4]uint64]bool, width)
+	for range n {
+		queue = queue[:0]
+		for parent := range beam {
+			c := &candidates[parent]
+			*c = densityCandidate{parent: parent}
+			if advance(c, &beam[parent]) {
+				queue = append(queue, c)
 			}
 		}
-		beam = history[start:]
-		if len(beam) == 0 || beam[0].cost >= baseline {
+		heap.Init(&queue)
+		clear(seen)
+		next = next[:0]
+		start := len(history) - len(beam)
+		for len(queue) > 0 {
+			c := queue[0]
+			if c.cost >= baseline {
+				break
+			}
+			p := &beam[c.parent]
+			placed := p.placed
+			placed[c.unit/64] |= 1 << (c.unit % 64)
+			if !seen[placed] {
+				seen[placed] = true
+				next = append(next, placement{placed: placed, cost: c.cost, open: p.open + delta[c.unit]})
+				history = append(history, densityStep{parent: start + c.parent, unit: c.unit})
+				if len(next) == width {
+					break
+				}
+			}
+			if advance(c, p) {
+				heap.Fix(&queue, 0)
+			} else {
+				heap.Pop(&queue)
+			}
+		}
+		if len(next) == 0 {
 			return
 		}
+		beam, next = next, beam
 	}
 	result := make([]CurriculumGraphNode, n)
 	index := len(history) - len(beam)

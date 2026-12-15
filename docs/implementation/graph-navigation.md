@@ -27,6 +27,12 @@ width as the graph grows. It minimizes the sum of squared counts of edges
 crossing each row boundary to favour shorter links and fewer busy rows.
 The initial order survives ties and is used directly above 256 units.
 
+For each prefix, legal next units rank by the change in open links because
+the resulting count is nonnegative. The search sorts units once by that
+change and uses a priority queue to merge the prefixes' choices until the
+next row is full. Only the current and next rows need complete placement
+states. Earlier rows retain parent references and unit indices for reconstruction.
+
 Candidates first establish the minimum crossing count and edge span. Orders
 with that crossing count and an edge span within a small deterministic quality
 band remain eligible; continuity chooses among them. This means:
