@@ -43,7 +43,7 @@ func TestCurriculumProposalOverviewShowsAffectedUnitsAndImmediateContext(t *test
 	}
 }
 
-func TestFocusedProposalGraphKeepsAffectedUnitsWithoutTheirNeighbours(t *testing.T) {
+func TestFocusedProposalGraphOmitsDisconnectedChanges(t *testing.T) {
 	graph := &curriculumgraph.CurriculumGraph{
 		Units: []curriculumgraph.Unit{
 			{ID: 1, Name: "Focus"},
@@ -70,7 +70,7 @@ func TestFocusedProposalGraphKeepsAffectedUnitsWithoutTheirNeighbours(t *testing
 	if focus == nil || focus.ID != focusID {
 		t.Fatalf("focused unit = %#v", focus)
 	}
-	assertCurriculumUnitIDs(t, visible, []int64{1, 2, 4})
+	assertCurriculumUnitIDs(t, visible, []int64{1, 2})
 }
 
 func TestProposalAffectedUnitsIncludeDependencyAndRecognitionMembers(t *testing.T) {
@@ -221,56 +221,6 @@ func TestPreferredCurriculumOrderRejectsMovementOutsideQualityBand(t *testing.T)
 	}
 }
 
-func TestPreferredCurriculumLanesRejectWiderContinuousLayout(t *testing.T) {
-	fresh := &CurriculumGraphLayout{
-		LaneCount: 2,
-		Nodes: []CurriculumGraphNode{
-			{Unit: curriculumgraph.Unit{ID: 1}, Lane: 0},
-			{Unit: curriculumgraph.Unit{ID: 2}, Lane: 1},
-		},
-	}
-	continuous := cloneCurriculumGraphLayout(fresh)
-	continuous.LaneCount = 3
-	continuous.Nodes[0].Lane = 2
-	previous := map[int64]float64{1: 2, 2: 1}
-
-	preferred := preferredCurriculumLaneLayout(
-		[]*CurriculumGraphLayout{fresh, continuous}, previous, nil,
-	)
-
-	if preferred != fresh {
-		t.Fatal("wider continuous lane layout was preferred over the fresh layout")
-	}
-}
-
-func TestPreferredCurriculumLanesKeepTheFocusedUnitStable(t *testing.T) {
-	anchorMoved := &CurriculumGraphLayout{
-		LaneCount: 2,
-		Nodes: []CurriculumGraphNode{
-			{Unit: curriculumgraph.Unit{ID: 1}, Lane: 1},
-			{Unit: curriculumgraph.Unit{ID: 2}, Lane: 0},
-		},
-	}
-	otherMoved := &CurriculumGraphLayout{
-		LaneCount: 2,
-		Nodes: []CurriculumGraphNode{
-			{Unit: curriculumgraph.Unit{ID: 1}, Lane: 0},
-			{Unit: curriculumgraph.Unit{ID: 2}, Lane: 1},
-		},
-	}
-	previous := map[int64]float64{1: 0, 2: 0}
-
-	preferred := preferredCurriculumLaneLayout(
-		[]*CurriculumGraphLayout{anchorMoved, otherMoved},
-		previous,
-		map[int64]int{1: 4},
-	)
-
-	if preferred != otherMoved {
-		t.Fatal("equivalent lane layout moved the focused unit instead of another unit")
-	}
-}
-
 func TestCurriculumGraphMovementWeightsIncludeImmediateNeighbors(t *testing.T) {
 	anchorID := int64(2)
 	graph := &CurriculumGraphLayout{
@@ -290,28 +240,6 @@ func TestCurriculumGraphMovementWeightsIncludeImmediateNeighbors(t *testing.T) {
 
 	if weights[2] != 4 || weights[1] != 2 || weights[3] != 2 || curriculumMovementWeight(4, weights) != 1 {
 		t.Fatalf("movement weights = %#v, want anchor 4, neighbors 2 and other units 1", weights)
-	}
-}
-
-func TestStabilizeCurriculumNodeLanesMovesOnlyToClearPreviousLanes(t *testing.T) {
-	layout := &CurriculumGraphLayout{
-		LaneCount: 3,
-		Nodes: []CurriculumGraphNode{
-			{Unit: curriculumgraph.Unit{ID: 1}, Lane: 0},
-			{Unit: curriculumgraph.Unit{ID: 2}, Lane: 0},
-			{Unit: curriculumgraph.Unit{ID: 3}, Lane: 2},
-			{Unit: curriculumgraph.Unit{ID: 4}, Lane: 2},
-		},
-		Edges: []CurriculumGraphEdge{{PrerequisiteID: 1, DependentID: 4, Lane: 1}},
-	}
-
-	stabilizeCurriculumNodeLanes(layout, map[int64]float64{2: 1, 3: 0})
-
-	if layout.Nodes[1].Lane == 1 {
-		t.Fatal("persistent node moved onto a dependency crossing its row")
-	}
-	if layout.Nodes[2].Lane != 0 {
-		t.Fatalf("clear persistent node lane = %g, want previous lane 0", layout.Nodes[2].Lane)
 	}
 }
 
@@ -351,14 +279,13 @@ func TestBuildCurriculumGraphLayoutImprovesCrossingPreviousOrder(t *testing.T) {
 	}
 }
 
-func TestLargeCurriculumLayoutsSkipCombinatorialOrderSearch(t *testing.T) {
-	withinLimit := &CurriculumGraphLayout{Nodes: make([]CurriculumGraphNode, curriculumOrderNodeLimit)}
-	aboveLimit := &CurriculumGraphLayout{Nodes: make([]CurriculumGraphNode, curriculumOrderNodeLimit+1)}
-	if !shouldOptimizeCurriculumNodeOrder(withinLimit) {
-		t.Fatal("layout at the node limit skipped order optimization")
-	}
-	if shouldOptimizeCurriculumNodeOrder(aboveLimit) {
-		t.Fatal("large layout retained combinatorial order optimization")
+func TestLayeredGraphKeepsChainColumnsClear(t *testing.T) {
+	for _, n := range []int64{30, 60, 61, 250} {
+		layout, err := BuildCurriculumGraphLayout(layeredGraph(n))
+		if err != nil {
+			t.Fatal(err)
+		}
+		assertClearChainColumns(t, layout)
 	}
 }
 
@@ -399,7 +326,7 @@ func TestBuildCurriculumGraphLayoutOptimizesDenseNeighborhood(t *testing.T) {
 	if score.Crossings > 5 || score.EdgeSpan > 27 {
 		t.Fatalf("dense layout score = %#v, nodes = %#v", score, layout.Nodes)
 	}
-	assertNoCurriculumNodeLaneCollisions(t, layout)
+	assertClearChainColumns(t, layout)
 
 	repeated, err := BuildCurriculumGraphLayoutWithHints(graph, hints)
 	if err != nil {
@@ -426,30 +353,7 @@ func TestBuildCurriculumGraphLayoutRejectsCycles(t *testing.T) {
 	}
 }
 
-func TestAssignCurriculumNodeLanesAvoidsEdgesCrossingTheNodeRow(t *testing.T) {
-	layout := &CurriculumGraphLayout{
-		Nodes: []CurriculumGraphNode{
-			{Unit: curriculumgraph.Unit{ID: 1}, Lane: 0},
-			{Unit: curriculumgraph.Unit{ID: 2}, Lane: 1},
-			{Unit: curriculumgraph.Unit{ID: 3}},
-			{Unit: curriculumgraph.Unit{ID: 4}},
-			{Unit: curriculumgraph.Unit{ID: 5}},
-		},
-		Edges: []CurriculumGraphEdge{
-			{PrerequisiteID: 1, DependentID: 5, Lane: 1},
-			{PrerequisiteID: 2, DependentID: 3, Lane: 0},
-		},
-	}
-	nodeIndexes := map[int64]int{1: 0, 2: 1, 3: 2, 4: 3, 5: 4}
-
-	assignCurriculumNodeLanes(layout, nodeIndexes)
-
-	if layout.Nodes[2].Lane == 1 {
-		t.Fatal("dependent unit was placed on a lane crossing its row")
-	}
-}
-
-func TestBuildCurriculumGraphLayoutKeepsUnitsOffRenderedDependencyLanes(t *testing.T) {
+func TestBuildCurriculumGraphLayoutAlignsStraightDescendants(t *testing.T) {
 	graph := &curriculumgraph.CurriculumGraph{
 		Units: []curriculumgraph.Unit{
 			{ID: 5, Name: "Foundations of Logic"},
@@ -476,36 +380,55 @@ func TestBuildCurriculumGraphLayoutKeepsUnitsOffRenderedDependencyLanes(t *testi
 	if err != nil {
 		t.Fatal(err)
 	}
-	assertNoCurriculumNodeLaneCollisions(t, layout)
-	lanes := make(map[int64]float64, len(layout.Nodes))
+	assertClearChainColumns(t, layout)
+	lanes := make(map[int64]int, len(layout.Nodes))
 	for _, node := range layout.Nodes {
 		lanes[node.ID] = node.Lane
 	}
 	if lanes[9] != lanes[10] {
-		t.Fatalf("straight descendants were split across lanes: Limits=%g Differential Calculus=%g", lanes[9], lanes[10])
+		t.Fatalf("straight descendants were split across lanes: Limits=%d Differential Calculus=%d", lanes[9], lanes[10])
 	}
 }
 
-func assertNoCurriculumNodeLaneCollisions(t *testing.T, layout *CurriculumGraphLayout) {
+// Consecutive units in the same column can only be a continuation
+// of one chain. An unrelated chain needs at least one intervening row.
+func assertClearChainColumns(t *testing.T, layout *CurriculumGraphLayout) {
 	t.Helper()
-	indexes := make(map[int64]int, len(layout.Nodes))
-	for index, node := range layout.Nodes {
-		indexes[node.ID] = index
+	links := make(map[[2]int64]bool)
+	for _, edge := range layout.Edges {
+		links[[2]int64{edge.PrerequisiteID, edge.DependentID}] = true
 	}
-	for nodeIndex, node := range layout.Nodes {
-		for _, edge := range layout.Edges {
-			start, end := indexes[edge.PrerequisiteID], indexes[edge.DependentID]
-			if start >= nodeIndex || nodeIndex >= end {
-				continue
-			}
-			lane := edge.Lane
-			if layout.Nodes[start].Lane == layout.Nodes[end].Lane {
-				lane = layout.Nodes[start].Lane
-			}
-			if node.Lane == lane {
-				t.Fatalf("unit %d occupies lane %g used by dependency %d -> %d", node.ID, lane, edge.PrerequisiteID, edge.DependentID)
+	for i, node := range layout.Nodes {
+		if node.Lane < 0 || node.Lane >= layout.LaneCount {
+			t.Fatalf("invalid column %d for %d", node.Lane, node.ID)
+		}
+		if i > 0 {
+			prev := layout.Nodes[i-1]
+			if prev.Lane == node.Lane && !links[[2]int64{prev.ID, node.ID}] {
+				t.Fatalf("unrelated neighbours %d and %d aligned", prev.ID, node.ID)
 			}
 		}
+	}
+}
+
+func TestFlowSeparatesOverlappingChainsAndReusesColumns(t *testing.T) {
+	layout := &CurriculumGraphLayout{}
+	for i := int64(1); i <= 7; i++ {
+		layout.Nodes = append(layout.Nodes, CurriculumGraphNode{Unit: curriculumgraph.Unit{ID: i}})
+	}
+	layout.Edges = []CurriculumGraphEdge{
+		{PrerequisiteID: 1, DependentID: 5},
+		{PrerequisiteID: 1, DependentID: 3},
+		{PrerequisiteID: 2, DependentID: 4},
+		{PrerequisiteID: 5, DependentID: 6},
+	}
+	assignCurriculumGraphLanes(layout)
+	n := layout.Nodes
+	if n[0].Lane != n[2].Lane || n[1].Lane != n[3].Lane || n[0].Lane == n[1].Lane {
+		t.Fatalf("overlapping chains: %+v", n)
+	}
+	if layout.LaneCount != 2 || n[4].Lane != n[5].Lane {
+		t.Fatalf("columns not reused: %+v", n)
 	}
 }
 
@@ -652,5 +575,80 @@ func TestCurriculumNeighborhoodUsesOneUpstreamAndTwoDownstreamLevels(t *testing.
 	}
 	if len(boundaries) != 2 {
 		t.Fatalf("expected boundaries at both horizons, got %#v", boundaries)
+	}
+}
+
+func TestProposalContextPrioritizesBridgesAndSharedNeighbours(t *testing.T) {
+	g := &curriculumgraph.CurriculumGraph{}
+	for id := int64(1); id <= 42; id++ {
+		g.Units = append(g.Units, curriculumgraph.Unit{ID: id})
+		if id > 2 {
+			g.Dependencies = append(g.Dependencies, curriculumgraph.UnitDependency{PrerequisiteID: 1, UnitID: id})
+		}
+	}
+	g.Dependencies = append(g.Dependencies, curriculumgraph.UnitDependency{PrerequisiteID: 42, UnitID: 2}, curriculumgraph.UnitDependency{PrerequisiteID: 2, UnitID: 41})
+	p := &curriculum.CurriculumProposal{Changes: []curriculum.CurriculumProposalChange{{UnitID: 1}, {UnitID: 2}}}
+	visible, _, bounds, err := CurriculumProposalNeighborhood(g, p, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []int64{1, 2, 41, 42} {
+		if visible.Unit(id) == nil {
+			t.Fatalf("missing unit %d", id)
+		}
+	}
+	if len(visible.Units) != 4 || len(bounds) != 1 || bounds[0].Count != len(g.Units)-len(visible.Units) {
+		t.Fatalf("unexpected context size %d, boundaries %v", len(visible.Units), bounds)
+	}
+	focus := int64(1)
+	p.Changes = append(p.Changes, curriculum.CurriculumProposalChange{UnitID: 42})
+	local, _, _, err := CurriculumProposalNeighborhood(g, p, &focus)
+	if err != nil || local.Unit(42) == nil {
+		t.Fatalf("focused graph omitted a changed direct neighbour: %v", err)
+	}
+
+}
+
+func TestProposalOverviewKeepsContextOnlyForIsolatedChanges(t *testing.T) {
+	g := &curriculumgraph.CurriculumGraph{}
+	for id := int64(1); id <= 9; id++ {
+		g.Units = append(g.Units, curriculumgraph.Unit{ID: id})
+	}
+	for _, edge := range [][2]int64{{1, 2}, {2, 3}, {3, 4}, {5, 7}, {6, 7}, {7, 8}, {7, 9}} {
+		g.Dependencies = append(g.Dependencies, curriculumgraph.UnitDependency{PrerequisiteID: edge[0], UnitID: edge[1]})
+	}
+	p := &curriculum.CurriculumProposal{Changes: []curriculum.CurriculumProposalChange{{UnitID: 2}, {UnitID: 3}, {UnitID: 7}}}
+	visible, _, bounds, err := CurriculumProposalNeighborhood(g, p, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertCurriculumUnitIDs(t, visible, []int64{2, 3, 5, 7, 8})
+	if len(bounds) != 4 {
+		t.Fatalf("expected hidden relationships on both clusters: %v", bounds)
+	}
+}
+
+func TestDenseLayoutSeparatesIndependentChains(t *testing.T) {
+	graph := &curriculumgraph.CurriculumGraph{}
+	hints := CurriculumGraphLayoutHints{Order: make(map[int64]int)}
+	// Historical positions alternate between two independent chains.
+	for id := int64(1); id <= 130; id++ {
+		graph.Units = append(graph.Units, curriculumgraph.Unit{ID: id})
+		hints.Order[id] = int(id)
+		if id > 2 {
+			graph.Dependencies = append(graph.Dependencies, curriculumgraph.UnitDependency{PrerequisiteID: id - 2, UnitID: id})
+		}
+	}
+	layout, err := BuildCurriculumGraphLayoutWithHints(graph, hints)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(layout.Nodes) != len(graph.Units) {
+		t.Fatalf("got %d units, want %d", len(layout.Nodes), len(graph.Units))
+	}
+	for i, node := range layout.Nodes {
+		if node.ID > 2 && (i == 0 || layout.Nodes[i-1].ID != node.ID-2) {
+			t.Fatalf("unit %d should immediately follow its prerequisite", node.ID)
+		}
 	}
 }

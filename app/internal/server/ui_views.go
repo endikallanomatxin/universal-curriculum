@@ -23,11 +23,13 @@ type curriculumGraphNodeView struct {
 }
 
 type unitCompletionView struct {
-	UnitID     int64
-	CSRFToken  string
-	ReturnURL  string
-	Completed  bool
-	Recognized bool
+	CompletePlan, PendingPlan learning.ProgressPlan
+	Stale                     bool
+	UnitID                    int64
+	CSRFToken                 string
+	ReturnURL                 string
+	Completed                 bool
+	Recognized                bool
 }
 
 type unitCompletionUpdateView struct {

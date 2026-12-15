@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 	"universal-curriculum/internal/domain/curriculum"
 	curriculumgraph "universal-curriculum/internal/domain/curriculum/graph"
 	"universal-curriculum/internal/server/graphview"
@@ -14,7 +15,6 @@ type curriculumUnitView struct {
 	curriculumgraph.Unit
 	Prerequisites   []curriculumgraph.Unit
 	Dependents      []curriculumgraph.Unit
-	Lane            float64
 	HasContentDiff  bool
 	PreviousContent string
 	Historical      bool
@@ -22,30 +22,25 @@ type curriculumUnitView struct {
 
 type curriculumModificationPageData struct {
 	userPageData
-	Units                   []curriculumUnitView
-	Dependencies            []curriculumgraph.UnitDependency
 	Graph                   *graphview.CurriculumGraphLayout
 	GraphView               curriculumGraphView
 	GraphSearch             unitNavigationSearchView
 	FocusedUnit             *curriculumgraph.Unit
 	ContentUnit             *curriculumUnitView
-	DraftProposals          []curriculumDraftProposalView
-	ReviewedProposals       []curriculum.CurriculumProposal
-	ReviewedProposalTotal   int
-	ReviewedProposalMore    bool
-	ReviewedProposalLimit   int
-	ReviewedProposalNext    int
-	ActiveProposals         []curriculum.CurriculumProposal
-	ActiveProposalTotal     int
+	DraftProposals          []curriculumProposalCardView
+	Decisions               *proposalDecisions
+	ActiveProposals         []curriculumProposalCardView
+	OtherActiveProposals    []curriculumProposalCardView
+	OtherActiveTotal        int
+	OtherActiveExpanded     bool
 	ActiveProposalMore      bool
-	ActiveProposalLimit     int
 	ActiveProposalNext      int
 	ActiveProposal          *curriculum.CurriculumProposal
 	ProposalRebase          *curriculum.CurriculumProposalRebasePlan
 	RebaseTimeline          *curriculumRebaseTimelineView
 	ReviewedProposal        *curriculum.CurriculumProposal
 	ProposalHistory         []curriculumProposalHistoryView
-	RootDraftProposals      []curriculumDraftProposalView
+	RootDraftProposals      []curriculumProposalCardView
 	ShowProposalHistory     bool
 	ProposalHistoryMore     bool
 	ProposalHistoryLimit    int
@@ -80,10 +75,20 @@ type curriculumRebaseTimelineEdgeView struct {
 	Target string
 }
 
-type curriculumDraftProposalView struct {
+type curriculumProposalCardView struct {
 	curriculum.CurriculumProposal
+	Selected      bool
+	Limit         int
 	RebaseStatus  string
 	ChangeSummary []curriculumProposalChangeCountView
+}
+
+func curriculumProposalCards(proposals []curriculum.CurriculumProposal) []curriculumProposalCardView {
+	cards := make([]curriculumProposalCardView, len(proposals))
+	for i, p := range proposals {
+		cards[i] = curriculumProposalCardView{CurriculumProposal: p, ChangeSummary: curriculumProposalChangeSummary(p.ChangeKindCounts)}
+	}
+	return cards
 }
 
 type curriculumProposalChangeCountView struct {
@@ -94,7 +99,7 @@ type curriculumProposalChangeCountView struct {
 
 type curriculumProposalHistoryView struct {
 	curriculum.CurriculumProposal
-	Drafts []curriculumDraftProposalView
+	Drafts []curriculumProposalCardView
 	IsHead bool
 }
 
@@ -152,15 +157,19 @@ func curriculumUnitRelations(graph *curriculumgraph.CurriculumGraph, unitID int6
 	if graph == nil {
 		return nil, nil
 	}
+	units := make(map[int64]curriculumgraph.Unit, len(graph.Units))
+	for _, unit := range graph.Units {
+		units[unit.ID] = unit
+	}
 	for _, dependency := range graph.Dependencies {
 		switch {
 		case dependency.UnitID == unitID:
-			if unit := graph.Unit(dependency.PrerequisiteID); unit != nil {
-				prerequisites = append(prerequisites, *unit)
+			if unit, ok := units[dependency.PrerequisiteID]; ok {
+				prerequisites = append(prerequisites, unit)
 			}
 		case dependency.PrerequisiteID == unitID:
-			if unit := graph.Unit(dependency.UnitID); unit != nil {
-				dependents = append(dependents, *unit)
+			if unit, ok := units[dependency.UnitID]; ok {
+				dependents = append(dependents, unit)
 			}
 		}
 	}
@@ -175,44 +184,48 @@ func curriculumGraphWithRemovedDependencies(working, published *curriculumgraph.
 	if working == nil || proposal == nil {
 		return working
 	}
+	deleted := make(map[int64]bool)
+	var removed []curriculumgraph.UnitDependency
+	for _, change := range proposal.Changes {
+		switch change.Kind {
+		case "delete_unit":
+			deleted[change.UnitID] = true
+		case "remove_dependency":
+			if change.PrerequisiteID != nil {
+				removed = append(removed, curriculumgraph.UnitDependency{UnitID: change.UnitID, PrerequisiteID: *change.PrerequisiteID})
+			}
+		}
+	}
+	if len(deleted) == 0 && len(removed) == 0 {
+		return working
+	}
 	visual := working.Clone()
-	publishedDependencies := make(map[[2]int64]curriculumgraph.UnitDependency)
-	publishedUnits := make(map[int64]curriculumgraph.Unit)
-	if published != nil {
+	seen := make(map[[2]int64]bool, len(working.Dependencies))
+	for _, d := range working.Dependencies {
+		seen[[2]int64{d.UnitID, d.PrerequisiteID}] = true
+	}
+	add := func(d curriculumgraph.UnitDependency) {
+		key := [2]int64{d.UnitID, d.PrerequisiteID}
+		if !seen[key] {
+			visual.Dependencies = append(visual.Dependencies, d)
+			seen[key] = true
+		}
+	}
+	if published != nil && len(deleted) > 0 {
 		for _, unit := range published.Units {
-			publishedUnits[unit.ID] = unit
+			if deleted[unit.ID] && working.Unit(unit.ID) == nil {
+				visual.Units = append(visual.Units, unit)
+			}
 		}
-		for _, dependency := range published.Dependencies {
-			publishedDependencies[[2]int64{dependency.PrerequisiteID, dependency.UnitID}] = dependency
-		}
-	}
-	deletedIDs := make(map[int64]bool)
-	for _, change := range proposal.Changes {
-		if change.Kind != "delete_unit" {
-			continue
-		}
-		deletedIDs[change.UnitID] = true
-		if unit, exists := publishedUnits[change.UnitID]; exists && visual.Unit(change.UnitID) == nil {
-			visual.Units = append(visual.Units, unit)
+		// Keep the published order stable when selecting a subset of neighbours.
+		for _, d := range published.Dependencies {
+			if deleted[d.UnitID] || deleted[d.PrerequisiteID] {
+				add(d)
+			}
 		}
 	}
-	for key, dependency := range publishedDependencies {
-		if (deletedIDs[key[0]] || deletedIDs[key[1]]) && !visual.HasDependency(key[1], key[0]) {
-			visual.Dependencies = append(visual.Dependencies, dependency)
-		}
-	}
-	for _, change := range proposal.Changes {
-		if change.Kind != "remove_dependency" || change.PrerequisiteID == nil {
-			continue
-		}
-		key := [2]int64{*change.PrerequisiteID, change.UnitID}
-		dependency, exists := publishedDependencies[key]
-		if !exists {
-			dependency = curriculumgraph.UnitDependency{PrerequisiteID: key[0], UnitID: key[1]}
-		}
-		if !visual.HasDependency(key[1], key[0]) {
-			visual.Dependencies = append(visual.Dependencies, dependency)
-		}
+	for _, d := range removed {
+		add(d)
 	}
 	return visual
 }
@@ -367,13 +380,13 @@ func curriculumRecognitionPublishWarning(proposal *curriculum.CurriculumProposal
 
 func curriculumProposalHistory(
 	accepted []curriculum.CurriculumProposal,
-	drafts []curriculumDraftProposalView,
-) ([]curriculumProposalHistoryView, []curriculumDraftProposalView) {
+	drafts []curriculumProposalCardView,
+) ([]curriculumProposalHistoryView, []curriculumProposalCardView) {
 	accepted = slices.DeleteFunc(accepted, func(proposal curriculum.CurriculumProposal) bool {
 		return proposal.Status != "accepted"
 	})
-	draftsByBase := make(map[int64][]curriculumDraftProposalView)
-	var rootDrafts []curriculumDraftProposalView
+	draftsByBase := make(map[int64][]curriculumProposalCardView)
+	var rootDrafts []curriculumProposalCardView
 	for _, draft := range drafts {
 		if draft.BaseProposalID == nil {
 			rootDrafts = append(rootDrafts, draft)
@@ -472,38 +485,47 @@ func visibleRebaseProposal(plan *curriculum.CurriculumProposalRebasePlan, propos
 	return nil
 }
 
-func curriculumUnitViews(graph *curriculumgraph.CurriculumGraph, layout *graphview.CurriculumGraphLayout) []curriculumUnitView {
-	if graph == nil {
+type proposalDecisionRow struct {
+	curriculum.ProposalDecision
+	ChangeSummary []curriculumProposalChangeCountView
+	Limit         int
+	Selected      bool
+}
+
+type proposalDecisions struct {
+	Recent, Archived []proposalDecisionRow
+	ArchiveCount     int
+	Expanded         bool
+	MoreURL          string
+}
+
+// The author's proposals arrive in descending decision order.
+func decisionHistory(proposals []curriculum.ProposalDecision, total, limit int, active *curriculum.CurriculumProposal, now time.Time) *proposalDecisions {
+	if len(proposals) == 0 {
 		return nil
 	}
-	unitsByID := make(map[int64]curriculumgraph.Unit, len(graph.Units))
-	viewsByID := make(map[int64]*curriculumUnitView, len(graph.Units))
-	views := make([]curriculumUnitView, len(graph.Units))
-	for index, unit := range graph.Units {
-		unitsByID[unit.ID] = unit
-		views[index].Unit = unit
-		viewsByID[unit.ID] = &views[index]
-	}
-	for _, dependency := range graph.Dependencies {
-		dependent := viewsByID[dependency.UnitID]
-		prerequisite := viewsByID[dependency.PrerequisiteID]
-		if dependent == nil || prerequisite == nil {
-			continue
+	cutoff := now.Add(-7 * 24 * time.Hour)
+	history := &proposalDecisions{Expanded: limit > curriculumProposalListPageSize}
+	for _, p := range proposals {
+		row := proposalDecisionRow{
+			ProposalDecision: p, Limit: limit, Selected: active != nil && active.ID == p.ID,
+			ChangeSummary: curriculumProposalChangeSummary(p.ChangeKindCounts),
 		}
-		dependent.Prerequisites = append(dependent.Prerequisites, unitsByID[dependency.PrerequisiteID])
-		prerequisite.Dependents = append(prerequisite.Dependents, unitsByID[dependency.UnitID])
-	}
-	if layout != nil && len(layout.Nodes) == len(views) {
-		ordered := make([]curriculumUnitView, 0, len(views))
-		for _, node := range layout.Nodes {
-			view := viewsByID[node.ID]
-			if view == nil {
-				continue
+		if len(history.Recent) < 5 && !p.DecidedAt.Before(cutoff) {
+			history.Recent = append(history.Recent, row)
+		} else {
+			history.Archived = append(history.Archived, row)
+			if row.Selected {
+				history.Expanded = true
 			}
-			view.Lane = node.Lane
-			ordered = append(ordered, *view)
 		}
-		views = ordered
 	}
-	return views
+	history.ArchiveCount = total - len(history.Recent)
+	if len(proposals) < total {
+		history.MoreURL = fmt.Sprintf("/curriculum-modification?reviewed-limit=%d", limit+curriculumProposalListPageSize)
+		if active != nil {
+			history.MoreURL += fmt.Sprintf("&proposal=%d", active.ID)
+		}
+	}
+	return history
 }

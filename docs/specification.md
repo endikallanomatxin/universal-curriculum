@@ -185,6 +185,12 @@ recommended next steps remain individual.
 A student can mark a unit as completed or return it to pending. Completion is
 private by default and remains distinct from certification.
 
+A student can also complete a unit and all its prerequisites or return a unit
+and all its dependents to pending. Both actions include indirect dependencies
+across the published curriculum. The student reviews the units that will change
+before confirming. Completing a group preserves existing completions and
+recognitions.
+
 Sharing progress or exercise submissions with a teacher or institution requires
 explicit consent.
 
@@ -272,6 +278,24 @@ A proposal is a coherent collection of changes. It may change:
 
 A proposal contains its authors, rationale, the accepted proposal on which it
 is based and a readable diff of both content and graph changes.
+
+The proposal overview shows every affected unit. It adds neighbours that
+connect changes or are shared by several affected units, with limited
+extra context for changes that would otherwise appear isolated. Boundary counts indicate hidden connections.
+Selecting a unit focuses on its neighbourhood, prioritizing nearby changes.
+The reviewer can return to the full proposal overview in one step.
+
+The proposal list starts with the contributor’s drafts and the action to
+create a proposal. Active proposals they authored or coauthored come next,
+with other submissions available in a disclosure. Recent decisions on their
+contributions include change counts by type. The publication history follows.
+
+Contributors can enable automatic refresh from the proposal list to follow
+their latest draft or submission as they work, including through MCP.
+Opening a proposal or unit manually limits following to that view. New
+changes briefly highlight the affected units. Automatic navigation preserves
+browser history and pauses during editing or while the page is hidden.
+Checks become less frequent during inactivity and accelerate after a change.
 
 A draft is private to its authors and administrators. Submitting a proposal
 makes it an active proposal visible in the collaborative workspace and ends

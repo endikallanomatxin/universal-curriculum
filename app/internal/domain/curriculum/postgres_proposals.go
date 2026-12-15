@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"time"
 	curriculumgraph "universal-curriculum/internal/domain/curriculum/graph"
 
 	pgdatabase "universal-curriculum/internal/infrastructure/database"
@@ -375,7 +376,9 @@ func GetCurriculumGraphAtProposal(
 
 func UpdateDraftCurriculumProposal(q pgdatabase.QueryExecutor, proposalID, authorID int64, title, rationale string) (bool, error) {
 	result, err := q.Exec(`
-		UPDATE curriculum_proposals SET title = $3, rationale = $4
+		UPDATE curriculum_proposals SET title = $3, rationale = $4,
+		    authored_at = CASE WHEN (title, rationale) IS DISTINCT FROM ($3, $4)
+		                       THEN clock_timestamp() ELSE authored_at END
 		WHERE id = $1 AND status = 'draft'
 		  AND EXISTS (SELECT 1 FROM curriculum_proposal_authors WHERE proposal_id = id AND user_id = $2)
 	`, proposalID, authorID, title, rationale)
@@ -488,7 +491,7 @@ func UpdateDraftCurriculumUnitCreation(
 func SubmitDraftCurriculumProposal(q pgdatabase.QueryExecutor, proposalID, authorID int64) (bool, error) {
 	result, err := q.Exec(`
 		UPDATE curriculum_proposals
-		SET status = 'submitted', submitted_at = clock_timestamp()
+		SET status = 'submitted', submitted_at = clock_timestamp(), authored_at = clock_timestamp()
 		WHERE id = $1 AND status = 'draft'
 		  AND EXISTS (SELECT 1 FROM curriculum_proposal_authors WHERE proposal_id = id AND user_id = $2)
 	`, proposalID, authorID)
@@ -666,6 +669,14 @@ func ListAcceptedCurriculumProposals(
 	return proposals, total, nil
 }
 
+func proposalChangeKindCounts(kinds []string) map[string]int {
+	counts := make(map[string]int)
+	for _, kind := range kinds {
+		counts[kind]++
+	}
+	return counts
+}
+
 func ListDraftCurriculumProposalsByAuthor(database *sql.DB, authorID int64) ([]CurriculumProposal, error) {
 	rows, err := database.Query(`
 		SELECT proposal.id, authors.ids, authors.names,
@@ -710,10 +721,7 @@ func ListDraftCurriculumProposalsByAuthor(database *sql.DB, authorID int64) ([]C
 		if baseProposalID.Valid {
 			proposal.BaseProposalID = &baseProposalID.Int64
 		}
-		proposal.ChangeKindCounts = make(map[string]int, len(changeKinds))
-		for _, kind := range changeKinds {
-			proposal.ChangeKindCounts[kind]++
-		}
+		proposal.ChangeKindCounts = proposalChangeKindCounts(changeKinds)
 		proposals = append(proposals, proposal)
 	}
 	if err := rows.Err(); err != nil {
@@ -725,23 +733,69 @@ func ListDraftCurriculumProposalsByAuthor(database *sql.DB, authorID int64) ([]C
 func ListCurriculumProposalsForUser(
 	database *sql.DB, userID int64, isAdmin bool, status string, limit, offset int,
 ) ([]CurriculumProposal, int, error) {
-	return listCurriculumProposals(database, userID, isAdmin, status, nil, limit, offset)
+	return listCurriculumProposals(database, userID, isAdmin, status, nil, limit, offset, 0)
 }
 
-func ListSubmittedCurriculumProposals(database *sql.DB, limit, offset int) ([]CurriculumProposal, int, error) {
-	return listCurriculumProposals(database, 0, false, "submitted", nil, limit, offset)
+// ListSubmittedCurriculumProposals puts the contributor's own work first
+// before pagination so a busy review queue cannot hide it.
+func ListSubmittedCurriculumProposals(database *sql.DB, contributorID int64, limit, offset int) ([]CurriculumProposal, int, error) {
+	return listCurriculumProposals(database, 0, false, "submitted", nil, limit, offset, contributorID)
 }
 
 func ListCurriculumProposalsByAuthor(database *sql.DB, authorID int64, limit, offset int) ([]CurriculumProposal, int, error) {
-	return listCurriculumProposals(database, 0, true, "", &authorID, limit, offset)
+	return listCurriculumProposals(database, 0, true, "", &authorID, limit, offset, 0)
 }
 
-func ListRejectedCurriculumProposalsByAuthor(database *sql.DB, authorID int64, limit, offset int) ([]CurriculumProposal, int, error) {
-	return listCurriculumProposals(database, authorID, false, "rejected", &authorID, limit, offset)
+type ProposalDecision struct {
+	ID               int64
+	Title            string
+	Status           string
+	DecidedAt        time.Time
+	ChangeKindCounts map[string]int
+}
+
+// ListProposalDecisionsByAuthor returns only decisions on the user's own
+// proposals, including coauthored work, regardless of administrator access.
+func ListProposalDecisionsByAuthor(q pgdatabase.QueryExecutor, authorID int64, limit int) ([]ProposalDecision, int, error) {
+	rows, err := q.Query(`
+		WITH decisions AS (
+			SELECT p.id, p.title, p.status, p.decided_at, count(*) OVER () AS total
+			FROM curriculum_proposals p
+			JOIN curriculum_proposal_authors a ON a.proposal_id = p.id
+			WHERE a.user_id = $1 AND p.status IN ('accepted', 'rejected')
+			ORDER BY p.decided_at DESC, p.id DESC
+			LIMIT $2
+		)
+		SELECT d.id, d.title, d.status, d.decided_at, d.total,
+		       array_agg(c.kind) FILTER (WHERE c.id IS NOT NULL)
+		FROM decisions d
+		LEFT JOIN curriculum_proposal_changes c ON c.proposal_id = d.id
+		GROUP BY d.id, d.title, d.status, d.decided_at, d.total
+		ORDER BY d.decided_at DESC, d.id DESC
+	`, authorID, limit)
+	if err != nil {
+		return nil, 0, fmt.Errorf("list proposal decisions: %w", err)
+	}
+	defer rows.Close()
+	var decisions []ProposalDecision
+	var total int
+	for rows.Next() {
+		var decision ProposalDecision
+		var kinds []string
+		if err := rows.Scan(&decision.ID, &decision.Title, &decision.Status, &decision.DecidedAt, &total, pq.Array(&kinds)); err != nil {
+			return nil, 0, fmt.Errorf("scan proposal decision: %w", err)
+		}
+		decision.ChangeKindCounts = proposalChangeKindCounts(kinds)
+		decisions = append(decisions, decision)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, 0, fmt.Errorf("iterate proposal decisions: %w", err)
+	}
+	return decisions, total, nil
 }
 
 func listCurriculumProposals(
-	database *sql.DB, userID int64, isAdmin bool, status string, authorID *int64, limit, offset int,
+	database *sql.DB, userID int64, isAdmin bool, status string, authorID *int64, limit, offset int, firstAuthorID int64,
 ) ([]CurriculumProposal, int, error) {
 	statusFilter := any(nil)
 	if status != "" {
@@ -775,7 +829,8 @@ func listCurriculumProposals(
 		       proposal.title, proposal.rationale, proposal.status,
 		       proposal.base_proposal_id, proposal.created_at, proposal.accepted_at,
 		       proposal.submitted_at, proposal.decided_at,
-		       count(change.id)
+		       count(change.id),
+		       array_agg(change.kind) FILTER (WHERE $2 = 'submitted' AND change.id IS NOT NULL)
 		FROM curriculum_proposals proposal
 		JOIN LATERAL (
 			SELECT array_agg(user_id ORDER BY users.full_name, user_id) AS ids,
@@ -798,9 +853,9 @@ func listCurriculumProposals(
 			WHERE proposal_id = proposal.id AND user_id = $4
 		  ))
 		GROUP BY proposal.id, authors.ids, authors.names
-		ORDER BY proposal.created_at DESC, proposal.id DESC
+		ORDER BY ($7::bigint = ANY(authors.ids)) DESC, proposal.created_at DESC, proposal.id DESC
 		LIMIT $5 OFFSET $6
-	`, userID, statusFilter, isAdmin, authorFilter, limit, offset)
+	`, userID, statusFilter, isAdmin, authorFilter, limit, offset, firstAuthorID)
 	if err != nil {
 		return nil, 0, fmt.Errorf("list visible curriculum proposals: %w", err)
 	}
@@ -810,11 +865,12 @@ func listCurriculumProposals(
 		var proposal CurriculumProposal
 		var baseProposalID sql.NullInt64
 		var acceptedAt, submittedAt, decidedAt sql.NullTime
+		var changeKinds []string
 		if err := rows.Scan(
 			&proposal.ID, pq.Array(&proposal.AuthorIDs), &proposal.AuthorName,
 			&proposal.Title, &proposal.Rationale, &proposal.Status,
 			&baseProposalID, &proposal.CreatedAt, &acceptedAt, &submittedAt, &decidedAt,
-			&proposal.ChangeCount,
+			&proposal.ChangeCount, pq.Array(&changeKinds),
 		); err != nil {
 			return nil, 0, fmt.Errorf("scan visible curriculum proposal: %w", err)
 		}
@@ -829,6 +885,9 @@ func listCurriculumProposals(
 		}
 		if decidedAt.Valid {
 			proposal.DecidedAt = &decidedAt.Time
+		}
+		if status == "submitted" {
+			proposal.ChangeKindCounts = proposalChangeKindCounts(changeKinds)
 		}
 		proposals = append(proposals, proposal)
 	}

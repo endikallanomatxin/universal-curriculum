@@ -58,7 +58,6 @@
 
 .curriculum-graph {
   --curriculum-graph-width: 1.25rem;
-  --curriculum-label-min-width: 14rem;
   --curriculum-content-gap: 2px;
   --curriculum-boundary-gutter: 0px;
   --curriculum-lane-spacing: 14px;
@@ -75,6 +74,7 @@
 }
 
 .curriculum-graph__svg {
+  isolation: isolate;
   height: 100%;
   inset: 0;
   overflow: visible;
@@ -102,10 +102,21 @@
 
 .curriculum-graph__edge {
   fill: none;
-  stroke: var(--color-muted);
+  stroke: var(--edge-ink, var(--color-muted));
   stroke-width: 2;
   transition: opacity 120ms ease, stroke 120ms ease, stroke-width 120ms ease;
   vector-effect: non-scaling-stroke;
+}
+
+/* A pale track must never paint over a darker crossing. */
+.curriculum-graph__edge--faded {
+  mix-blend-mode: darken;
+}
+
+.curriculum-graph:not(.is-filtering):has(.curriculum-graph__edge--proposed)
+  .curriculum-graph__edge:not(.curriculum-graph__edge--proposed, .curriculum-graph__edge--boundary) {
+  opacity: .58;
+  stroke-width: 1.6;
 }
 
 .curriculum-graph__edge--proposed {
@@ -249,8 +260,8 @@
   color: var(--color-ink-strong);
   display: inline-flex;
   font-size: 0.75rem;
-  font-weight: 700;
-  gap: var(--space-2);
+  font-weight: 600;
+  gap: .5rem;
   padding: 0;
   white-space: nowrap;
 }
@@ -445,4 +456,13 @@
     margin-left: 0;
     width: 100%;
   }
+}
+
+.curriculum-graph__item.is-recent-change {
+  animation: recent-unit-change 4s ease-out;
+}
+
+@keyframes recent-unit-change {
+  from, 35% { background-color: color-mix(in srgb, var(--color-dependency) 14%, transparent); }
+  to { background-color: transparent; }
 }

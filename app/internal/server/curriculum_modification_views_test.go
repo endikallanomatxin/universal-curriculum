@@ -3,6 +3,7 @@ package server
 import (
 	"reflect"
 	"testing"
+	"time"
 	"universal-curriculum/internal/domain/curriculum"
 	curriculumgraph "universal-curriculum/internal/domain/curriculum/graph"
 	"universal-curriculum/internal/server/graphview"
@@ -31,12 +32,10 @@ func TestCurriculumUnitViewsConnectBothDirections(t *testing.T) {
 			UnitID: 2, UnitName: "Algebra", PrerequisiteID: 1, PrerequisiteName: "Foundations",
 		}},
 	}
-	views := curriculumUnitViews(graph, nil)
-	if len(views) != 2 || len(views[0].Dependents) != 1 || views[0].Dependents[0].ID != 2 {
-		t.Fatalf("prerequisite view does not contain its dependent: %#v", views)
-	}
-	if len(views[1].Prerequisites) != 1 || views[1].Prerequisites[0].ID != 1 {
-		t.Fatalf("dependent view does not contain its prerequisite: %#v", views)
+	_, dependents := curriculumUnitRelations(graph, 1)
+	prerequisites, _ := curriculumUnitRelations(graph, 2)
+	if len(dependents) != 1 || dependents[0].ID != 2 || len(prerequisites) != 1 || prerequisites[0].ID != 1 {
+		t.Fatalf("unexpected relations %v %v", prerequisites, dependents)
 	}
 }
 
@@ -221,7 +220,7 @@ func TestCurriculumProposalHistoryShowsAcceptedLineAndDraftBranches(t *testing.T
 			{ID: 2, Title: "Second", Status: "accepted", BaseProposalID: &baseID},
 			{ID: 1, Title: "First", Status: "accepted"},
 		},
-		[]curriculumDraftProposalView{
+		[]curriculumProposalCardView{
 			{CurriculumProposal: curriculum.CurriculumProposal{ID: 3, BaseProposalID: &baseID}},
 			{CurriculumProposal: curriculum.CurriculumProposal{ID: 4}},
 		},
@@ -286,5 +285,37 @@ func TestCurriculumRebaseTimelineKeepsConflictsAndCompressesOtherAcceptedWork(t 
 	}
 	if relatedBase := visibleRebaseProposal(plan, 1); relatedBase == nil || relatedBase.Title != "Original base" {
 		t.Fatalf("visible base proposal = %#v", relatedBase)
+	}
+}
+
+func TestDecisionHistoryKeepsRecentDecisionsAndRevealsSelectedArchive(t *testing.T) {
+	now := time.Date(2026, 12, 13, 12, 0, 0, 0, time.UTC)
+	var proposals []curriculum.ProposalDecision
+	for i, days := range []int{0, 1, 2, 3, 7, 7, 8} {
+		decision := now.AddDate(0, 0, -days)
+		proposals = append(proposals, curriculum.ProposalDecision{ID: int64(i + 1), DecidedAt: decision})
+	}
+	h := decisionHistory(proposals, 30, 25, nil, now)
+	if len(h.Recent) != 5 || h.Recent[4].ID != 5 || h.ArchiveCount != 25 || h.Expanded || h.MoreURL == "" {
+		t.Fatalf("unexpected recent decisions or archive: %+v", h)
+	}
+	h = decisionHistory(proposals[6:], 1, 25, &curriculum.CurriculumProposal{ID: 7}, now)
+	if len(h.Recent) != 0 || !h.Expanded || len(h.Archived) != 1 || !h.Archived[0].Selected || h.MoreURL != "" {
+		t.Fatalf("selected decision not visible: %+v", h)
+	}
+}
+
+func TestProposalCanReverseDependency(t *testing.T) {
+	a, b := int64(1), int64(2)
+	base := &curriculumgraph.CurriculumGraph{Units: []curriculumgraph.Unit{{ID: a}, {ID: b}}, Dependencies: []curriculumgraph.UnitDependency{{PrerequisiteID: a, UnitID: b}}}
+	p := &curriculum.CurriculumProposal{Changes: []curriculum.CurriculumProposalChange{{Kind: "remove_dependency", PrerequisiteID: &a, UnitID: b}, {Kind: "add_dependency", PrerequisiteID: &b, UnitID: a}}}
+	working := curriculumGraphWithProposal(base, p)
+	visual := curriculumGraphWithRemovedDependencies(working, base, p)
+	layout, err := graphview.BuildProposalLayout(visual, working, graphview.CurriculumGraphLayoutHints{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(layout.Edges) != 2 || layout.Nodes[0].ID != b {
+		t.Fatalf("expected both directions with B first: %+v", layout)
 	}
 }

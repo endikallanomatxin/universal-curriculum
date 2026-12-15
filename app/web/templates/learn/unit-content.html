@@ -34,14 +34,55 @@
         <span class="unit-completion__indicator is-completed is-recognized" aria-hidden="true"></span>
         <span>Recognized</span>
       </button>
-      <button class="unit-completion__literal" type="submit" name="completed" value="true">Complete current version</button>
     {{ else }}
       <button type="submit" name="completed" value="{{ if .Completed }}false{{ else }}true{{ end }}" aria-pressed="{{ if .Completed }}true{{ else }}false{{ end }}">
         <span class="unit-completion__indicator {{ if .Completed }}is-completed{{ end }}" aria-hidden="true"></span>
         <span>{{ if .Completed }}Completed{{ else }}Mark as completed{{ end }}</span>
       </button>
     {{ end }}
+    {{ if or .CompletePlan.Token .PendingPlan.Token }}
+      <details class="progress-options">
+        <summary aria-label="Update related units" title="Update related units"><span class="material-symbols-rounded" aria-hidden="true">expand_more</span></summary>
+        <div class="progress-options__menu">
+          {{ if .CompletePlan.Token }}
+            <button type="button" aria-haspopup="dialog" aria-controls="progress-{{ .CompletePlan.Token }}">
+              <span class="material-symbols-rounded" aria-hidden="true">check_circle</span>
+              <span>Complete {{ if not .Completed }}this unit and {{ end }}all prerequisites</span>
+              <span class="progress-options__count">{{ len .CompletePlan.Units }}</span>
+            </button>
+          {{ end }}
+          {{ if .PendingPlan.Token }}
+            <button type="button" aria-haspopup="dialog" aria-controls="progress-{{ .PendingPlan.Token }}">
+              <span class="material-symbols-rounded" aria-hidden="true">restart_alt</span>
+              <span>Reset {{ if .Completed }}this unit and {{ end }}all dependent units</span>
+              <span class="progress-options__count">{{ len .PendingPlan.Units }}</span>
+            </button>
+          {{ end }}
+        </div>
+      </details>
+      {{ template "progress-confirmation" .CompletePlan }}
+      {{ template "progress-confirmation" .PendingPlan }}
+    {{ end }}
+    {{ if .Recognized }}
+      <button class="unit-completion__literal" type="submit" name="completed" value="true">Complete current version</button>
+    {{ end }}
+    {{ if .Stale }}<small role="alert">Your selection changed. Review the options again.</small>{{ end }}
   </form>
+{{- end }}
+
+{{ define "progress-confirmation" -}}
+  {{ if .Token }}
+    <dialog class="progress-confirmation" id="progress-{{ .Token }}" aria-labelledby="progress-title-{{ .Token }}">
+      <h2 id="progress-title-{{ .Token }}">{{ if .Completed }}Complete{{ else }}Reset{{ end }} {{ len .Units }} unit{{ if ne (len .Units) 1 }}s{{ end }}?</h2>
+      <p>These units will be marked as {{ if .Completed }}completed{{ else }}pending{{ end }} across all your learning paths.
+        {{ if not .Completed }}Recognitions based on these units may also be lost.{{ end }}</p>
+      <ul>{{ range .Units }}<li>{{ .Name }}</li>{{ end }}</ul>
+      <footer>
+        <button type="button" autofocus>Cancel</button>
+        <button type="submit" name="completed" value="{{ if .Completed }}prerequisites{{ else }}dependents{{ end }}:{{ .Token }}">{{ if .Completed }}Mark as completed{{ else }}Mark as pending{{ end }}</button>
+      </footer>
+    </dialog>
+  {{ end }}
 {{- end }}
 
 {{ define "unit-completion-update" -}}

@@ -7,16 +7,16 @@
   margin: 0;
 }
 
-.proposal-index__header {
-  display: none;
-}
-
 .proposal-pane__header {
   align-items: center;
   display: flex;
   gap: var(--space-3);
   justify-content: space-between;
   margin-bottom: var(--space-4);
+}
+
+.proposal-index .proposal-pane__header h1 {
+  margin: 0;
 }
 
 .proposal-index__error {
@@ -53,21 +53,30 @@
   margin-top: var(--space-3);
 }
 
+.draft-heading {
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.new-proposal-button {
+  align-items: center;
+  display: inline-flex;
+  gap: var(--space-1);
+  justify-content: center;
+  margin-top: 0;
+}
+
+.new-proposal-button .material-symbols-rounded {
+  font-size: 1.1rem;
+}
+
 .active-proposals {
   margin-bottom: var(--space-5);
 }
 
-.active-proposal-queue {
-  margin-bottom: var(--space-5);
-}
-
-.active-proposal-queue .section-heading {
-  margin-bottom: var(--space-3);
-}
-
-.active-proposal-queue + .section-heading {
-  border-top: 1px solid color-mix(in srgb, var(--color-ink) 10%, transparent);
-  padding-top: var(--space-4);
+.active-proposals > section,
+.active-proposals > .pane-list-actions {
+  margin-top: var(--space-6);
 }
 
 .active-proposal-list {
@@ -262,7 +271,7 @@
   font-size: var(--font-size-pane-title);
   font-weight: 700;
   letter-spacing: -0.045em;
-  line-height: 1;
+  line-height: var(--line-height-h1);
 }
 
 .proposal-workspace__title {
@@ -635,4 +644,45 @@
     justify-content: center;
     width: 100%;
   }
+}
+
+.active-proposals .section-heading h2 {
+  text-wrap: balance;
+}
+
+.active-proposals summary {
+  color: var(--color-muted);
+  list-style: none;
+}
+
+.active-proposals summary::-webkit-details-marker {
+  display: none;
+}
+
+.active-proposals details[open] > summary .material-symbols-rounded {
+  transform: rotate(180deg);
+}
+
+.proposal-decisions .active-proposal-list {
+  list-style: none;
+  padding: 0;
+}
+
+.proposal-decisions .active-proposal-card {
+  min-height: 0;
+}
+
+.proposal-decision__result {
+  display: inline-flex;
+  gap: var(--space-2);
+  margin-inline-start: auto;
+  white-space: nowrap;
+}
+
+.proposal-decision__result time {
+  font-weight: 400;
+}
+
+.proposal-decision__accepted {
+  color: var(--color-proposal-created);
 }

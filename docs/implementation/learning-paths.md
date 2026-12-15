@@ -27,6 +27,13 @@ Progress uses the same durable unit identity and also records the accepted
 proposal that was current when the completion was marked. Rebuilding or retiring
 the current projection does not erase that record.
 
+Individual and bulk progress writes take the shared projection lock followed
+by a transaction advisory lock for the learner. Bulk confirmation recomputes
+the affected units under those locks and checks the submitted digest of the
+starting unit, direction and affected IDs. Traversal continues through units
+already in the requested state. Returning units to pending prunes unsupported
+recognitions once after removing the selected evidence.
+
 Creating or updating a path takes a shared lock on
 `curriculum_projection_state` before validating targets against the published
 units and writing the path, all in one transaction. Publication holds the

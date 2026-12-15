@@ -6,19 +6,32 @@ neighbourhood through HTMX and replaces the workspace while preserving normal
 links as a non-JavaScript fallback.
 
 Layout hints from small graphs are sent with navigation
-requests. The server uses the previous order and lanes as starting hints for
+requests. The server uses the previous order as starting hints for
 the next layout, and stable view-transition names let shared nodes move between
 their old and new positions.
 
 ## Layout optimization
 
-The server produces two deterministic topological seeds: one follows the
-previous visible order and one ignores it in favour of graph structure. A
-single shared budget explores at most 128 states in total, reachable through
-adjacent independent units, so multi-start continuity does not multiply the
-request cost. Views above 60 visible nodes keep the deterministic topological
-order and skip this combinatorial search; lane assignment still produces a
-complete usable layout.
+A priority queue orders available units by previous position, most recent
+prerequisite, name and ID. Only a view with previous positions and an active
+search needs a second, canonical topological order. Removed dependencies
+participate in neighbourhood selection and are drawn as annotations after
+layout, so reversing a dependency does not introduce a structural cycle.
+
+Adjacent independent units may swap within a shared budget of up to 128
+expanded states. The budget decreases with the number of nodes copied and
+the number of edge interval comparisons. When this budget falls to zero,
+graphs of up to 256 units use a bounded beam search over topological prefixes.
+It keeps up to 64 distinct sets of placed units at each step, reducing the
+width as the graph grows. It minimizes the sum of squared counts of edges
+crossing each row boundary to favour shorter links and fewer busy rows.
+The initial order survives ties and is used directly above 256 units.
+
+For each prefix, legal next units rank by the change in open links because
+the resulting count is nonnegative. The search sorts units once by that
+change and uses a priority queue to merge the prefixes' choices until the
+next row is full. Only the current and next rows need complete placement
+states. Earlier rows retain parent references and unit indices for reconstruction.
 
 Candidates first establish the minimum crossing count and edge span. Orders
 with that crossing count and an edge span within a small deterministic quality
@@ -40,35 +53,29 @@ Newly visible units have no previous position to preserve. These weights only
 break ties inside the existing structural quality bands, so an anchor cannot
 justify extra crossings, width or excessive bends.
 
-The optimized order is then handed to the lane allocator to produce three
-cheap candidates: one from a fresh state, one seeded by previous lanes and a
-hybrid that keeps the fresh routing while moving persistent nodes towards a
-previous lane only when that lane is clear at their row. Minimum width is
-mandatory, bend distance has a small quality band, and movement breaks the
-remaining tie. Ordering and routing deliberately remain separate, preserving
-breathing room without allowing stale lane hints to dictate the result.
+## Flow layout
 
-The browser groups dependencies into short shared trunks when at least two
-edges with more than two intervening units share a source or target. Each edge
-remains an independent SVG path for highlighting and proposal styling.
+The server matches each unit to at most one continuation and each continuation
+to at most one predecessor. Shorter row spans take precedence. Chains occupy
+a single column, with overlapping chains placed in separate columns. A column
+can be reused after a gap of at least one row. Removed edges never determine
+these matches.
 
-All graphs use the same obstacle routing. Each base Bézier segment moves
-monotonically between its endpoints. The renderer looks only at intervening
-node rows and solves for the curve's horizontal position above and below each
-potential obstacle. If that range intersects a node's clearance area, it adds
-a waypoint beside the node centre with room for the curve to round the
-obstacle. Bézier segments connect the waypoints with a continuous tangent
-that can lean in the direction of travel. Arrowheads retain a vertical
-arrival. The first segment is trimmed at the source circle's rim and the
-paths are built in one batch beneath the node circles.
+The browser measures the actual node centres after wrapping labels and routes
+short connections first. Adjacent units connect directly. Longer connections
+may use a vertical track between two straight approaches. The router scores
+candidate tracks for length, clearance, crossings, overlapping segments and
+angular separation at shared endpoints. It samples at most 48 earlier routes
+per row gap and reduces the number of candidate tracks above 160 edges.
+When more than ten links pass a row, the browser uses spare horizontal space
+while reserving 18rem for labels before expanding. Long unchanged links can
+share a track from the same source. Their middle sections fade, and highlighting
+restores each complete route independently.
+Reversed annotations take a detour to keep both directions visible.
 
-On the initial draw, graphs with at most 80 nodes and 160 edges can swap two
-adjacent node lanes. The renderer samples its Bézier curves numerically and
-counts changes in their relative horizontal order. It evaluates up to eight
-pairs, prioritizing lanes whose edges contribute most to the crossings. An
-exchange must remove at least two estimated crossings and at least three
-percent of the original score. Unit rows and lane membership are preserved,
-and resizing retains the selected lane order.
+Only the bends are rounded. The terminals remain straight and radial, with
+space left for the arrowhead. Each dependency has its own SVG path for
+highlighting. Existing edges are subdued when proposed edges are present.
 
 Graphs with more than 40 nodes or 64 edges skip per-row view transitions and
 navigate using the server's deterministic layout without sending previous
@@ -116,21 +123,25 @@ curriculum; see `learning-paths.md`.
 
 An open proposal instead starts in a proposal overview. Every unit touched by
 one of its changes is included, including both dependency endpoints and every
-recognition member, together with each affected unit's immediate prerequisites
-and dependents. After navigation, the selected unit contributes the normal
-neighbourhood while all affected units remain visible without bringing along
-their own neighbours. Returning to `Proposal overview` removes the focus from
+recognition member. The extra context ceiling grows logarithmically from 8 to
+30 units. The overview does not try to fill it. Immediate neighbours linking changes in both directions rank first,
+then neighbours touching more changes, with stable IDs breaking ties.
+Only neighbours touching at least two affected units qualify. For changes
+still isolated after that selection, include at most one prerequisite and
+one dependent within the remaining budget. Never expand those neighbours.
+Selecting a unit switches to its bounded local neighbourhood. Changed units
+have priority when choosing between direct neighbours. Unrelated changes
+remain accessible in the overview and the proposal change list.
+Returning to `Proposal overview` removes the focus from
 the URL and restores the initial context. A proposal without changes retains
 the entry-point view so its author can still navigate the curriculum.
 
 ## Graph and label width
 
-The shared graph reserves 14rem for unit names, in addition to row padding and
-the document action. Lane spacing compresses to fit the remaining width; node circles retain their
-normal size. The layout must not introduce horizontal
-overflow. Exceptionally narrow panels use the space left after the node and boundary
-gutters for names when 14rem cannot fit; names wrap within that space. The renderer observes
-the graph viewport so resizing panes recalculates the geometry.
+Flow reserves between 7rem and 9rem for labels where possible, plus row
+padding and the document action. When space is tight it compresses column
+spacing while preserving node size. A resize observer recalculates geometry
+and routes for the available panel width.
 
 Boundary arrows reserve equal gutters on both sides of the graph. In a
 single-lane frontier, nodes are centered between the incoming and outgoing

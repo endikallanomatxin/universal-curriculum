@@ -4,6 +4,8 @@ import (
 	"database/sql"
 	"fmt"
 
+	"github.com/lib/pq"
+
 	curriculumgraph "universal-curriculum/internal/domain/curriculum/graph"
 
 	pgdatabase "universal-curriculum/internal/infrastructure/database"
@@ -102,16 +104,36 @@ func UnitCompletionStatuses(q pgdatabase.QueryExecutor, userID int64) (map[int64
 	return statuses, nil
 }
 
+func lockProgress(tx *sql.Tx, userID int64) error {
+	if _, err := curriculumgraph.LockCurrentCurriculumProposalShared(tx); err != nil {
+		return err
+	}
+	// Serialize this learner's individual and bulk changes, including inserts
+	// where no completion row exists yet.
+	if _, err := tx.Exec("SELECT pg_advisory_xact_lock($1::bigint)", userID); err != nil {
+		return fmt.Errorf("lock learner progress: %w", err)
+	}
+	return nil
+}
+
 func SetUnitCompleted(database *sql.DB, userID, unitID int64, completed bool) error {
+	return setUnitCompleted(database, userID, unitID, completed, completed)
+}
+
+func SetPublishedUnitCompleted(database *sql.DB, userID, unitID int64, completed bool) error {
+	return setUnitCompleted(database, userID, unitID, completed, true)
+}
+
+func setUnitCompleted(database *sql.DB, userID, unitID int64, completed, requirePublished bool) error {
 	tx, err := database.Begin()
 	if err != nil {
 		return fmt.Errorf("begin curriculum progress change: %w", err)
 	}
 	defer tx.Rollback()
-	if _, err := curriculumgraph.LockCurrentCurriculumProposalShared(tx); err != nil {
+	if err := lockProgress(tx, userID); err != nil {
 		return err
 	}
-	if completed {
+	if requirePublished {
 		var exists bool
 		if err := tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM units WHERE id = $1)`, unitID).Scan(&exists); err != nil {
 			return fmt.Errorf("validate completed curriculum unit: %w", err)
@@ -120,41 +142,39 @@ func SetUnitCompleted(database *sql.DB, userID, unitID int64, completed bool) er
 			return curriculumgraph.ErrUnitNotFound
 		}
 	}
+	if err := writeCompletions(tx, userID, []int64{unitID}, completed); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func writeCompletions(tx *sql.Tx, userID int64, ids []int64, completed bool) error {
 	if !completed {
 		if _, err := tx.Exec(`
 			DELETE FROM unit_completions
-			WHERE user_id = $1 AND unit_id = $2
-		`, userID, unitID); err != nil {
+			WHERE user_id = $1 AND unit_id = ANY($2)
+		`, userID, pq.Array(ids)); err != nil {
 			return fmt.Errorf("return curriculum unit to pending: %w", err)
 		}
 		if _, err := tx.Exec(`
 			DELETE FROM unit_completion_recognitions
-			WHERE user_id = $1 AND unit_id = $2
-		`, userID, unitID); err != nil {
+			WHERE user_id = $1 AND unit_id = ANY($2)
+		`, userID, pq.Array(ids)); err != nil {
 			return fmt.Errorf("remove recognized curriculum completion: %w", err)
 		}
-		if err := PruneUserCurriculumRecognitions(tx, userID); err != nil {
-			return err
-		}
-		if err := tx.Commit(); err != nil {
-			return fmt.Errorf("commit returning curriculum unit to pending: %w", err)
-		}
-		return nil
+		return PruneUserCurriculumRecognitions(tx, userID)
 	}
 	if _, err := tx.Exec(`
 		INSERT INTO unit_completions (user_id, unit_id, curriculum_proposal_id)
-		SELECT $1, $2, state.proposal_id
+		SELECT $1, unit.id, state.proposal_id
 		FROM curriculum_projection_state state
-		JOIN units unit ON unit.id = $2
+		JOIN units unit ON unit.id = ANY($2)
 		WHERE state.singleton = TRUE AND state.proposal_id IS NOT NULL
 		ON CONFLICT (user_id, unit_id) DO UPDATE
 		SET curriculum_proposal_id = EXCLUDED.curriculum_proposal_id
 		WHERE unit_completions.curriculum_proposal_id IS DISTINCT FROM EXCLUDED.curriculum_proposal_id
-	`, userID, unitID); err != nil {
+	`, userID, pq.Array(ids)); err != nil {
 		return fmt.Errorf("set curriculum unit completed: %w", err)
-	}
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("commit curriculum progress change: %w", err)
 	}
 	return nil
 }

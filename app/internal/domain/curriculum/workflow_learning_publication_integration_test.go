@@ -325,3 +325,70 @@ func TestCompletingUnitRetiredDuringPublicationReturnsNotFound(t *testing.T) {
 		t.Fatalf("already retired unit completion error = %v", err)
 	}
 }
+
+func TestBulkProgress(t *testing.T) {
+	db := testutil.OpenPostgresDatabase(t, "bulk_progress")
+	user, root := publishIntegrationUnit(t, db)
+	p, err := CreateCurriculumProposal(db, user, "Learning sequence", "Add prerequisites.")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids := []int64{root}
+	for _, name := range []string{"Left", "Right", "Target", "Independent"} {
+		u, err := CreateCurriculumUnit(db, user, p.ID, name, "Learn "+name+".")
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, u.ID)
+	}
+	for _, edge := range [][2]int{{1, 0}, {2, 0}, {3, 1}, {3, 2}} {
+		if err := AddUnitDependency(db, user, p.ID, ids[edge[0]], ids[edge[1]]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := submitAndAcceptCurriculumProposal(db, user, p.ID); err != nil {
+		t.Fatal(err)
+	}
+	graph, err := curriculumgraph.GetCurriculumGraph(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	statuses := func() map[int64]learning.UnitCompletionStatus {
+		s, err := learning.UnitCompletionStatuses(db, user)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	target := ids[3]
+	index := curriculumgraph.IndexCurriculumGraph(graph)
+	initial := learning.PlanProgress(index, statuses(), target, true)
+	if len(initial.Units) != 4 {
+		t.Fatal(initial)
+	}
+	for _, id := range []int64{ids[1], ids[2], ids[4]} {
+		if err := learning.SetUnitCompleted(db, user, id, true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := learning.ApplyProgressPlan(db, user, target, true, initial.Token); !errors.Is(err, learning.ErrProgressChanged) {
+		t.Fatal(err)
+	}
+	plan := learning.PlanProgress(index, statuses(), target, true)
+	if len(plan.Units) != 2 {
+		t.Fatal(plan)
+	}
+	if err := learning.ApplyProgressPlan(db, user, target, true, plan.Token); err != nil {
+		t.Fatal(err)
+	}
+	reset := learning.PlanProgress(index, statuses(), root, false)
+	if len(reset.Units) != 4 {
+		t.Fatal(reset)
+	}
+	if err := learning.ApplyProgressPlan(db, user, root, false, reset.Token); err != nil {
+		t.Fatal(err)
+	}
+	if got := statuses(); len(got) != 1 || !got[ids[4]].Direct {
+		t.Fatal(got)
+	}
+}

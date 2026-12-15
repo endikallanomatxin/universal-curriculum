@@ -52,19 +52,7 @@ func LearningRecommendations(database *sql.DB, userID int64) ([]LearningRecommen
 func SetUnitProgress(
 	database *sql.DB, userID, unitID int64, completed bool,
 ) (UnitCompletionStatus, error) {
-	// Completing validates the published unit inside the locked mutation.
-	// The browser/API pending operation keeps its existing current-unit scope;
-	// persistence can still remove historical evidence during recovery workflows.
-	if !completed {
-		unit, err := curriculumgraph.GetUnit(database, unitID)
-		if err != nil {
-			return UnitCompletionStatus{}, err
-		}
-		if unit == nil {
-			return UnitCompletionStatus{}, curriculumgraph.ErrUnitNotFound
-		}
-	}
-	if err := SetUnitCompleted(database, userID, unitID, completed); err != nil {
+	if err := SetPublishedUnitCompleted(database, userID, unitID, completed); err != nil {
 		return UnitCompletionStatus{}, err
 	}
 	statuses, err := UnitCompletionStatuses(database, userID)

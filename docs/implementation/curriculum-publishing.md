@@ -24,6 +24,21 @@ reference that creation even while it is hypothetical or after it has been
 retired. Storage does not restrict such references to the same proposal,
 publication lineage or acceptance status.
 
+## Following proposal activity
+
+The proposal list, workspace and content panels share one refresh session.
+The first check establishes a baseline. Subsequent HTMX requests send the
+last workspace version and author activity timestamp. The server compares
+proposal headers before loading a snapshot or laying out a graph. A match
+returns HTTP 204. The timestamp selects a new destination only when following
+the list and a newer authored draft or submission exists. Permissions are
+checked on each request.
+
+Draft mutations must update `authored_at` in the same transaction, including
+edits to a unit creation that leave the change ID intact. Use `commitDraftEdit`
+for multi-step edits. Automatic rebases and other contributors' decisions
+can invalidate a view without drawing the user into a different proposal.
+
 ## Drafts and publication
 
 The curriculum editor works on one explicit draft proposal at a time. Unit

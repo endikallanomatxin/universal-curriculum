@@ -1,7 +1,7 @@
 {{/* Curriculum modification proposal workspace. */}}
 {{ define "proposal-workspace-pane" -}}
       {{ if .ActiveProposal }}
-        <section class="ui-pane ui-pane--wide proposal-workspace-pane" id="proposal-workspace-panel" data-nested-panel data-panel-motion="horizontal" data-layout-panel data-panel-modes="collapsed:0 breadcrumb mobile:20 content:32 wide:46" data-panel-required-mode="mobile" data-panel-fill data-panel-breadcrumb="Working on {{ .ActiveProposal.Title }}" data-panel-breadcrumb-url="/curriculum-modification?proposal={{ .ActiveProposal.ID }}" data-panel-preserve-scroll aria-labelledby="proposal-workspace-title">
+        <section class="ui-pane ui-pane--wide proposal-workspace-pane" id="proposal-workspace-panel" data-nested-panel data-panel-motion="horizontal" data-layout-panel data-panel-modes="collapsed:0 breadcrumb mobile:20 content:32 wide:46" data-panel-required-mode="mobile" data-panel-fill data-panel-breadcrumb="{{ if eq .ActiveProposal.Status "draft" }}Working on {{ end }}{{ .ActiveProposal.Title }}" data-panel-breadcrumb-url="/curriculum-modification?proposal={{ .ActiveProposal.ID }}" data-panel-preserve-scroll aria-labelledby="proposal-workspace-title">
           <div class="ui-pane__inner proposal-pane" data-pane-content-width="wide">
             {{ if eq .ActiveProposal.Status "draft" }}<form class="proposal-workspace__metadata"
                   data-proposal-metadata="{{ .ActiveProposal.ID }}"
@@ -28,10 +28,10 @@
                 <div class="proposal-workspace__metadata-summary">
                   <dl class="proposal-details">
                     <div><dt class="label">Author</dt><dd>{{ .ActiveProposal.AuthorName }}</dd></div>
-                    <div><dt class="label">Status</dt><dd>{{ if eq .ActiveProposal.Status "submitted" }}Pending review{{ else if and .ProposalRebase (eq .ProposalRebase.Status "needs_review") }}Needs rebase review{{ else }}Up to date{{ end }}</dd></div>
+                    <div><dt class="label">Status</dt><dd>{{ if eq .ActiveProposal.Status "submitted" }}Pending review{{ else if eq .ActiveProposal.Status "rejected" }}Rejected{{ else if eq .ActiveProposal.Status "accepted" }}Accepted{{ else if and .ProposalRebase (eq .ProposalRebase.Status "needs_review") }}Needs rebase review{{ else }}Up to date{{ end }}</dd></div>
                   </dl>
                   {{ if eq .ActiveProposal.Status "draft" }}{{ template "proposal-metadata-save-status" . }}{{ end }}
-                  {{ template "auto-refresh-button" }}
+                  {{ template "auto-refresh-button" "proposal" }}
                 </div>
                 {{ if eq .ActiveProposal.Status "draft" }}<label class="label proposal-workspace__purpose-label" for="working-proposal-rationale">Purpose</label>
                 <textarea class="proposal-workspace__rationale-input" id="working-proposal-rationale" name="rationale" required rows="1" maxlength="1000" data-autoresize data-autoresize-unbounded data-proposal-rationale-input>{{ .ActiveProposal.Rationale }}</textarea>
@@ -57,7 +57,7 @@
                 {{ end }}
                 <ol class="proposal-list proposal-change-list">
                   {{ range .ActiveProposal.Changes }}
-                    <li data-proposal-change-kind="{{ .Kind }}" class="proposal-change {{ if eq .Kind "create_unit" }}proposal-change--addition{{ else if eq .Kind "delete_unit" }}proposal-change--removal{{ else if eq .Kind "rename_unit" }}proposal-change--rename{{ else if eq .Kind "update_content" }}proposal-change--content{{ else if eq .Kind "recognition" }}proposal-change--recognition{{ else }}proposal-change--dependency{{ end }}">
+                    <li data-change-version="{{ .ID }}-{{ contentFingerprint .UnitContent }}" data-proposal-change-kind="{{ .Kind }}" class="proposal-change {{ if eq .Kind "create_unit" }}proposal-change--addition{{ else if eq .Kind "delete_unit" }}proposal-change--removal{{ else if eq .Kind "rename_unit" }}proposal-change--rename{{ else if eq .Kind "update_content" }}proposal-change--content{{ else if eq .Kind "recognition" }}proposal-change--recognition{{ else }}proposal-change--dependency{{ end }}">
                       <span class="proposal-change__badge">
                         <span class="material-symbols-rounded" aria-hidden="true">{{ if eq .Kind "create_unit" }}add{{ else if eq .Kind "rename_unit" }}edit{{ else if eq .Kind "update_content" }}description{{ else if eq .Kind "delete_unit" }}delete{{ else if eq .Kind "add_dependency" }}arrow_downward{{ else if eq .Kind "remove_dependency" }}link_off{{ else }}move_up{{ end }}</span>
                         <span>{{ if eq .Kind "create_unit" }}Create unit{{ else if eq .Kind "rename_unit" }}Rename{{ else if eq .Kind "update_content" }}Edit content{{ else if eq .Kind "delete_unit" }}Delete unit{{ else if eq .Kind "add_dependency" }}Add dependency{{ else if eq .Kind "remove_dependency" }}Remove dependency{{ else }}Recognition{{ end }}</span>
@@ -111,30 +111,7 @@
               </div>{{ end }}
 
               {{ if .Graph.Nodes }}
-                <section class="curriculum-explorer" id="curriculum-explorer" aria-live="polite">
-                  <nav class="learn-navigation" aria-label="Curriculum navigation">
-                    {{ if and .ActiveProposal .ActiveProposal.Changes }}
-                      {{ if .FocusedUnit }}
-                        <p>Showing this unit’s neighbourhood alongside every unit affected by the proposal.</p>
-                        <button class="secondary-button" type="button"
-                                hx-get="/curriculum-modification?proposal={{ .ActiveProposal.ID }}"
-                                hx-target="#workspace"
-                                hx-select="#workspace"
-                                hx-swap="outerHTML transition:true"
-                                hx-push-url="true">
-                          <span class="material-symbols-rounded" aria-hidden="true">zoom_out_map</span>
-                          Proposal overview
-                        </button>
-                      {{ else }}
-                        <p>Showing every affected unit and its immediate context.</p>
-                      {{ end }}
-                    {{ else if not .FocusedUnit }}
-                      <p>Choose a unit to navigate its neighbourhood and read its content.</p>
-                    {{ end }}
-                    {{ template "unit-navigation-search" .GraphSearch }}
-                  </nav>
-                {{ template "curriculum-graph" .GraphView }}
-                </section>
+                {{ template "proposal-explorer" $ }}
               {{ else }}
                 <div class="empty-state empty-state--bounded">
                   <span class="material-symbols-rounded" aria-hidden="true">conversion_path</span>
@@ -161,4 +138,25 @@
         </section>
       {{ end }}
 
+{{- end }}
+
+{{ define "proposal-explorer" -}}
+  <section class="curriculum-explorer" id="curriculum-explorer" aria-live="polite">
+    <nav class="learn-navigation" aria-label="Curriculum navigation">
+      {{ if .FocusedUnit }}
+        <a class="secondary-button" href="{{ .GraphURL }}" {{ template "shell-link-attributes" .GraphURL }}>
+          <span class="material-symbols-rounded" aria-hidden="true">zoom_out_map</span>
+          Proposal overview
+        </a>
+      {{ else if .ViewingAcceptedProposal }}
+        <p>Showing the curriculum produced by this proposal, including all affected units and selected neighbours.</p>
+      {{ else if and .ActiveProposal .ActiveProposal.Changes }}
+        <p>Showing all affected units and selected neighbours.</p>
+      {{ else }}
+        <p>Choose a unit to navigate its neighbourhood and read its content.</p>
+      {{ end }}
+      {{ template "unit-navigation-search" .GraphSearch }}
+    </nav>
+    {{ template "curriculum-graph" .GraphView }}
+  </section>
 {{- end }}

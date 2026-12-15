@@ -159,7 +159,7 @@ func CreateCurriculumUnit(database *sql.DB, authorID, proposalID int64, name, co
 		}
 		return nil, err
 	}
-	if err := tx.Commit(); err != nil {
+	if err := commitDraftEdit(tx, proposalID); err != nil {
 		return nil, fmt.Errorf("commit curriculum unit creation: %w", err)
 	}
 	return &curriculumgraph.Unit{ID: change.UnitID, Name: name, Content: content}, nil
@@ -260,7 +260,7 @@ func updateCurriculumUnitFields(
 		if !updated {
 			return ErrProposalNotFound
 		}
-		if err := tx.Commit(); err != nil {
+		if err := commitDraftEdit(tx, proposalID); err != nil {
 			return fmt.Errorf("commit curriculum unit creation update: %w", err)
 		}
 		return nil
@@ -309,7 +309,7 @@ func updateCurriculumUnitFields(
 			}
 		}
 	}
-	if err := tx.Commit(); err != nil {
+	if err := commitDraftEdit(tx, proposalID); err != nil {
 		return fmt.Errorf("commit curriculum unit replacement: %w", err)
 	}
 	return nil
@@ -326,7 +326,7 @@ func DeleteCurriculumUnit(database *sql.DB, authorID, proposalID, unitID int64) 
 			if err := deleteDraftCreatedUnit(tx, proposal, authorID, change); err != nil {
 				return err
 			}
-			if err := tx.Commit(); err != nil {
+			if err := commitDraftEdit(tx, proposalID); err != nil {
 				return fmt.Errorf("commit proposed curriculum unit discard: %w", err)
 			}
 			return nil
@@ -386,7 +386,7 @@ func DeleteCurriculumUnit(database *sql.DB, authorID, proposalID, unitID int64) 
 		}
 		return err
 	}
-	if err := tx.Commit(); err != nil {
+	if err := commitDraftEdit(tx, proposalID); err != nil {
 		return fmt.Errorf("commit curriculum unit deletion: %w", err)
 	}
 	return nil
@@ -507,7 +507,7 @@ func setUnitDependency(database *sql.DB, authorID, proposalID, unitID, prerequis
 			return err
 		}
 	}
-	if err := tx.Commit(); err != nil {
+	if err := commitDraftEdit(tx, proposalID); err != nil {
 		return fmt.Errorf("commit curriculum dependency change: %w", err)
 	}
 	return nil
@@ -533,7 +533,7 @@ func DeleteCurriculumProposalChange(database *sql.DB, authorID, proposalID, chan
 		if err := deleteDraftCreatedUnit(tx, proposal, authorID, *target); err != nil {
 			return err
 		}
-		if err := tx.Commit(); err != nil {
+		if err := commitDraftEdit(tx, proposalID); err != nil {
 			return fmt.Errorf("commit curriculum proposal change deletion: %w", err)
 		}
 		return nil
@@ -545,7 +545,7 @@ func DeleteCurriculumProposalChange(database *sql.DB, authorID, proposalID, chan
 	if !ok {
 		return ErrProposalNotFound
 	}
-	if err := tx.Commit(); err != nil {
+	if err := commitDraftEdit(tx, proposalID); err != nil {
 		return fmt.Errorf("commit curriculum proposal change deletion: %w", err)
 	}
 	return nil

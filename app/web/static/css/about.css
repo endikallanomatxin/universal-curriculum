@@ -159,7 +159,6 @@
 .about-page h2,
 .about-page h3 {
   color: var(--color-ink-strong);
-  line-height: 1.2;
 }
 
 .about-page > section > h2 {

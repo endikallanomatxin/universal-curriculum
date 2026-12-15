@@ -1,6 +1,31 @@
 (function () {
   "use strict";
 
+  function closeProgressOptions(event) {
+    const options = document.querySelector(".progress-options[open]");
+    if (!options) return;
+    if (event.type === "keydown") {
+      if (event.key !== "Escape") return;
+      options.querySelector("summary").focus();
+    } else if (options.contains(event.target)) return;
+    options.open = false;
+  }
+
+  document.addEventListener("click", closeProgressOptions);
+  document.addEventListener("keydown", closeProgressOptions);
+  document.addEventListener("click", function (event) {
+    const action = event.target.closest(".progress-options__menu button[aria-controls]");
+    if (action) {
+      const options = action.closest("details");
+      options.open = false;
+      options.querySelector("summary").focus();
+      document.getElementById(action.getAttribute("aria-controls")).showModal();
+      return;
+    }
+    const cancel = event.target.closest('.progress-confirmation button[type="button"]');
+    if (cancel) cancel.closest("dialog").close();
+  });
+
   function renderMath(root) {
     if (!window.katex) return;
     const pending = "[data-unit-math]:not([data-math-rendered])";
