@@ -30,9 +30,10 @@ type curriculumModificationPageData struct {
 	DraftProposals          []curriculumProposalCardView
 	Decisions               *proposalDecisions
 	ActiveProposals         []curriculumProposalCardView
-	ActiveProposalTotal     int
+	OtherActiveProposals    []curriculumProposalCardView
+	OtherActiveTotal        int
+	OtherActiveExpanded     bool
 	ActiveProposalMore      bool
-	ActiveProposalLimit     int
 	ActiveProposalNext      int
 	ActiveProposal          *curriculum.CurriculumProposal
 	ProposalRebase          *curriculum.CurriculumProposalRebasePlan
@@ -76,6 +77,8 @@ type curriculumRebaseTimelineEdgeView struct {
 
 type curriculumProposalCardView struct {
 	curriculum.CurriculumProposal
+	Selected      bool
+	Limit         int
 	RebaseStatus  string
 	ChangeSummary []curriculumProposalChangeCountView
 }
@@ -484,8 +487,9 @@ func visibleRebaseProposal(plan *curriculum.CurriculumProposalRebasePlan, propos
 
 type proposalDecisionRow struct {
 	curriculum.ProposalDecision
-	Limit    int
-	Selected bool
+	ChangeSummary []curriculumProposalChangeCountView
+	Limit         int
+	Selected      bool
 }
 
 type proposalDecisions struct {
@@ -503,7 +507,10 @@ func decisionHistory(proposals []curriculum.ProposalDecision, total, limit int, 
 	cutoff := now.Add(-7 * 24 * time.Hour)
 	history := &proposalDecisions{Expanded: limit > curriculumProposalListPageSize}
 	for _, p := range proposals {
-		row := proposalDecisionRow{ProposalDecision: p, Limit: limit, Selected: active != nil && active.ID == p.ID}
+		row := proposalDecisionRow{
+			ProposalDecision: p, Limit: limit, Selected: active != nil && active.ID == p.ID,
+			ChangeSummary: curriculumProposalChangeSummary(p.ChangeKindCounts),
+		}
 		if len(history.Recent) < 5 && !p.DecidedAt.Before(cutoff) {
 			history.Recent = append(history.Recent, row)
 		} else {

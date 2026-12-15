@@ -10,60 +10,17 @@
           {{ if .Error }}<p class="form-error proposal-index__error" role="alert">{{ .Error }}</p>{{ end }}
 
           <section class="active-proposals" aria-label="Proposal lists">
-            {{ if .ActiveProposals }}<section class="active-proposal-queue" id="active-proposal-queue" aria-labelledby="active-proposal-queue-title">
-              <div class="section-heading"><h2 id="active-proposal-queue-title">Active proposals</h2><span>{{ .ActiveProposalTotal }}</span></div>
-              <div class="active-proposal-list">
-                {{ range .ActiveProposals }}
-                  {{ $proposal := . }}
-                  <article class="active-proposal-card selectable-surface {{ with $.ActiveProposal }}{{ if eq .ID $proposal.ID }}is-selected{{ end }}{{ end }}">
-                    <a class="active-proposal-card__identity active-proposal-card__work"
-                       href="/curriculum-modification?proposal={{ .ID }}&amp;active-limit={{ $.ActiveProposalLimit }}"
-                       hx-get="/curriculum-modification?proposal={{ .ID }}&amp;active-limit={{ $.ActiveProposalLimit }}"
-                       hx-target="#workspace" hx-select="#workspace" hx-swap="outerHTML" hx-push-url="true"
-                       data-panel-navigation="{{ if $.ActiveProposal }}replace{{ else }}open{{ end }}"
-                       aria-label="Open {{ .Title }}">
-                      <span class="material-symbols-rounded active-proposal-card__icon" aria-hidden="true">overview</span>
-                      <strong class="active-proposal-card__title">{{ .Title }}</strong>
-                      <span class="active-proposal-card__rationale">{{ .Rationale }}</span>
-                      <span class="active-proposal-card__meta">
-                        {{ template "proposal-card-change-summary" .ChangeSummary }}
-                        <span>{{ .AuthorName }}</span>
-                      </span>
-                    </a>
-                  </article>
-                {{ end }}
-              </div>
-              {{ if .ActiveProposalMore }}<div class="pane-list-actions"><a class="pane-list-action" href="/curriculum-modification?{{ if .ActiveProposal }}proposal={{ .ActiveProposal.ID }}&amp;{{ end }}active-limit={{ .ActiveProposalNext }}" hx-get="/curriculum-modification?{{ if .ActiveProposal }}proposal={{ .ActiveProposal.ID }}&amp;{{ end }}active-limit={{ .ActiveProposalNext }}" hx-target="#active-proposal-queue" hx-select="#active-proposal-queue" hx-swap="outerHTML">Show more</a></div>{{ end }}
-            </section>{{ end }}
-            {{ with .Decisions }}
-              <section class="proposal-decisions" id="reviewed-proposals" aria-label="Decisions on your proposals">
-                {{ if .Recent }}
-                  <div class="section-heading"><h2>Recent decisions</h2></div>
-                  <ul class="proposal-list">
-                    {{ range .Recent }}{{ template "proposal-decision-row" . }}{{ end }}
-                  </ul>
-                {{ end }}
-                {{ if .Archived }}
-                  <details id="decision-archive"{{ if .Expanded }} open{{ end }}>
-                    <summary class="pane-list-action">
-                      <span class="material-symbols-rounded" aria-hidden="true">expand_more</span>
-                      {{ if .Recent }}Earlier decisions{{ else }}Decisions on your proposals{{ end }} ({{ .ArchiveCount }})
-                    </summary>
-                    <ul class="proposal-list">
-                      {{ range .Archived }}{{ template "proposal-decision-row" . }}{{ end }}
-                    </ul>
-                    {{ if .MoreURL }}
-                      <a class="pane-list-action" href="{{ .MoreURL }}" hx-get="{{ .MoreURL }}"
-                         hx-target="#reviewed-proposals" hx-select="#reviewed-proposals" hx-swap="outerHTML">Show more</a>
-                    {{ end }}
-                  </details>
-                {{ end }}
-              </section>
-            {{ end }}
-            {{ if .DraftProposals }}
-            <div class="section-heading">
-              <h2 id="active-proposals-title" style="view-transition-name:active-proposals-title;">Your drafts</h2>
+            <div class="section-heading draft-heading">
+              {{ if .DraftProposals }}
+                <h2 id="active-proposals-title" style="view-transition-name:active-proposals-title;">Your drafts</h2>
+              {{ end }}
+              <button class="primary-button new-proposal-button" type="button" aria-label="New proposal" title="New proposal"
+                      data-open-panel="new-proposal-panel" aria-controls="new-proposal-panel" aria-expanded="false">
+                <span class="material-symbols-rounded" aria-hidden="true">add</span>
+                {{ if .DraftProposals }}New{{ else }}New proposal{{ end }}
+              </button>
             </div>
+            {{ if .DraftProposals }}
               <div class="active-proposal-list">
                 {{ range .DraftProposals }}
                   {{ $proposal := . }}
@@ -89,11 +46,55 @@
                 {{ end }}
               </div>
             {{ end }}
+            {{ if or .ActiveProposals .OtherActiveProposals }}<section class="active-proposal-queue" id="active-proposal-queue" aria-label="Active proposals">
+              {{ if .ActiveProposals }}
+                <div class="section-heading">
+                  <h2 id="active-proposal-queue-title">Active proposals with your contributions</h2>
+                  <span>{{ len .ActiveProposals }}{{ if and .ActiveProposalMore (not .OtherActiveProposals) }}+{{ end }}</span>
+                </div>
+                <div class="active-proposal-list">
+                  {{ range .ActiveProposals }}{{ template "submitted-proposal-card" . }}{{ end }}
+                </div>
+              {{ end }}
+              {{ if .OtherActiveProposals }}
+                <details id="other-active-proposals"{{ if .OtherActiveExpanded }} open{{ end }}>
+                  <summary class="pane-list-action">
+                    <span class="material-symbols-rounded" aria-hidden="true">expand_more</span>
+                    Other active proposals ({{ .OtherActiveTotal }})
+                  </summary>
+                  <div class="active-proposal-list">
+                    {{ range .OtherActiveProposals }}{{ template "submitted-proposal-card" . }}{{ end }}
+                  </div>
+                </details>
+              {{ end }}
+              {{ if .ActiveProposalMore }}<div class="pane-list-actions"><a class="pane-list-action" href="/curriculum-modification?{{ if .ActiveProposal }}proposal={{ .ActiveProposal.ID }}&amp;{{ end }}active-limit={{ .ActiveProposalNext }}" hx-get="/curriculum-modification?{{ if .ActiveProposal }}proposal={{ .ActiveProposal.ID }}&amp;{{ end }}active-limit={{ .ActiveProposalNext }}" hx-target="#active-proposal-queue" hx-select="#active-proposal-queue" hx-swap="outerHTML">Show more</a></div>{{ end }}
+            </section>{{ end }}
+            {{ with .Decisions }}
+              <section class="proposal-decisions" id="reviewed-proposals" aria-label="Decisions on your proposals">
+                {{ if .Recent }}
+                  <div class="section-heading"><h2>Recent decisions on your contributions</h2></div>
+                  <ul class="active-proposal-list">
+                    {{ range .Recent }}{{ template "proposal-decision-row" . }}{{ end }}
+                  </ul>
+                {{ end }}
+                {{ if .Archived }}
+                  <details id="decision-archive"{{ if .Expanded }} open{{ end }}>
+                    <summary class="pane-list-action">
+                      <span class="material-symbols-rounded" aria-hidden="true">expand_more</span>
+                      {{ if .Recent }}Earlier decisions{{ else }}Decisions on your proposals{{ end }} ({{ .ArchiveCount }})
+                    </summary>
+                    <ul class="active-proposal-list">
+                      {{ range .Archived }}{{ template "proposal-decision-row" . }}{{ end }}
+                    </ul>
+                    {{ if .MoreURL }}
+                      <a class="pane-list-action" href="{{ .MoreURL }}" hx-get="{{ .MoreURL }}"
+                         hx-target="#reviewed-proposals" hx-select="#reviewed-proposals" hx-swap="outerHTML">Show more</a>
+                    {{ end }}
+                  </details>
+                {{ end }}
+              </section>
+            {{ end }}
             <div class="pane-list-actions">
-              <button class="pane-list-action" type="button" data-open-panel="new-proposal-panel" aria-controls="new-proposal-panel" aria-expanded="false">
-                <span class="material-symbols-rounded" aria-hidden="true">add</span>
-                New proposal
-              </button>
               <a class="pane-list-action"
                  href="/curriculum-modification?{{ if .ActiveProposal }}proposal={{ .ActiveProposal.ID }}&amp;{{ end }}history=1"
                  hx-get="/curriculum-modification?{{ if .ActiveProposal }}proposal={{ .ActiveProposal.ID }}&amp;{{ end }}history=1"
@@ -114,16 +115,42 @@
 
 {{- end }}
 
+{{ define "submitted-proposal-card" -}}
+  <article class="active-proposal-card selectable-surface {{ if .Selected }}is-selected{{ end }}">
+    <a class="active-proposal-card__identity active-proposal-card__work"
+       href="/curriculum-modification?proposal={{ .ID }}&amp;active-limit={{ .Limit }}"
+       hx-get="/curriculum-modification?proposal={{ .ID }}&amp;active-limit={{ .Limit }}"
+       hx-target="#workspace" hx-select="#workspace" hx-swap="outerHTML" hx-push-url="true"
+       data-panel-navigation="open-or-replace"
+       aria-label="Open {{ .Title }}">
+      <span class="material-symbols-rounded active-proposal-card__icon" aria-hidden="true">overview</span>
+      <strong class="active-proposal-card__title">{{ .Title }}</strong>
+      <span class="active-proposal-card__rationale">{{ .Rationale }}</span>
+      <span class="active-proposal-card__meta">
+        {{ template "proposal-card-change-summary" .ChangeSummary }}
+        <span>{{ .AuthorName }}</span>
+      </span>
+    </a>
+  </article>
+{{- end }}
+
 {{ define "proposal-decision-row" -}}
-  <li>
-    <a href="/curriculum-modification?proposal={{ .ID }}&amp;reviewed-limit={{ .Limit }}"
+  {{ $accepted := eq .Status "accepted" }}
+  <li class="active-proposal-card selectable-surface{{ if .Selected }} is-selected{{ end }}">
+    <a class="active-proposal-card__identity"
+       href="/curriculum-modification?proposal={{ .ID }}&amp;reviewed-limit={{ .Limit }}"
        hx-get="/curriculum-modification?proposal={{ .ID }}&amp;reviewed-limit={{ .Limit }}"
        hx-target="#workspace" hx-select="#workspace" hx-swap="outerHTML" hx-push-url="true"
+       data-panel-navigation="open-or-replace"
        {{ if .Selected }}aria-current="page"{{ end }}>
-      <span class="proposal-decision__title">{{ .Title }}</span>
-      <span class="proposal-decision__meta">
-        {{ if eq .Status "accepted" }}<span class="proposal-decision__accepted">Accepted</span>{{ else }}<span>Rejected</span>{{ end }}
-        <time datetime="{{ .DecidedAt.Format "2006-01-02" }}">{{ .DecidedAt.Format "2 Jan 2006" }}</time>
+      <span class="material-symbols-rounded active-proposal-card__icon{{ if $accepted }} proposal-decision__accepted{{ end }}" aria-hidden="true">{{ if $accepted }}check_circle{{ else }}cancel{{ end }}</span>
+      <strong class="active-proposal-card__title">{{ .Title }}</strong>
+      <span class="active-proposal-card__meta">
+        {{ template "proposal-card-change-summary" .ChangeSummary }}
+        <span class="proposal-decision__result">
+          {{ if $accepted }}<span class="proposal-decision__accepted">Accepted</span>{{ else }}<span>Rejected</span>{{ end }}
+          <time datetime="{{ .DecidedAt.Format "2006-01-02" }}">{{ .DecidedAt.Format "2 Jan 2006" }}</time>
+        </span>
       </span>
     </a>
   </li>

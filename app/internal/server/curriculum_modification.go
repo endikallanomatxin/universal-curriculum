@@ -295,7 +295,7 @@ func (server *Server) renderCurriculumModification(writer http.ResponseWriter, r
 		http.Error(writer, "Invalid active proposal limit", http.StatusBadRequest)
 		return
 	}
-	activeProposals, activeTotal, err := curriculum.ListSubmittedCurriculumProposals(server.Database, activeLimit, 0)
+	activeProposals, activeTotal, err := curriculum.ListSubmittedCurriculumProposals(server.Database, userID, activeLimit, 0)
 	if err != nil {
 		log.Printf("load active proposals: %v", err)
 		http.Error(writer, "Unable to load active proposals", http.StatusInternalServerError)
@@ -334,6 +334,19 @@ func (server *Server) renderCurriculumModification(writer http.ResponseWriter, r
 		history, rootDrafts = curriculumProposalHistory(accepted, draftViews)
 		historyHasMore = len(accepted) < total
 	}
+	cards := curriculumProposalCards(activeProposals)
+	ownCount := 0
+	expandOthers := activeLimit > curriculumProposalListPageSize
+	for i := range cards {
+		card := &cards[i]
+		card.Selected = activeProposal != nil && activeProposal.ID == card.ID
+		card.Limit = activeLimit
+		if card.HasAuthor(userID) {
+			ownCount++
+		} else if card.Selected {
+			expandOthers = true
+		}
+	}
 	data := curriculumModificationPageData{
 		userPageData: userPageData{
 			User: user, CSRFToken: sessionCSRFToken(request), CurrentSection: "curriculum-modification",
@@ -342,10 +355,11 @@ func (server *Server) renderCurriculumModification(writer http.ResponseWriter, r
 		FocusedUnit:             focusedUnit,
 		DraftProposals:          draftViews,
 		Decisions:               decisionHistory(reviewedProposals, reviewedTotal, reviewedLimit, activeProposal, time.Now()),
-		ActiveProposals:         curriculumProposalCards(activeProposals),
-		ActiveProposalTotal:     activeTotal,
+		ActiveProposals:         cards[:ownCount],
+		OtherActiveProposals:    cards[ownCount:],
+		OtherActiveTotal:        activeTotal - ownCount,
+		OtherActiveExpanded:     expandOthers,
 		ActiveProposalMore:      len(activeProposals) < activeTotal,
-		ActiveProposalLimit:     activeLimit,
 		ActiveProposalNext:      activeLimit + curriculumProposalListPageSize,
 		ActiveProposal:          activeProposal,
 		ProposalRebase:          rebasePlan,

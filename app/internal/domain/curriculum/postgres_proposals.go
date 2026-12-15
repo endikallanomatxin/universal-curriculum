@@ -733,34 +733,45 @@ func ListDraftCurriculumProposalsByAuthor(database *sql.DB, authorID int64) ([]C
 func ListCurriculumProposalsForUser(
 	database *sql.DB, userID int64, isAdmin bool, status string, limit, offset int,
 ) ([]CurriculumProposal, int, error) {
-	return listCurriculumProposals(database, userID, isAdmin, status, nil, limit, offset)
+	return listCurriculumProposals(database, userID, isAdmin, status, nil, limit, offset, 0)
 }
 
-func ListSubmittedCurriculumProposals(database *sql.DB, limit, offset int) ([]CurriculumProposal, int, error) {
-	return listCurriculumProposals(database, 0, false, "submitted", nil, limit, offset)
+// ListSubmittedCurriculumProposals puts the contributor's own work first
+// before pagination so a busy review queue cannot hide it.
+func ListSubmittedCurriculumProposals(database *sql.DB, contributorID int64, limit, offset int) ([]CurriculumProposal, int, error) {
+	return listCurriculumProposals(database, 0, false, "submitted", nil, limit, offset, contributorID)
 }
 
 func ListCurriculumProposalsByAuthor(database *sql.DB, authorID int64, limit, offset int) ([]CurriculumProposal, int, error) {
-	return listCurriculumProposals(database, 0, true, "", &authorID, limit, offset)
+	return listCurriculumProposals(database, 0, true, "", &authorID, limit, offset, 0)
 }
 
 type ProposalDecision struct {
-	ID        int64
-	Title     string
-	Status    string
-	DecidedAt time.Time
+	ID               int64
+	Title            string
+	Status           string
+	DecidedAt        time.Time
+	ChangeKindCounts map[string]int
 }
 
 // ListProposalDecisionsByAuthor returns only decisions on the user's own
 // proposals, including coauthored work, regardless of administrator access.
 func ListProposalDecisionsByAuthor(q pgdatabase.QueryExecutor, authorID int64, limit int) ([]ProposalDecision, int, error) {
 	rows, err := q.Query(`
-		SELECT p.id, p.title, p.status, p.decided_at, count(*) OVER ()
-		FROM curriculum_proposals p
-		JOIN curriculum_proposal_authors a ON a.proposal_id = p.id
-		WHERE a.user_id = $1 AND p.status IN ('accepted', 'rejected')
-		ORDER BY p.decided_at DESC, p.id DESC
-		LIMIT $2
+		WITH decisions AS (
+			SELECT p.id, p.title, p.status, p.decided_at, count(*) OVER () AS total
+			FROM curriculum_proposals p
+			JOIN curriculum_proposal_authors a ON a.proposal_id = p.id
+			WHERE a.user_id = $1 AND p.status IN ('accepted', 'rejected')
+			ORDER BY p.decided_at DESC, p.id DESC
+			LIMIT $2
+		)
+		SELECT d.id, d.title, d.status, d.decided_at, d.total,
+		       array_agg(c.kind) FILTER (WHERE c.id IS NOT NULL)
+		FROM decisions d
+		LEFT JOIN curriculum_proposal_changes c ON c.proposal_id = d.id
+		GROUP BY d.id, d.title, d.status, d.decided_at, d.total
+		ORDER BY d.decided_at DESC, d.id DESC
 	`, authorID, limit)
 	if err != nil {
 		return nil, 0, fmt.Errorf("list proposal decisions: %w", err)
@@ -770,9 +781,11 @@ func ListProposalDecisionsByAuthor(q pgdatabase.QueryExecutor, authorID int64, l
 	var total int
 	for rows.Next() {
 		var decision ProposalDecision
-		if err := rows.Scan(&decision.ID, &decision.Title, &decision.Status, &decision.DecidedAt, &total); err != nil {
+		var kinds []string
+		if err := rows.Scan(&decision.ID, &decision.Title, &decision.Status, &decision.DecidedAt, &total, pq.Array(&kinds)); err != nil {
 			return nil, 0, fmt.Errorf("scan proposal decision: %w", err)
 		}
+		decision.ChangeKindCounts = proposalChangeKindCounts(kinds)
 		decisions = append(decisions, decision)
 	}
 	if err := rows.Err(); err != nil {
@@ -782,7 +795,7 @@ func ListProposalDecisionsByAuthor(q pgdatabase.QueryExecutor, authorID int64, l
 }
 
 func listCurriculumProposals(
-	database *sql.DB, userID int64, isAdmin bool, status string, authorID *int64, limit, offset int,
+	database *sql.DB, userID int64, isAdmin bool, status string, authorID *int64, limit, offset int, firstAuthorID int64,
 ) ([]CurriculumProposal, int, error) {
 	statusFilter := any(nil)
 	if status != "" {
@@ -840,9 +853,9 @@ func listCurriculumProposals(
 			WHERE proposal_id = proposal.id AND user_id = $4
 		  ))
 		GROUP BY proposal.id, authors.ids, authors.names
-		ORDER BY proposal.created_at DESC, proposal.id DESC
+		ORDER BY ($7::bigint = ANY(authors.ids)) DESC, proposal.created_at DESC, proposal.id DESC
 		LIMIT $5 OFFSET $6
-	`, userID, statusFilter, isAdmin, authorFilter, limit, offset)
+	`, userID, statusFilter, isAdmin, authorFilter, limit, offset, firstAuthorID)
 	if err != nil {
 		return nil, 0, fmt.Errorf("list visible curriculum proposals: %w", err)
 	}

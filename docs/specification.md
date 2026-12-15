@@ -285,6 +285,11 @@ extra context for changes that would otherwise appear isolated. Boundary counts 
 Selecting a unit focuses on its neighbourhood, prioritizing nearby changes.
 The reviewer can return to the full proposal overview in one step.
 
+The proposal list starts with the contributor’s drafts and the action to
+create a proposal. Active proposals they authored or coauthored come next,
+with other submissions available in a disclosure. Recent decisions on their
+contributions include change counts by type. The publication history follows.
+
 Contributors can enable automatic refresh from the proposal list to follow
 their latest draft or submission as they work, including through MCP.
 Opening a proposal or unit manually limits following to that view. New

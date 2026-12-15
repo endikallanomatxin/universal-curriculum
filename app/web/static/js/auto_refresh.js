@@ -180,7 +180,8 @@
     });
     refresh.focusLabel = document.activeElement.matches("[data-auto-refresh]")
       ? document.activeElement.closest("[aria-labelledby]").getAttribute("aria-labelledby") : undefined;
-    refresh.archiveOpen = refresh.workspace.querySelector("#decision-archive")?.open;
+    refresh.disclosures = [...refresh.workspace.querySelectorAll(".active-proposals details[id]")]
+      .map(details => [details.id, details.open]);
     refresh.views = Array.from(refresh.workspace.querySelectorAll(
       ".unit-content [data-view-switcher-trigger][aria-selected='true']"
     )).map(function (button) { return button.dataset.viewSwitcherTrigger; });
@@ -209,8 +210,10 @@
     }
     const workspace = document.getElementById("workspace");
     renderedWorkspaces.set(workspace, refresh.markup);
-    const archive = workspace.querySelector("#decision-archive");
-    if (archive && refresh.archiveOpen !== undefined) archive.open = refresh.archiveOpen;
+    for (const [id, open] of refresh.disclosures) {
+      const details = workspace.querySelector("#" + CSS.escape(id));
+      if (details) details.open = open;
+    }
     refresh.views.forEach(function (value) {
       const button = workspace.querySelector('.unit-content [data-view-switcher-trigger="' + CSS.escape(value) + '"]');
       if (button && button.getAttribute("aria-selected") !== "true") button.click();

@@ -395,9 +395,9 @@ func TestCurriculumProposalRendersRecognitionWorkflowAndPublishWarning(t *testin
 func TestAdministratorCanOpenAndDecideSubmittedProposal(t *testing.T) {
 	output := renderTemplate(t, loadTestTemplates(t), "curriculum-modification.html", map[string]any{
 		"User": &identity.User{FullName: "Admin", IsAdmin: true}, "CSRFToken": "csrf",
-		"ActiveProposals": []map[string]any{{"ID": 21, "Title": "Review me", "Rationale": "Useful change", "AuthorName": "Contributor",
+		"ActiveProposals": []map[string]any{{"ID": 21, "Limit": 25, "Title": "Review me", "Rationale": "Useful change", "AuthorName": "Contributor",
 			"ChangeSummary": []map[string]any{{"Kind": "created", "Count": 2, "Label": "unit creations"}}}},
-		"ActiveProposalTotal": 26, "ActiveProposalLimit": 25, "ActiveProposalMore": true, "ActiveProposalNext": 50,
+		"ActiveProposalMore": true, "ActiveProposalNext": 50,
 		"ActiveProposal": &curriculum.CurriculumProposal{ID: 21, Title: "Review me", Rationale: "Useful change", Status: "submitted", AuthorName: "Contributor"},
 		"ContentUnit":    map[string]any{"ID": 7, "Name": "Energy", "Content": "Energy can be stored."},
 	})
@@ -442,8 +442,8 @@ func TestCurriculumModificationHidesEmptyProposalLists(t *testing.T) {
 func TestContributorCanAcceptOrRejectSubmittedProposal(t *testing.T) {
 	output := renderTemplate(t, loadTestTemplates(t), "curriculum-modification.html", map[string]any{
 		"User": &identity.User{FullName: "Contributor", IsContributor: true}, "CSRFToken": "csrf",
-		"ActiveProposals":     []map[string]any{{"ID": 22, "Title": "Shared proposal", "Rationale": "Open for review", "AuthorName": "Another contributor"}},
-		"ActiveProposalTotal": 1, "ActiveProposalLimit": 25,
+		"OtherActiveProposals": []map[string]any{{"ID": 22, "Limit": 25, "Title": "Shared proposal", "Rationale": "Open for review", "AuthorName": "Another contributor"}},
+		"OtherActiveTotal":     1, "OtherActiveExpanded": true,
 		"ActiveProposal": &curriculum.CurriculumProposal{ID: 22, Title: "Shared proposal", Rationale: "Open for review", Status: "submitted", AuthorName: "Another contributor"},
 	})
 	if !strings.Contains(output, "Active proposals") || !strings.Contains(output, "Shared proposal") {

@@ -40,15 +40,33 @@ func TestRejectedProposalIsPreservedAndReadableByItsAuthor(t *testing.T) {
 	if visible, err := GetVisibleCurriculumProposal(database, other.ID, false, proposal.ID); err != nil || visible.Status != "submitted" {
 		t.Fatalf("active proposal visibility = %#v, %v", visible, err)
 	}
-	if _, err := CreateCurriculumProposal(database, other.ID, "Newer private draft", "Must not displace an active proposal."); err != nil {
+	another, err := CreateCurriculumProposal(database, other.ID, "Newer private draft", "Must not displace an active proposal.")
+	if err != nil {
 		t.Fatal(err)
 	}
-	active, total, err := ListSubmittedCurriculumProposals(database, 1, 0)
+	active, total, err := ListSubmittedCurriculumProposals(database, author.ID, 1, 0)
 	if err != nil || total != 1 || len(active) != 1 || active[0].ID != proposal.ID || active[0].ChangeKindCounts["create_unit"] != 1 {
 		t.Fatalf("active proposals = %#v, total %d, err %v", active, total, err)
 	}
+	if _, err := CreateCurriculumUnit(database, other.ID, another.ID, "Another unit", "Separate work."); err != nil {
+		t.Fatal(err)
+	}
+	if err := SubmitCurriculumProposal(database, other.ID, another.ID); err != nil {
+		t.Fatal(err)
+	}
+	for offset, want := range []int64{proposal.ID, another.ID} {
+		page, total, err := ListSubmittedCurriculumProposals(database, author.ID, 1, offset)
+		if err != nil || total != 2 || len(page) != 1 || page[0].ID != want {
+			t.Fatalf("submitted proposals at offset %d = %#v, total %d, err %v", offset, page, total, err)
+		}
+	}
 	if err := RejectCurriculumProposal(database, proposal.ID); err != nil {
 		t.Fatal(err)
+	}
+
+	decisions, total, err := ListProposalDecisionsByAuthor(database, author.ID, 1)
+	if err != nil || total != 1 || len(decisions) != 1 || decisions[0].ChangeKindCounts["create_unit"] != 1 {
+		t.Fatalf("decision summary = %#v, total %d, err %v", decisions, total, err)
 	}
 
 	stored, err := GetVisibleCurriculumProposal(database, author.ID, false, proposal.ID)
