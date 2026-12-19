@@ -11,12 +11,16 @@ import (
 // PathStep measures the longest unfinished chain from an available unit to a target.
 type PathStep struct {
 	curriculumgraph.Unit
-	TargetName string
-	Remaining  int
-	unlocks    int
+	TargetName       string
+	Remaining        int
+	Weight, Priority float64
+	unlocks          int
 }
 
 func (step PathStep) Reason() string {
+	if step.Priority > 0 && step.Priority < float64(step.Remaining) {
+		return fmt.Sprintf("%d pending toward %s (target weight %.4g).", step.Remaining, step.TargetName, step.Priority/float64(step.Remaining))
+	}
 	switch step.Remaining {
 	case 0:
 		return "All prerequisites are completed."
@@ -29,6 +33,17 @@ func (step PathStep) Reason() string {
 
 // PrioritizedLearningPathUnits expects the induced path graph, including its targets.
 func PrioritizedLearningPathUnits(path *curriculumgraph.CurriculumGraph, targets, completed map[int64]bool) ([]PathStep, int) {
+	weights := map[int64]float64{}
+	for id, selected := range targets {
+		if selected {
+			weights[id] = 1
+		}
+	}
+	return WeightedPathSteps(path, weights, completed)
+}
+
+// WeightedPathSteps propagates importance and scores each unfinished route separately.
+func WeightedPathSteps(path *curriculumgraph.CurriculumGraph, weights map[int64]float64, completed map[int64]bool) ([]PathStep, int) {
 	available, pending := availableUnits(path, completed)
 	index := curriculumgraph.IndexCurriculumGraph(path)
 	missing := make(map[int64]int)
@@ -41,33 +56,46 @@ func PrioritizedLearningPathUnits(path *curriculumgraph.CurriculumGraph, targets
 		length int
 		target int64
 	}
-	chains := make(map[int64]chain)
-	var longest func(int64) chain
-	longest = func(id int64) chain {
+	// Keep the longest route for each weight. Adding a prerequisite can
+	// change which route wins, so caching only the best score is incorrect.
+	type routes map[float64]chain
+	chains := map[int64]routes{}
+	var visit func(int64) routes
+	visit = func(id int64) routes {
 		if completed[id] {
-			return chain{}
+			return nil
 		}
 		if result, ok := chains[id]; ok {
 			return result
 		}
-		var best chain
-		if targets[id] {
-			best = chain{1, id}
+		result := routes{}
+		if w := weights[id]; w > 0 {
+			result[w] = chain{1, id}
 		}
 		for _, dependent := range index.Dependents(id) {
-			next := longest(dependent)
-			if next.length > 0 && (next.length+1 > best.length ||
-				next.length+1 == best.length && next.target < best.target) {
-				best = chain{next.length + 1, next.target}
+			for w, next := range visit(dependent) {
+				best := result[w]
+				if next.length+1 > best.length || next.length+1 == best.length && next.target < best.target {
+					result[w] = chain{next.length + 1, next.target}
+				}
 			}
 		}
-		chains[id] = best
-		return best
+		chains[id] = result
+		return result
 	}
 	steps := make([]PathStep, 0, len(available))
 	for _, unit := range available {
-		route := longest(unit.ID)
-		step := PathStep{Unit: unit, Remaining: route.length}
+		step := PathStep{Unit: unit}
+		var route chain
+		for weight, candidate := range visit(unit.ID) {
+			step.Weight = max(step.Weight, weight)
+			score := weight * float64(candidate.length)
+			if score > step.Priority || score == step.Priority && candidate.target < route.target {
+				route = candidate
+				step.Priority = score
+				step.Remaining = route.length
+			}
+		}
 		if target := index.Unit(route.target); target != nil {
 			step.TargetName = target.Name
 		}
@@ -80,8 +108,8 @@ func PrioritizedLearningPathUnits(path *curriculumgraph.CurriculumGraph, targets
 	}
 	sort.Slice(steps, func(i, j int) bool {
 		left, right := steps[i], steps[j]
-		if left.Remaining != right.Remaining {
-			return left.Remaining > right.Remaining
+		if left.Priority != right.Priority {
+			return left.Priority > right.Priority
 		}
 		if left.unlocks != right.unlocks {
 			return left.unlocks > right.unlocks
