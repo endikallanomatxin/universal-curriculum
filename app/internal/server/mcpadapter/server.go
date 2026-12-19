@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"universal-curriculum/internal/domain/curriculum/graph"
 
 	"universal-curriculum/internal/platform/identity"
 
@@ -30,6 +31,7 @@ var (
 )
 
 type adapter struct {
+	embedder graph.Embedder
 	database *sql.DB
 	baseURL  string
 }
@@ -40,7 +42,10 @@ type servers struct {
 }
 
 func NewHandler(database *sql.DB, baseURL string) http.Handler {
-	application := &adapter{database: database, baseURL: strings.TrimRight(baseURL, "/")}
+	return NewSearchHandler(database, baseURL, nil)
+}
+func NewSearchHandler(database *sql.DB, baseURL string, e graph.Embedder) http.Handler {
+	application := &adapter{database: database, embedder: e, baseURL: strings.TrimRight(baseURL, "/")}
 	servers := newServers(application)
 	resourceURL := strings.TrimRight(baseURL, "/") + "/mcp"
 	stream := mcp.NewStreamableHTTPHandler(func(request *http.Request) *mcp.Server {

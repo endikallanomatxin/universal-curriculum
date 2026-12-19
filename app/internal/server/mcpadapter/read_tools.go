@@ -11,7 +11,7 @@ import (
 type emptyInput struct{}
 
 type searchUnitsInput struct {
-	Query  string `json:"query,omitempty" jsonschema:"Case-insensitive text to find in unit names or content; omit to browse."`
+	Query  string `json:"query,omitempty" jsonschema:"Search published text and optionally semantic neighbors via the configured embedding service. Omit to browse."`
 	Limit  int    `json:"limit,omitempty" jsonschema:"Maximum results from 1 to 100; defaults to 25."`
 	Offset int    `json:"offset,omitempty" jsonschema:"Zero-based result offset."`
 }
@@ -75,12 +75,12 @@ func (application *adapter) getCurriculum(
 }
 
 func (application *adapter) searchUnits(
-	_ context.Context, _ *mcp.CallToolRequest, input searchUnitsInput,
+	ctx context.Context, _ *mcp.CallToolRequest, input searchUnitsInput,
 ) (*mcp.CallToolResult, toolOutput[searchUnitsOutput], error) {
 	if input.Limit == 0 {
 		input.Limit = 25
 	}
-	models, total, err := curriculumgraph.SearchCurriculumUnits(application.database, input.Query, input.Limit, input.Offset)
+	models, total, err := curriculumgraph.SearchPublished(ctx, application.database, application.embedder, input.Query, input.Limit, input.Offset)
 	if err != nil {
 		return internalFailure[searchUnitsOutput]("search units", err)
 	}

@@ -48,7 +48,7 @@ func (server *Server) routes() http.Handler {
 	mux.HandleFunc("POST /oauth/authorize", server.oauthAuthorize)
 	mux.HandleFunc("POST /oauth/token", server.oauthToken)
 	mux.HandleFunc("POST /oauth/revoke", server.oauthRevoke)
-	mcpHandler := mcpadapter.NewHandler(server.Database, server.Config.AppBaseURL)
+	mcpHandler := mcpadapter.NewSearchHandler(server.Database, server.Config.AppBaseURL, server.Config.Embedder)
 	for _, method := range apiRequestMethods {
 		mux.Handle(method+" /mcp", mcpHandler)
 	}

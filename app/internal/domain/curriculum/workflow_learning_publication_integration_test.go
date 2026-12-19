@@ -422,6 +422,10 @@ func TestLiveSemanticTargets(t *testing.T) {
 		t.Fatal(err)
 	}
 	check(0.3)
+	hits, total, err := curriculumgraph.SearchPublished(t.Context(), db, e, "Example", 10, 0)
+	if err != nil || total != 1 || len(hits) != 1 || hits[0].Similarity == nil || *hits[0].Similarity != 0.8 {
+		t.Fatalf("hybrid hits %+v total %d error %v", hits, total, err)
+	}
 	if _, err = db.Exec("UPDATE learning_path_goals SET threshold=0.8 WHERE path_id=$1", p.ID); err != nil {
 		t.Fatal(err)
 	}

@@ -58,6 +58,7 @@ paths:
         - $ref: '#/components/parameters/Limit'
         - $ref: '#/components/parameters/Offset'
         - name: query
+          description: Text search with semantic matches above 0.5 when the configured embedding service is available.
           in: query
           schema: {type: string, maxLength: 200}
       responses:
@@ -740,6 +741,7 @@ components:
         id: {type: integer, format: int64}
         name: {type: string, minLength: 1, maxLength: 200}
         retired: {type: boolean}
+        similarity: {type: number, description: Cosine similarity when indexed search is available.}
     Unit:
       allOf:
         - $ref: '#/components/schemas/UnitSummary'

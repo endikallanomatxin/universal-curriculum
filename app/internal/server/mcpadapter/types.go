@@ -21,9 +21,10 @@ type toolOutput[T any] struct {
 }
 
 type unitSummary struct {
-	ID      int64  `json:"id"`
-	Name    string `json:"name"`
-	Retired bool   `json:"retired"`
+	Similarity *float64 `json:"similarity,omitempty"`
+	ID         int64    `json:"id"`
+	Name       string   `json:"name"`
+	Retired    bool     `json:"retired"`
 }
 
 type unit struct {
@@ -165,7 +166,7 @@ type rebaseConflict struct {
 }
 
 func newUnitSummary(model curriculumgraph.Unit) unitSummary {
-	return unitSummary{ID: model.ID, Name: model.Name, Retired: model.Retired}
+	return unitSummary{Similarity: model.Similarity, ID: model.ID, Name: model.Name, Retired: model.Retired}
 }
 
 func curriculumRepresentation(graph *curriculumgraph.CurriculumGraph, proposalID *int64) curriculumDetail {

@@ -10,9 +10,10 @@ import (
 )
 
 type apiUnitSummary struct {
-	ID      int64  `json:"id"`
-	Name    string `json:"name"`
-	Retired bool   `json:"retired"`
+	Similarity *float64 `json:"similarity,omitempty"`
+	ID         int64    `json:"id"`
+	Name       string   `json:"name"`
+	Retired    bool     `json:"retired"`
 }
 
 type apiUnit struct {
@@ -63,7 +64,7 @@ func (server *Server) apiListUnits(writer http.ResponseWriter, request *http.Req
 		writeAPIError(writer, http.StatusBadRequest, "invalid_query", "query must not exceed 200 characters", nil)
 		return
 	}
-	units, total, err := curriculumgraph.SearchCurriculumUnits(server.Database, query, limit, offset)
+	units, total, err := curriculumgraph.SearchPublished(request.Context(), server.Database, server.Config.Embedder, query, limit, offset)
 	if err != nil {
 		log.Printf("API list units: %v", err)
 		writeAPIInternalError(writer)
@@ -71,7 +72,7 @@ func (server *Server) apiListUnits(writer http.ResponseWriter, request *http.Req
 	}
 	pageUnits := make([]apiUnitSummary, 0, len(units))
 	for _, unit := range units {
-		pageUnits = append(pageUnits, apiUnitSummary{ID: unit.ID, Name: unit.Name, Retired: unit.Retired})
+		pageUnits = append(pageUnits, apiUnitSummary{ID: unit.ID, Name: unit.Name, Retired: unit.Retired, Similarity: unit.Similarity})
 	}
 	writeAPIJSON(writer, http.StatusOK, struct {
 		Units []apiUnitSummary `json:"units"`
