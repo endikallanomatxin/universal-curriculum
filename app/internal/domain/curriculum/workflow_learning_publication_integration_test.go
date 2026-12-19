@@ -405,7 +405,7 @@ func TestLiveSemanticTargets(t *testing.T) {
 	check := func(w float64) {
 		t.Helper()
 		paths, err := learning.ListLearningPaths(db, user)
-		if err != nil || len(paths) != 1 || len(paths[0].Semantic) != 1 || len(paths[0].Manual) != 1 || math.Abs(paths[0].Weights[id]-w) > 1e-10 {
+		if err != nil || len(paths) != 1 || len(paths[0].Semantic) != 1 || len(paths[0].Manual) != 1 || math.Abs(paths[0].Weights[id]-w) > 1e-6 {
 			t.Fatalf("expected %v, got %+v %v", w, paths, err)
 		}
 	}
@@ -423,7 +423,7 @@ func TestLiveSemanticTargets(t *testing.T) {
 	}
 	check(0.3)
 	hits, total, err := curriculumgraph.SearchPublished(t.Context(), db, e, "Example", 10, 0)
-	if err != nil || total != 1 || len(hits) != 1 || hits[0].Similarity == nil || *hits[0].Similarity != 0.8 {
+	if err != nil || total != 1 || len(hits) != 1 || hits[0].Similarity == nil || math.Abs(*hits[0].Similarity-0.8) > 1e-6 {
 		t.Fatalf("hybrid hits %+v total %d error %v", hits, total, err)
 	}
 	if indexed, err := curriculumgraph.IndexUnit(t.Context(), db, e, 0); err != nil || indexed != 0 {
@@ -437,7 +437,7 @@ func TestLiveSemanticTargets(t *testing.T) {
 		t.Fatal(indexed, err)
 	}
 	check(0.3)
-	goals := learning.Goals{Semantic: []learning.SemanticGoal{{Description: "Example", Threshold: 0.8, Gain: 1}}}
+	goals := learning.Goals{Semantic: []learning.SemanticGoal{{Description: "Example", Threshold: *hits[0].Similarity, Gain: 1}}}
 	if err = learning.UpdatePathWithGoals(db, user, p.ID, "Live", nil, goals); err != nil {
 		t.Fatal(err)
 	}

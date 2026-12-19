@@ -30,6 +30,18 @@ without a data export. During a rebuild matches can temporarily disappear.
 Different spaces or dimensions never match. Recalibrate thresholds against
 representative queries after a change.
 
-Vectors are unit length PostgreSQL arrays. Exact dot products cost one scan
-per query or goal. Measure before expanding the corpus. No vector extension
-or remote vector store is required.
+## PostgreSQL and pgvector
+
+PostgreSQL must have the pgvector extension available even with no provider
+configured. Migration 12 installs vector in public unless already present.
+On managed databases, have the database owner enable it in public first
+if the migration role lacks extension privileges. Development Compose
+uses the PostgreSQL 18 image with pgvector installed.
+
+The migration converts existing arrays to variable-dimension vector columns.
+Rollback restores arrays and retains the shared extension. Vector elements
+use single precision, so scores near a threshold can shift slightly.
+
+Search, previews and saved goals use pgvector cosine distance. Exact scans
+preserve every match above the threshold, including when many units qualify.
+There is no approximate nearest-neighbor index or fixed model dimension.

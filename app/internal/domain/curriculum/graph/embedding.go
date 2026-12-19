@@ -56,7 +56,7 @@ func IndexUnit(ctx context.Context, db *sql.DB, e Embedder, after int64) (int64,
 		return id, err
 	}
 	_, err = db.ExecContext(ctx, `INSERT INTO unit_embeddings(unit_id,fingerprint,space,embedding)
- SELECT id,$2,$3,$4 FROM units WHERE id=$1 AND md5(jsonb_build_array(name,content)::text)=$2
+ SELECT id,$2,$3,$4::double precision[]::public.vector FROM units WHERE id=$1 AND md5(jsonb_build_array(name,content)::text)=$2
  ON CONFLICT(unit_id) DO UPDATE SET fingerprint=excluded.fingerprint,space=excluded.space,embedding=excluded.embedding`, id, fingerprint, e.Space(), pq.Array(v))
 	return id, err
 }
@@ -82,7 +82,7 @@ func SearchPublished(ctx context.Context, db *sql.DB, e Embedder, query string, 
  SELECT u.id,u.name,lower(u.name)=lower($1) AS exact,
  strpos(lower(u.name),lower($1))>0 AS title,
  strpos(lower(u.content),lower($1))>0 AS body,
- embedding_similarity(e.embedding,$2) AS similarity
+ embedding_similarity(e.embedding,$2::double precision[]::public.vector) AS similarity
  FROM units u LEFT JOIN published_embeddings e ON e.id=u.id AND e.space=$3
  ), hits AS (
  SELECT * FROM scored WHERE title OR body OR similarity>0.5
@@ -118,8 +118,8 @@ func GoalSimilarities(ctx context.Context, db *sql.DB, e Embedder, text string) 
 	if err != nil {
 		return nil, err
 	}
-	rows, err := db.QueryContext(ctx, `SELECT id,embedding_similarity(embedding,$1)
- FROM published_embeddings WHERE space=$2 AND cardinality(embedding)=$3`, pq.Array(v), e.Space(), len(v))
+	rows, err := db.QueryContext(ctx, `SELECT id,embedding_similarity(embedding,$1::double precision[]::public.vector)
+ FROM published_embeddings WHERE space=$2 AND public.vector_dims(embedding)=$3`, pq.Array(v), e.Space(), len(v))
 	if err != nil {
 		return nil, fmt.Errorf("preview semantic matches: %w", err)
 	}

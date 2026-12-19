@@ -72,7 +72,7 @@ services:
       - ./app:/app
 
   db:
-    image: public.ecr.aws/docker/library/postgres:18
+    image: docker.io/pgvector/pgvector:pg18
     environment:
       POSTGRES_USER: myusername
       POSTGRES_PASSWORD: mypassword

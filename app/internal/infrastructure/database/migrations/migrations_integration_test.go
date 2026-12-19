@@ -111,8 +111,25 @@ func TestMigrationsRoundTrip(t *testing.T) {
 	if err := database.QueryRow(`INSERT INTO learning_paths (user_id, name) VALUES ($1, 'Existing path') RETURNING id`, userID).Scan(&existingPathID); err != nil {
 		t.Fatal(err)
 	}
+	if err := goose.UpTo(database, "sql", 11); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := database.Exec("INSERT INTO units(id,name,content) VALUES ($1,'Migration unit','Existing content') ON CONFLICT DO NOTHING", unitID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := database.Exec(`INSERT INTO unit_embeddings SELECT id,md5(jsonb_build_array(name,content)::text),'space',ARRAY[1.,0.] FROM units WHERE id=$1`, unitID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := database.Exec(`INSERT INTO learning_path_goals(path_id,description,threshold,gain,space,embedding)
+ VALUES ($1,'Existing goal',0.5,0.7,'space',ARRAY[1.,0.]),($1,'Different dimensions',0,1,'space',ARRAY[1.,0.,0.])`, existingPathID); err != nil {
+		t.Fatal(err)
+	}
 	if err := goose.Up(database, "sql"); err != nil {
 		t.Fatalf("upgrade populated 0.2 schema: %v", err)
+	}
+	var weight float64
+	if err := database.QueryRow("SELECT weight FROM learning_targets WHERE path_id=$1 AND unit_id=$2", existingPathID, unitID).Scan(&weight); err != nil || weight != 0.7 {
+		t.Fatalf("converted target weight: %v, %v", weight, err)
 	}
 	var revision int64
 	var shareToken sql.NullString

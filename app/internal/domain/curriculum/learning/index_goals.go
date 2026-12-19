@@ -28,6 +28,6 @@ func IndexGoal(ctx context.Context, db *sql.DB, e graph.Embedder, after int64) (
 	if err != nil {
 		return id, err
 	}
-	_, err = db.ExecContext(ctx, "UPDATE learning_path_goals SET space=$2,embedding=$3 WHERE id=$1", id, e.Space(), pq.Array(v))
+	_, err = db.ExecContext(ctx, "UPDATE learning_path_goals SET space=$2,embedding=$3::double precision[]::public.vector WHERE id=$1", id, e.Space(), pq.Array(v))
 	return id, err
 }

@@ -296,7 +296,7 @@ func TestSemanticGoalPreviewAndSharing(t *testing.T) {
 	}
 	response := post("/learn/goals/preview", http.StatusOK)
 	var scores map[int64]float64
-	if err := json.Unmarshal(response.Body.Bytes(), &scores); err != nil || scores[unit.ID] != 0.8 {
+	if err := json.Unmarshal(response.Body.Bytes(), &scores); err != nil || math.Abs(scores[unit.ID]-0.8) > 1e-6 {
 		t.Fatal(scores, err)
 	}
 	form.Set("threshold", "1")
@@ -307,7 +307,7 @@ func TestSemanticGoalPreviewAndSharing(t *testing.T) {
 		t.Fatal(err)
 	}
 	paths, err := learning.ListLearningPaths(db, owner.ID)
-	if err != nil || len(paths) != 1 || len(paths[0].Semantic) != 1 || math.Abs(paths[0].Weights[unit.ID]-0.3) > 1e-10 {
+	if err != nil || len(paths) != 1 || len(paths[0].Semantic) != 1 || math.Abs(paths[0].Weights[unit.ID]-0.3) > 1e-6 {
 		t.Fatal(paths, err)
 	}
 	if err = learning.SetLearningPathLink(db, owner.ID, paths[0].ID, true); err != nil {
