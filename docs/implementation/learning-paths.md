@@ -1,7 +1,18 @@
 # Learning paths
 
 Authenticated users can maintain several personal learning paths. A path stores
-a name and a set of target unit IDs.
+a name, weighted manual unit IDs and optional semantic descriptions.
+Each semantic goal selects indexed published units in its vector space with
+cosine similarity s above threshold t. Its contribution is gain × (s−t)/(1−t).
+Take the maximum across goals and manual assignments. Omitted legacy weights
+default to one. Zero contributions never select units. Thresholds must be
+below one. A semantic goal can survive periods with no current matches.
+See [embedding operations](embeddings.md) for indexing and provider changes.
+
+Only editors read descriptions. Following preserves live matches. Copying
+freezes the current published target weights without copying descriptions.
+A model or curriculum change can change matches without changing the editable
+definition or revision.
 
 The default graph for a path is the induced subgraph containing its targets and
 every published prerequisite that can lead to them. Focusing a unit applies the
@@ -14,8 +25,8 @@ path target and marks it unavailable unless an accepted recognition migrates
 that target. A later creation receives a distinct identity rather than silently
 inheriting a retired target without an explicit recognition.
 
-When a proposal is accepted, each path target matching any recognition source
-adds every target of that recognition. An active source remains selected; a
+When a proposal is accepted, each manual path target matching any recognition source
+adds every target of that recognition at the highest applicable weight. An active source remains selected; a
 source is removed from the path only if the proposal also deletes its unit. A
 path containing any one source activates the target migration even when progress
 recognition would require evidence for every source. All mappings in the
@@ -53,8 +64,10 @@ up to twelve available units, with explicit available/pending counts in the view
 count omitted prerequisites and dependents, including completed prerequisites. Search still covers the entire path; selecting a unit
 exposes its neighborhood when the student wants context.
 
-With explicit targets, rank available units by the longest chain of pending
-units from each candidate to a target, including both endpoints. On a tie,
+For display, propagate the maximum target weight to all prerequisites.
+Rank available units by the greatest product of target weight and unfinished
+chain length, including both endpoints. Routes ending at distinct weights
+can change order as the path grows. Keep the longest route per weight. On a tie,
 prefer the candidate that immediately unlocks more pending units, then sort
 by name and ID. Apply the order before selecting the twelve visible units and
 reuse it for home, REST and MCP recommendations. In the frontier, priority

@@ -210,6 +210,17 @@ func (server *Server) learn(writer http.ResponseWriter, request *http.Request) {
 		visibleGraph = learning.CurriculumPathSubgraph(published, targetIDs)
 		data.ShowGraph = true
 	}
+	weights := map[int64]float64{}
+	if data.CombinePaths {
+		for _, path := range data.Paths {
+			for id, w := range path.Weights {
+				weights[id] = max(weights[id], w)
+			}
+		}
+	} else if data.SelectedPath != nil {
+		weights = data.SelectedPath.Weights
+	}
+	effective := learning.EffectiveWeights(visibleGraph, weights)
 	view := request.URL.Query().Get("view")
 	data.FullPath = view == "full"
 	data.TargetsOnly = view == "targets" && !data.ExploreAll
@@ -275,16 +286,6 @@ func (server *Server) learn(writer http.ResponseWriter, request *http.Request) {
 	layoutHints := curriculumLayoutHints(request)
 	if focusID == nil && !data.FullPath && !data.TargetsOnly {
 		data.Frontier = true
-		weights := map[int64]float64{}
-		if data.CombinePaths {
-			for _, path := range data.Paths {
-				for id, w := range path.Weights {
-					weights[id] = max(weights[id], w)
-				}
-			}
-		} else if data.SelectedPath != nil {
-			weights = data.SelectedPath.Weights
-		}
 		frontier := graphview.LearningFrontier(visibleGraph, data.CompletedUnitIDs, weights)
 		visibleGraph, boundaries = frontier.Graph, frontier.Boundaries
 		data.AvailableCount, data.ShownAvailableCount, data.PendingCount = frontier.Available, frontier.Shown, frontier.Pending
@@ -353,6 +354,9 @@ func (server *Server) learn(writer http.ResponseWriter, request *http.Request) {
 		contentURL,
 	)
 
+	for i, node := range data.GraphView.Nodes {
+		data.GraphView.Nodes[i].Weight = effective[node.ID]
+	}
 	data.GraphSearch = newUnitNavigationSearchView(
 		"learn-graph-search-results",
 		"Find a unit in this graph",

@@ -186,13 +186,7 @@ func newHomeLearningRecommendations(
 ) []homeLearningPathRecommendation {
 	recommendations := make([]homeLearningPathRecommendation, 0, len(paths))
 	for _, path := range paths {
-		targetIDs := make([]int64, 0, len(path.Units))
-		targets := make(map[int64]float64, len(path.Units))
-		for _, unit := range path.Units {
-			targets[unit.ID] = path.TargetWeight(unit.ID)
-			targetIDs = append(targetIDs, unit.ID)
-		}
-		nextUnits, pendingCount := learning.WeightedPathSteps(learning.CurriculumPathSubgraph(graph, targetIDs), targets, completedUnitIDs)
+		nextUnits, pendingCount := path.NextSteps(graph, completedUnitIDs)
 		if pendingCount == 0 || len(nextUnits) == 0 {
 			continue
 		}

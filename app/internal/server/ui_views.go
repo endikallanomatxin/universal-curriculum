@@ -9,6 +9,7 @@ import (
 )
 
 type curriculumGraphNodeView struct {
+	Weight float64
 	graphview.CurriculumGraphNode
 	NavigateURL        string
 	ContentURL         string

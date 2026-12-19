@@ -71,7 +71,7 @@
              hx-push-url="true"
              data-panel-close-query-link="content"
              {{ if .IsCurrent }}aria-current="page"{{ end }}>
-            <span class="curriculum-graph__name">{{ .Name }}</span>
+            <span class="curriculum-graph__name">{{ .Name }}{{ with .Weight }} <small title="Effective goal weight">· {{ printf "%.3g" . }}</small>{{ end }}</span>
           </a>
           <a class="curriculum-graph__content"
              href="{{ .ContentURL }}"

@@ -130,7 +130,12 @@ func TestWeightedSharedPrerequisiteChoosesBestRouteAfterExtension(t *testing.T) 
 		Units:        []curriculumgraph.Unit{{ID: 1}, {ID: 2, Name: "Near"}, {ID: 3, Name: "Far"}, {ID: 4}},
 		Dependencies: []curriculumgraph.UnitDependency{{UnitID: 2, PrerequisiteID: 1}, {UnitID: 3, PrerequisiteID: 2}},
 	}
-	steps, _ := WeightedPathSteps(graph, map[int64]float64{2: 0.9, 3: 0.55, 4: 1}, nil)
+	targets := map[int64]float64{2: 0.9, 3: 0.55, 4: 1}
+	effective := EffectiveWeights(graph, targets)
+	if effective[1] != 0.9 || effective[2] != 0.9 || effective[3] != 0.55 {
+		t.Fatal(effective)
+	}
+	steps, _ := WeightedPathSteps(graph, targets, nil)
 	if len(steps) != 2 || steps[0].ID != 1 || steps[0].Weight != 0.9 || steps[0].TargetName != "Near" || steps[0].Priority != 1.8 {
 		t.Fatal(steps)
 	}

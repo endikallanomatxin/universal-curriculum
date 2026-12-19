@@ -121,3 +121,39 @@ func WeightedPathSteps(path *curriculumgraph.CurriculumGraph, weights map[int64]
 	})
 	return steps, pending
 }
+
+// EffectiveWeights includes every prerequisite in the full path, even when
+// the view displays only a neighborhood or a learner has completed a unit.
+func EffectiveWeights(path *curriculumgraph.CurriculumGraph, targets map[int64]float64) map[int64]float64 {
+	effective := map[int64]float64{}
+	if len(targets) == 0 {
+		return effective
+	}
+	index := curriculumgraph.IndexCurriculumGraph(path)
+	var visit func(int64) float64
+	visit = func(id int64) float64 {
+		if w, ok := effective[id]; ok {
+			return w
+		}
+		w := targets[id]
+		for _, dependent := range index.Dependents(id) {
+			w = max(w, visit(dependent))
+		}
+		effective[id] = w
+		return w
+	}
+	for _, u := range path.Units {
+		visit(u.ID)
+	}
+	return effective
+}
+
+func (path LearningPath) NextSteps(graph *curriculumgraph.CurriculumGraph, completed map[int64]bool) ([]PathStep, int) {
+	ids := make([]int64, 0, len(path.Units))
+	weights := make(map[int64]float64, len(path.Units))
+	for _, u := range path.Units {
+		ids = append(ids, u.ID)
+		weights[u.ID] = path.TargetWeight(u.ID)
+	}
+	return WeightedPathSteps(CurriculumPathSubgraph(graph, ids), weights, completed)
+}
