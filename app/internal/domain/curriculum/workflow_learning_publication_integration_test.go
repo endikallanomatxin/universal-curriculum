@@ -1,8 +1,10 @@
 package curriculum
 
 import (
+	"context"
 	"database/sql"
 	"errors"
+	"math"
 	"testing"
 	"time"
 
@@ -403,20 +405,35 @@ func TestLiveSemanticTargets(t *testing.T) {
 	check := func(w float64) {
 		t.Helper()
 		paths, err := learning.ListLearningPaths(db, user)
-		if err != nil || len(paths) != 1 || len(paths[0].Semantic) != 1 || len(paths[0].Manual) != 1 || paths[0].Weights[id] != w {
+		if err != nil || len(paths) != 1 || len(paths[0].Semantic) != 1 || len(paths[0].Manual) != 1 || math.Abs(paths[0].Weights[id]-w) > 1e-10 {
 			t.Fatalf("expected %v, got %+v %v", w, paths, err)
 		}
 	}
 	check(0.1)
-	if _, err = db.Exec("UPDATE learning_path_goals SET space='test',embedding=ARRAY[1.,0.] WHERE path_id=$1", p.ID); err != nil {
+	e := testEmbedder("local")
+	if _, err = learning.IndexGoal(t.Context(), db, e, 0); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = db.Exec("INSERT INTO unit_embeddings SELECT id,md5(jsonb_build_array(name,content)::text),'test',ARRAY[0.75,sqrt(1-0.75^2)] FROM units WHERE id=$1", id); err != nil {
-		t.Fatal(err)
-	}
-	check(0.25)
-	if _, err = db.Exec("UPDATE learning_path_goals SET threshold=0.75 WHERE path_id=$1", p.ID); err != nil {
+	if _, err = curriculumgraph.IndexUnit(t.Context(), db, testEmbedder("other"), 0); err != nil {
 		t.Fatal(err)
 	}
 	check(0.1)
+	if _, err = curriculumgraph.IndexUnit(t.Context(), db, e, 0); err != nil {
+		t.Fatal(err)
+	}
+	check(0.3)
+	if _, err = db.Exec("UPDATE learning_path_goals SET threshold=0.8 WHERE path_id=$1", p.ID); err != nil {
+		t.Fatal(err)
+	}
+	check(0.1)
+}
+
+type testEmbedder string
+
+func (e testEmbedder) Space() string { return string(e) }
+func (e testEmbedder) Embed(_ context.Context, text string) ([]float64, error) {
+	if text == "Example" {
+		return []float64{2, 0}, nil
+	}
+	return []float64{4, 3}, nil
 }
