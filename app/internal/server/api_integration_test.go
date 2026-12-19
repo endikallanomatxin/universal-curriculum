@@ -166,6 +166,9 @@ func TestExperimentalAPIEndToEnd(t *testing.T) {
 		t.Fatalf("unit detail = %#v", unitDetail)
 	}
 	apiIntegrationRequest(t, application, token.Token, http.MethodPost, "/api/learning-paths", map[string]any{
+		"name": "Incomplete goal", "semantic_goals": []any{map[string]any{"description": "Learn API design", "threshold": 0}},
+	}, http.StatusBadRequest)
+	apiIntegrationRequest(t, application, token.Token, http.MethodPost, "/api/learning-paths", map[string]any{
 		"name": "API path", "target_unit_ids": []int64{unit.ID},
 	}, http.StatusCreated)
 	progressResponse := apiIntegrationRequest(t, application, token.Token, http.MethodPut,
