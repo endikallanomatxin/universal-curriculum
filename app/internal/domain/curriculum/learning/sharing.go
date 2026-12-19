@@ -205,7 +205,7 @@ func ListInvitationTargets(database *sql.DB, token string) ([]curriculumgraph.Un
 	rows, err := database.Query(`
 		SELECT target.unit_id, COALESCE(unit.name, creation.name), unit.id IS NULL
 		FROM learning_path_invitations invitation
-		JOIN learning_path_units target ON target.path_id = invitation.path_id
+		JOIN learning_targets target ON target.path_id = invitation.path_id
 		JOIN curriculum_unit_creations creation ON creation.change_id = target.unit_id
 		LEFT JOIN units unit ON unit.id = target.unit_id
 		WHERE invitation.token = $1 AND invitation.expires_at > clock_timestamp()
@@ -356,8 +356,8 @@ func CopyLearningPath(database *sql.DB, userID, sourceID int64, token string) (*
 		return nil, err
 	}
 	result, err := tx.Exec(`
-		INSERT INTO learning_path_units (path_id, unit_id)
-		SELECT $1, selected.unit_id FROM learning_path_units selected
+		INSERT INTO learning_path_units (path_id, unit_id,weight)
+		SELECT $1, selected.unit_id,selected.weight FROM learning_targets selected
 		JOIN units unit ON unit.id = selected.unit_id
 		WHERE selected.path_id = $2
 	`, path.ID, sourceID)

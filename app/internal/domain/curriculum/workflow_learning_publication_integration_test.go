@@ -392,3 +392,31 @@ func TestBulkProgress(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestLiveSemanticTargets(t *testing.T) {
+	db := testutil.OpenPostgresDatabase(t, "live_goals")
+	user, id := publishIntegrationUnit(t, db)
+	p, err := learning.CreatePathWithGoals(db, user, "Live", nil, learning.Goals{Manual: []learning.WeightedTarget{{UnitID: id, Weight: 0.1}}, Semantic: []learning.SemanticGoal{{Description: "Example", Threshold: 0.5, Gain: 0.5}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := func(w float64) {
+		t.Helper()
+		paths, err := learning.ListLearningPaths(db, user)
+		if err != nil || len(paths) != 1 || len(paths[0].Semantic) != 1 || len(paths[0].Manual) != 1 || paths[0].Weights[id] != w {
+			t.Fatalf("expected %v, got %+v %v", w, paths, err)
+		}
+	}
+	check(0.1)
+	if _, err = db.Exec("UPDATE learning_path_goals SET space='test',embedding=ARRAY[1.,0.] WHERE path_id=$1", p.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.Exec("INSERT INTO unit_embeddings SELECT id,md5(jsonb_build_array(name,content)::text),'test',ARRAY[0.75,sqrt(1-0.75^2)] FROM units WHERE id=$1", id); err != nil {
+		t.Fatal(err)
+	}
+	check(0.25)
+	if _, err = db.Exec("UPDATE learning_path_goals SET threshold=0.75 WHERE path_id=$1", p.ID); err != nil {
+		t.Fatal(err)
+	}
+	check(0.1)
+}

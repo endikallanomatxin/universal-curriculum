@@ -24,12 +24,12 @@ func LearningRecommendations(database *sql.DB, userID int64) ([]LearningRecommen
 	recommendations := make([]LearningRecommendation, 0, len(paths))
 	for _, path := range paths {
 		targetIDs := make([]int64, 0, len(path.Units))
-		targets := make(map[int64]bool, len(path.Units))
+		targets := make(map[int64]float64, len(path.Units))
 		for _, unit := range path.Units {
-			targets[unit.ID] = true
+			targets[unit.ID] = path.TargetWeight(unit.ID)
 			targetIDs = append(targetIDs, unit.ID)
 		}
-		available, pending := PrioritizedLearningPathUnits(CurriculumPathSubgraph(graph, targetIDs), targets, completed)
+		available, pending := WeightedPathSteps(CurriculumPathSubgraph(graph, targetIDs), targets, completed)
 		if pending == 0 || len(available) == 0 {
 			continue
 		}

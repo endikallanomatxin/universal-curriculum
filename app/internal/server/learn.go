@@ -273,7 +273,17 @@ func (server *Server) learn(writer http.ResponseWriter, request *http.Request) {
 	layoutHints := curriculumLayoutHints(request)
 	if focusID == nil && !data.FullPath && !data.TargetsOnly {
 		data.Frontier = true
-		frontier := graphview.LearningFrontier(visibleGraph, data.CompletedUnitIDs, data.TargetUnitIDs)
+		weights := map[int64]float64{}
+		if data.CombinePaths {
+			for _, path := range data.Paths {
+				for id, w := range path.Weights {
+					weights[id] = max(weights[id], w)
+				}
+			}
+		} else if data.SelectedPath != nil {
+			weights = data.SelectedPath.Weights
+		}
+		frontier := graphview.LearningFrontier(visibleGraph, data.CompletedUnitIDs, weights)
 		visibleGraph, boundaries = frontier.Graph, frontier.Boundaries
 		data.AvailableCount, data.ShownAvailableCount, data.PendingCount = frontier.Available, frontier.Shown, frontier.Pending
 		if len(data.TargetUnitIDs) > 0 {

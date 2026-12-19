@@ -7,6 +7,8 @@ import (
 )
 
 type LearningPath struct {
+	Goals
+	Weights       map[int64]float64
 	ID            int64
 	UserID        int64
 	Name          string

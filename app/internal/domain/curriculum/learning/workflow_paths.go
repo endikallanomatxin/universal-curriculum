@@ -19,7 +19,16 @@ var (
 const MaximumLearningPathNameLength = 200
 
 func CreateLearningPath(database *sql.DB, userID int64, name string, unitIDs []int64) (*LearningPath, error) {
-	path, unitIDs, err := validatedLearningPath(userID, 0, name, unitIDs)
+	return CreatePathWithGoals(database, userID, name, unitIDs, Goals{})
+}
+
+func CreatePathWithGoals(database *sql.DB, userID int64, name string, unitIDs []int64, goals Goals) (*LearningPath, error) {
+	unitIDs, weights, err := goals.validate(unitIDs)
+	if err != nil {
+		return nil, err
+	}
+
+	path, unitIDs, err := validatedLearningPath(userID, 0, name, unitIDs, len(goals.Semantic) > 0)
 	if err != nil {
 		return nil, err
 	}
@@ -37,7 +46,7 @@ func CreateLearningPath(database *sql.DB, userID int64, name string, unitIDs []i
 	if err := InsertLearningPath(tx, path); err != nil {
 		return nil, err
 	}
-	if err := ReplaceLearningPathUnits(tx, path.ID, unitIDs); err != nil {
+	if err := replaceGoals(tx, path.ID, unitIDs, weights, goals.Semantic); err != nil {
 		return nil, err
 	}
 	if err := tx.Commit(); err != nil {
@@ -47,7 +56,16 @@ func CreateLearningPath(database *sql.DB, userID int64, name string, unitIDs []i
 }
 
 func UpdateLearningPath(database *sql.DB, userID, pathID int64, name string, unitIDs []int64, revisions ...int64) error {
-	path, unitIDs, err := validatedLearningPath(userID, pathID, name, unitIDs)
+	return UpdatePathWithGoals(database, userID, pathID, name, unitIDs, Goals{}, revisions...)
+}
+
+func UpdatePathWithGoals(database *sql.DB, userID, pathID int64, name string, unitIDs []int64, goals Goals, revisions ...int64) error {
+	unitIDs, weights, err := goals.validate(unitIDs)
+	if err != nil {
+		return err
+	}
+
+	path, unitIDs, err := validatedLearningPath(userID, pathID, name, unitIDs, len(goals.Semantic) > 0)
 	if err != nil {
 		return err
 	}
@@ -85,7 +103,7 @@ func UpdateLearningPath(database *sql.DB, userID, pathID int64, name string, uni
 	if _, err := tx.Exec(`UPDATE learning_paths SET name = $2, updated_at = NOW(), revision = revision + 1 WHERE id = $1`, pathID, path.Name); err != nil {
 		return fmt.Errorf("update learning path: %w", err)
 	}
-	if err := ReplaceLearningPathUnits(tx, path.ID, unitIDs); err != nil {
+	if err := replaceGoals(tx, path.ID, unitIDs, weights, goals.Semantic); err != nil {
 		return err
 	}
 	if err := tx.Commit(); err != nil {
@@ -97,7 +115,7 @@ func UpdateLearningPath(database *sql.DB, userID, pathID int64, name string, uni
 func validatedLearningPath(
 	userID, pathID int64,
 	name string,
-	unitIDs []int64,
+	unitIDs []int64, hasSemantic bool,
 ) (*LearningPath, []int64, error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
@@ -115,7 +133,7 @@ func validatedLearningPath(
 		seen[unitID] = true
 		validated = append(validated, unitID)
 	}
-	if len(validated) == 0 {
+	if len(validated) == 0 && !hasSemantic {
 		return nil, nil, ErrLearningPathUnitsRequired
 	}
 	return &LearningPath{ID: pathID, UserID: userID, Name: name}, validated, nil

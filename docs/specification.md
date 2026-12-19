@@ -149,7 +149,15 @@ Anyone can, without an account:
 
 ### 5.2 Guidance
 
-Students choose one or more target units. The platform:
+Students choose manual targets and can describe semantic goals. A manual
+target defaults to weight 1. Zero removes its contribution. A semantic goal
+selects current published units with cosine similarity above its threshold
+and linearly scales the interval from threshold to 1 into 0 to gain. Thresholds
+range from 0 inclusive to 1 exclusive. Gains and weights range from 0 to 1.
+The greatest contribution wins. Semantic matches refresh as indexing progresses.
+Only editors can read goal descriptions. Copies freeze current published
+matches and weights as independent manual targets.
+ The platform:
 
 1. finds every required dependency;
 2. excludes units the student has already completed from the suggested path;
@@ -159,8 +167,9 @@ Students choose one or more target units. The platform:
 
 When several paths are valid, the system presents the alternatives rather than
 inventing a mandatory sequence. For paths with selected targets, suggested next
-steps prioritize the longest remaining chain toward a target, measured in
-pending units. Immediate unlocks break ties.
+steps maximize the product of target weight and pending chain length across
+all routes. Prerequisites inherit the greatest outstanding target weight
+without attenuation. Immediate unlocks break ties.
 
 Students can inspect each personal learning path separately or combine all of
 their paths into one graph of targets and required prerequisites. They can
@@ -322,8 +331,8 @@ These choices are valid, but the publishing interface warns the author before
 continuing so they are not made accidentally.
 
 Recognitions also keep personal learning goals aligned with the evolving
-curriculum. When a proposal is accepted, every learning-path target matching a
-recognition source adds all targets of that recognition. The source remains a
+curriculum. When a proposal is accepted, every manual learning-path target matching a
+recognition source adds all targets of that recognition at the greatest applicable manual weight. The source remains a
 target while it remains in the resulting curriculum, and is removed from the
 path only when the proposal also removes that unit. A path need only contain
 one source of a many-source recognition for its targets to be added; unlike
