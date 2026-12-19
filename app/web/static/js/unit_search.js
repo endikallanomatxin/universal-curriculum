@@ -5,10 +5,47 @@
     return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase();
   }
 
+  async function publishedMatches(query, signal) {
+    const params = new URLSearchParams({ query, limit: "100" });
+    const response = await fetch("/api/units?" + params, { signal, credentials: "omit" });
+    if (!response.ok) throw new Error("Search unavailable");
+    return (await response.json()).units;
+  }
+
+  document.addEventListener("click", async function (event) {
+    const button = event.target.closest("[data-related-units]");
+    if (!button) return;
+    const field = button.form.elements.namedItem("name");
+    const query = field.value.trim();
+    if (!query) return field.focus();
+    const results = button.form.querySelector("[data-related-results]");
+    results.textContent = "Searching…";
+    button.disabled = true;
+    try {
+      const units = await publishedMatches(query);
+      results.textContent = units.length ? "Review possible duplicates or prerequisites" : "No published matches.";
+      for (const unit of units.slice(0, 8)) {
+        const link = document.createElement("a");
+        link.href = "/learn?path=all&unit=" + unit.id + "&content=" + unit.id;
+        link.target = "_blank";
+        link.rel = "noopener";
+        link.textContent = unit.name + " ↗";
+        results.append(document.createElement("br"), link);
+      }
+    } catch {
+      results.textContent = "Search unavailable. Try again.";
+    } finally {
+      button.disabled = false;
+      if (field.value.trim() !== query) results.replaceChildren();
+    }
+  });
+
   function initializeSearch(input, results, available = () => true) {
     let options;
     let matches = [];
     let active = -1;
+    let ranks = new Map();
+    let timer, pending;
     input.setAttribute("role", "combobox");
     input.setAttribute("aria-autocomplete", "list");
     results.setAttribute("role", "listbox");
@@ -36,6 +73,7 @@
     }
 
     function filter() {
+      if (!input.value.trim()) ranks.clear();
       highlight(-1);
       const query = normalized(input.value.trim());
       matches = [];
@@ -49,10 +87,15 @@
         });
       }
       options.forEach(function ({ option, name }) {
-        const hidden = !available(option) || !name.includes(query);
+        const hidden = !available(option) || (!name.includes(query) && !ranks.has(option.dataset.unitId));
         if (option.hidden !== hidden) option.hidden = hidden;
         if (!hidden) matches.push(option);
       });
+      if (input.hasAttribute("data-hybrid-search")) {
+        const rank = option => ranks.get(option.dataset.unitId) ?? Infinity;
+        matches.sort((a, b) => rank(a) - rank(b));
+        for (const option of matches) results.append(option);
+      }
       const empty = results.querySelector("[data-unit-picker-empty], [data-graph-search-empty]");
       if (empty) empty.hidden = matches.length > 0;
       results.scrollTop = 0;
@@ -61,7 +104,25 @@
     }
 
     input.addEventListener("focus", filter);
-    input.addEventListener("input", filter);
+    input.addEventListener("input", function () {
+      ranks.clear();
+      filter();
+      if (!input.hasAttribute("data-hybrid-search")) return;
+      clearTimeout(timer);
+      pending?.abort();
+      const query = input.value.trim();
+      if (query.length < 3 || query.length > 200) return;
+      pending = new AbortController();
+      const signal = pending.signal;
+      timer = setTimeout(async () => {
+        try {
+          const units = await publishedMatches(query, signal);
+          if (signal.aborted || input.value.trim() !== query) return;
+          ranks = new Map(units.map((unit, i) => [String(unit.id), i]));
+          if (!results.hidden && active < 0) filter();
+        } catch { /* Local matches remain available. */ }
+      }, 400);
+    });
     input.addEventListener("click", function () {
       if (results.hidden) filter();
     });

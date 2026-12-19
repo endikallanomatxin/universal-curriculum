@@ -358,6 +358,7 @@ func (server *Server) learn(writer http.ResponseWriter, request *http.Request) {
 		data.NavigableUnits,
 		navigateURL,
 	)
+	data.GraphSearch.Hybrid = data.EmbeddingsEnabled
 	server.render(writer, "learn.html", data)
 }
 

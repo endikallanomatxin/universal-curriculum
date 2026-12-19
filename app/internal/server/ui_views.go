@@ -51,11 +51,13 @@ type curriculumGraphView struct {
 }
 
 type unitNavigationOptionView struct {
+	ID   int64
 	Name string
 	URL  string
 }
 
 type unitNavigationSearchView struct {
+	Hybrid      bool
 	ID          string
 	Label       string
 	Placeholder string
@@ -132,7 +134,7 @@ func newUnitNavigationSearchView(
 		Options: make([]unitNavigationOptionView, 0, len(units)),
 	}
 	for _, unit := range units {
-		view.Options = append(view.Options, unitNavigationOptionView{Name: unit.Name, URL: unitURL(unit.ID)})
+		view.Options = append(view.Options, unitNavigationOptionView{ID: unit.ID, Name: unit.Name, URL: unitURL(unit.ID)})
 	}
 	return view
 }
