@@ -10,6 +10,7 @@ import (
 )
 
 type apiUnitSummary struct {
+	Weight     float64  `json:"weight,omitempty"`
 	Similarity *float64 `json:"similarity,omitempty"`
 	ID         int64    `json:"id"`
 	Name       string   `json:"name"`

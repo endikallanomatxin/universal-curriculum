@@ -741,6 +741,7 @@ components:
         id: {type: integer, format: int64}
         name: {type: string, minLength: 1, maxLength: 200}
         retired: {type: boolean}
+        weight: {type: number, minimum: 0, maximum: 1, description: Resolved importance for a path target.}
         similarity: {type: number, description: Cosine similarity when indexed search is available.}
     Unit:
       allOf:
@@ -785,11 +786,37 @@ components:
         dependencies:
           type: array
           items: {$ref: '#/components/schemas/Dependency'}
+    ManualTarget:
+      type: object
+      additionalProperties: false
+      required: [unit_id, weight]
+      properties:
+        unit_id: {type: integer, format: int64, minimum: 1}
+        weight: {type: number, minimum: 0, maximum: 1}
+    SemanticGoal:
+      type: object
+      additionalProperties: false
+      required: [description, threshold, gain]
+      properties:
+        description: {type: string, minLength: 1, maxLength: 2000}
+        threshold: {type: number, minimum: 0, exclusiveMaximum: 1}
+        gain: {type: number, minimum: 0, maximum: 1}
     LearningPathInput:
       type: object
       additionalProperties: false
-      required: [name, target_unit_ids]
+      required: [name]
+      description: Replace all goals. Legacy IDs have weight one. Semantic descriptions are sent to the configured provider for asynchronous indexing.
+      anyOf:
+        - required: [target_unit_ids]
+        - required: [manual_targets]
+        - required: [semantic_goals]
       properties:
+        manual_targets:
+          type: array
+          items: {$ref: '#/components/schemas/ManualTarget'}
+        semantic_goals:
+          type: array
+          items: {$ref: '#/components/schemas/SemanticGoal'}
         revision: {type: integer, format: int64, minimum: 1, description: Revision for collaborative updates.}
         name: {type: string, minLength: 1, maxLength: 200}
         target_unit_ids:
@@ -801,6 +828,12 @@ components:
       type: object
       required: [id, name, target_units, created_at, updated_at, revision, collaborative, can_edit, following]
       properties:
+        manual_targets:
+          type: array
+          items: {$ref: '#/components/schemas/ManualTarget'}
+        semantic_goals:
+          type: array
+          items: {$ref: '#/components/schemas/SemanticGoal'}
         id: {type: integer, format: int64}
         name: {type: string, minLength: 1, maxLength: 200}
         target_units:

@@ -21,6 +21,7 @@ type toolOutput[T any] struct {
 }
 
 type unitSummary struct {
+	Weight     float64  `json:"weight,omitempty"`
 	Similarity *float64 `json:"similarity,omitempty"`
 	ID         int64    `json:"id"`
 	Name       string   `json:"name"`
@@ -92,6 +93,9 @@ func unitRepresentation(model curriculumgraph.Unit, dependencies []curriculumgra
 }
 
 type learningPath struct {
+	Manual   []learning.WeightedTarget `json:"manual_targets,omitempty"`
+	Semantic []learning.SemanticGoal   `json:"semantic_goals,omitempty"`
+
 	ID            int64         `json:"id"`
 	Name          string        `json:"name"`
 	TargetUnits   []unitSummary `json:"target_units"`
@@ -201,13 +205,15 @@ func curriculumRepresentation(graph *curriculumgraph.CurriculumGraph, proposalID
 }
 
 func newLearningPath(model learning.LearningPath) learningPath {
-	result := learningPath{
+	result := learningPath{Manual: model.Manual, Semantic: model.Semantic,
 		ID: model.ID, Name: model.Name, TargetUnits: make([]unitSummary, 0, len(model.Units)),
 		CreatedAt: model.CreatedAt.UTC().Format(time.RFC3339), UpdatedAt: model.UpdatedAt.UTC().Format(time.RFC3339),
 		Revision: model.Revision, Collaborative: model.Collaborative, CanEdit: model.CanEdit, Following: model.Following,
 	}
 	for _, target := range model.Units {
-		result.TargetUnits = append(result.TargetUnits, newUnitSummary(target))
+		item := newUnitSummary(target)
+		item.Weight = model.TargetWeight(target.ID)
+		result.TargetUnits = append(result.TargetUnits, item)
 	}
 	return result
 }

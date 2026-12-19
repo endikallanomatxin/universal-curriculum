@@ -96,9 +96,10 @@ func TestMCPAgentWorkflowWithPostgreSQL(t *testing.T) {
 		t.Fatalf("unit resource detail = %#v", advancedDocument)
 	}
 	pathResult := callIntegrationTool[learningPath](t, learnerSession, "create_learning_path", map[string]any{
-		"name": "Agent path", "target_unit_ids": []int64{advanced.ID},
+		"name": "Agent path", "manual_targets": []any{map[string]any{"unit_id": advanced.ID, "weight": 0.7}},
+		"semantic_goals": []any{map[string]any{"description": "Learn foundations", "threshold": 0.5, "gain": 0.6}},
 	})
-	if !pathResult.OK || pathResult.Data == nil {
+	if !pathResult.OK || pathResult.Data == nil || len(pathResult.Data.Semantic) != 1 || len(pathResult.Data.TargetUnits) != 1 || pathResult.Data.TargetUnits[0].Weight != 0.7 {
 		t.Fatalf("create path result = %#v", pathResult)
 	}
 	recommendations := callIntegrationTool[recommendationsOutput](t, learnerSession, "get_recommendations", map[string]any{})
