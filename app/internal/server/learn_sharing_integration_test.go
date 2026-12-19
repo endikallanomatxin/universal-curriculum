@@ -1,13 +1,17 @@
 package server
 
 import (
+	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
+	"universal-curriculum/internal/domain/curriculum/graph"
 
 	"universal-curriculum/internal/domain/curriculum/learning"
 	"universal-curriculum/internal/platform/identity"
@@ -257,5 +261,64 @@ func TestLearningPathSharingKeepsCopyAndCollaborationSeparate(t *testing.T) {
 	saved := request(http.MethodGet, copied.Header().Get("Location"), reader.ID, nil, http.StatusOK)
 	if !strings.Contains(saved.Body.String(), "Shared study goals") {
 		t.Fatal("the reader's copy changed with the original")
+	}
+}
+
+type previewProvider struct{}
+
+func (previewProvider) Space() string { return "preview" }
+func (previewProvider) Embed(_ context.Context, text string) ([]float64, error) {
+	if text == "my private description" {
+		return []float64{1, 0}, nil
+	}
+	return []float64{4, 3}, nil
+}
+
+func TestSemanticGoalPreviewAndSharing(t *testing.T) {
+	db := openAPIIntegrationDatabase(t)
+	owner, unit := createCurriculumModificationFixture(t, db)
+	provider := previewProvider{}
+	server := New(Config{AppBaseURL: "https://example.test", Embedder: provider}, db, loadCurriculumModificationIntegrationTemplates(t), nil)
+	if _, err := graph.IndexUnit(t.Context(), db, provider, 0); err != nil {
+		t.Fatal(err)
+	}
+	form := url.Values{"csrf_token": {"test-token"}, "description": {"my private description"}, "threshold": {"0.5"}, "gain": {"0.5"}, "name": {"Preview"}}
+	post := func(path string, code int) *httptest.ResponseRecorder {
+		t.Helper()
+		r := httptest.NewRequest(http.MethodPost, path, strings.NewReader(form.Encode()))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		w := httptest.NewRecorder()
+		server.Handler.ServeHTTP(w, WithSession(r, owner.ID, "test-token"))
+		if w.Code != code {
+			t.Fatalf("%s: %d %s", path, w.Code, w.Body.String())
+		}
+		return w
+	}
+	response := post("/learn/goals/preview", http.StatusOK)
+	var scores map[int64]float64
+	if err := json.Unmarshal(response.Body.Bytes(), &scores); err != nil || scores[unit.ID] != 0.8 {
+		t.Fatal(scores, err)
+	}
+	form.Set("threshold", "1")
+	post("/learn/paths", http.StatusBadRequest)
+	form.Set("threshold", "0.5")
+	post("/learn/paths", http.StatusSeeOther)
+	if _, err := learning.IndexGoal(t.Context(), db, provider, 0); err != nil {
+		t.Fatal(err)
+	}
+	paths, err := learning.ListLearningPaths(db, owner.ID)
+	if err != nil || len(paths) != 1 || len(paths[0].Semantic) != 1 || math.Abs(paths[0].Weights[unit.ID]-0.3) > 1e-10 {
+		t.Fatal(paths, err)
+	}
+	if err = learning.SetLearningPathLink(db, owner.ID, paths[0].ID, true); err != nil {
+		t.Fatal(err)
+	}
+	settings, err := learning.GetPathSharing(db, owner.ID, paths[0].ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	shared, err := learning.GetSharedLearningPath(db, settings.Token)
+	if err != nil || shared == nil || len(shared.Semantic) != 0 || shared.Weights[unit.ID] != paths[0].Weights[unit.ID] {
+		t.Fatal(shared, err)
 	}
 }

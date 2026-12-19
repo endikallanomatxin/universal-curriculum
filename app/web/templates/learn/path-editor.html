@@ -58,6 +58,10 @@
                 <div data-goals>{{ with .EditingPath }}{{ range .Semantic }}{{ template "semantic-goal" . }}{{ end }}{{ end }}</div>
                 <template data-goal-template>{{ template "semantic-goal" false }}</template>
                 <button type="button" class="secondary-button" data-add-goal>Add semantic goal</button>
+                {{ if .EmbeddingsEnabled }}
+                  <button type="button" class="secondary-button" data-preview-goals>Preview target weights</button>
+                  <div data-goal-preview role="status"></div>
+                {{ end }}
                 {{ with .EditingPath }}{{ if .Semantic }}
                 <details><summary>Last resolved targets ({{ len .Units }})</summary>
                   <ul>{{ range .Units }}<li>{{ .Name }} · {{ printf "%.4g" (index $.EditingPath.Weights .ID) }}</li>{{ end }}</ul>
@@ -154,6 +158,7 @@
     <label>Threshold <input type="number" min="0" max="0.9999999999999999" step="any" name="threshold" required value="{{ with . }}{{ .Threshold }}{{ else }}0.5{{ end }}"></label>
     <label>Gain <input type="number" min="0" max="1" step="any" name="gain" required value="{{ with . }}{{ .Gain }}{{ else }}1{{ end }}"></label>
   </div>
+  <input type="range" min="0" max="0.999" step="0.001" aria-label="Adjust threshold" data-threshold-slider value="{{ with . }}{{ .Threshold }}{{ else }}0.5{{ end }}">
   <button type="button" class="button button--text button--compact button--destructive" data-remove-goal>Remove goal</button>
 </fieldset>
 {{- end }}

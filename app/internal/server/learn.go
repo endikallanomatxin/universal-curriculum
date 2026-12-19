@@ -1,6 +1,7 @@
 package server
 
 import (
+	"encoding/json"
 	"errors"
 	"log"
 	"net/http"
@@ -671,4 +672,29 @@ func curriculumLayoutHints(request *http.Request) graphview.CurriculumGraphLayou
 		}
 	}
 	return hints
+}
+
+func (server *Server) previewLearningGoal(w http.ResponseWriter, r *http.Request) {
+	if !server.parseLearningPathMutation(w, r) {
+		return
+	}
+	text := strings.TrimSpace(r.PostForm.Get("description"))
+	if text == "" || len([]rune(text)) > 2000 {
+		http.Error(w, "Enter a description of 1–2000 characters.", http.StatusBadRequest)
+		return
+	}
+	if server.Config.Embedder == nil {
+		http.Error(w, "Indexing is offline.", http.StatusServiceUnavailable)
+		return
+	}
+	scores, err := curriculumgraph.GoalSimilarities(r.Context(), server.Database, server.Config.Embedder, text)
+	if err != nil {
+		http.Error(w, "Preview unavailable.", http.StatusServiceUnavailable)
+		return
+	}
+	w.Header().Set("Cache-Control", "private, no-store")
+	w.Header().Set("Content-Type", "application/json")
+	if err := json.NewEncoder(w).Encode(scores); err != nil {
+		log.Printf("encode goal preview: %v", err)
+	}
 }

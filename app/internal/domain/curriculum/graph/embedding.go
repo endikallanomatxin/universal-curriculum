@@ -109,3 +109,28 @@ func SearchPublished(ctx context.Context, db *sql.DB, e Embedder, query string, 
 	}
 	return units, total, rows.Err()
 }
+
+// GoalSimilarities returns all indexed candidates without the search cutoff
+// or pagination. The editor can adjust threshold and gain without another call.
+func GoalSimilarities(ctx context.Context, db *sql.DB, e Embedder, text string) (map[int64]float64, error) {
+	v, err := NormalizeText(ctx, e, text)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := db.QueryContext(ctx, `SELECT id,embedding_similarity(embedding,$1)
+ FROM published_embeddings WHERE space=$2 AND cardinality(embedding)=$3`, pq.Array(v), e.Space(), len(v))
+	if err != nil {
+		return nil, fmt.Errorf("preview semantic matches: %w", err)
+	}
+	defer rows.Close()
+	scores := map[int64]float64{}
+	for rows.Next() {
+		var id int64
+		var score float64
+		if err := rows.Scan(&id, &score); err != nil {
+			return nil, err
+		}
+		scores[id] = score
+	}
+	return scores, rows.Err()
+}

@@ -120,6 +120,7 @@ func (server *Server) routes() http.Handler {
 	mux.HandleFunc("GET /learn/invite", server.learningPathInvitation)
 	mux.Handle("POST /learn/invite", requireUser(http.HandlerFunc(server.learningPathInvitation)))
 	mux.Handle("POST /learn/paths", requireUser(http.HandlerFunc(server.createLearningPath)))
+	mux.Handle("POST /learn/goals/preview", requireUser(http.HandlerFunc(server.previewLearningGoal)))
 	mux.Handle("POST /learn/paths/{id}", requireUser(http.HandlerFunc(server.updateLearningPath)))
 	mux.Handle("POST /learn/paths/follow", requireUser(http.HandlerFunc(server.followLearningPath)))
 	mux.Handle("POST /learn/paths/{id}/unfollow", requireUser(http.HandlerFunc(server.unfollowLearningPath)))

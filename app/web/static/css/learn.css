@@ -453,3 +453,8 @@ a.learning-path-card {
   width: 5rem;
   flex: none;
 }
+[data-goal-preview] ol {
+  max-height: 15rem;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
