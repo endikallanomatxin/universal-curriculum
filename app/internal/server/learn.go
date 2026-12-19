@@ -14,6 +14,7 @@ import (
 )
 
 type learnPageData struct {
+	EmbeddingsEnabled bool
 	userPageData
 	Graph                *graphview.CurriculumGraphLayout
 	GraphView            curriculumGraphView
@@ -77,7 +78,7 @@ func (server *Server) learn(writer http.ResponseWriter, request *http.Request) {
 		http.Error(writer, "Unable to load curriculum", http.StatusInternalServerError)
 		return
 	}
-	data := learnPageData{
+	data := learnPageData{EmbeddingsEnabled: server.Config.Embedder != nil,
 		userPageData: page,
 		AllUnits:     published.Units,
 	}
@@ -484,9 +485,14 @@ func (server *Server) createLearningPath(writer http.ResponseWriter, request *ht
 		return
 	}
 	userID, _ := SessionUserID(request)
-	path, err := learning.CreateLearningPath(
+	goals, err := parsePathGoals(request.PostForm)
+	if err != nil {
+		http.Error(writer, learningPathError(err), http.StatusBadRequest)
+		return
+	}
+	path, err := learning.CreatePathWithGoals(
 		server.Database, userID, request.FormValue("name"),
-		parseLearningPathUnitIDs(request.Form["unit_ids"]),
+		nil, goals,
 	)
 	if err != nil {
 		http.Error(writer, learningPathError(err), http.StatusBadRequest)
@@ -514,10 +520,13 @@ func (server *Server) updateLearningPath(writer http.ResponseWriter, request *ht
 		}
 		revisions = append(revisions, revision)
 	}
-	err = learning.UpdateLearningPath(
-		server.Database, userID, pathID, request.FormValue("name"),
-		parseLearningPathUnitIDs(request.Form["unit_ids"]), revisions...,
-	)
+	goals, err := parsePathGoals(request.PostForm)
+	if err == nil {
+		err = learning.UpdatePathWithGoals(
+			server.Database, userID, pathID, request.FormValue("name"),
+			nil, goals, revisions...,
+		)
+	}
 	if err != nil {
 		if request.Header.Get("HX-Request") == "true" {
 			status := learningPathSaveStatusView{Error: learningPathError(err)}
@@ -595,7 +604,40 @@ func parseLearningPathUnitIDs(values []string) []int64 {
 	return ids
 }
 
+func parsePathGoals(form url.Values) (learning.Goals, error) {
+	var goals learning.Goals
+	for _, id := range parseLearningPathUnitIDs(form["unit_ids"]) {
+		weight := 1.0
+		key := "weight_" + strconv.FormatInt(id, 10)
+		if form.Has(key) {
+			var err error
+			weight, err = strconv.ParseFloat(form.Get(key), 64)
+			if err != nil {
+				return goals, learning.ErrInvalidGoals
+			}
+		}
+		goals.Manual = append(goals.Manual, learning.WeightedTarget{UnitID: id, Weight: weight})
+	}
+	texts := form["description"]
+	if len(texts) != len(form["threshold"]) || len(texts) != len(form["gain"]) {
+		return goals, learning.ErrInvalidGoals
+	}
+	for i, text := range texts {
+		threshold, err := strconv.ParseFloat(form["threshold"][i], 64)
+		gain, gainErr := strconv.ParseFloat(form["gain"][i], 64)
+		if err != nil || gainErr != nil {
+			return goals, learning.ErrInvalidGoals
+		}
+		goals.Semantic = append(goals.Semantic, learning.SemanticGoal{Description: text, Threshold: threshold, Gain: gain})
+	}
+	return goals, nil
+}
+
 func learningPathError(err error) string {
+	if errors.Is(err, learning.ErrInvalidGoals) {
+		return "Check the weights, thresholds and goal descriptions. Each description must be unique."
+	}
+
 	if errors.Is(err, learning.ErrLearningPathConflict) {
 		return "This path has changed. Reopen the editor to review the latest targets before saving."
 	}
@@ -605,7 +647,7 @@ func learningPathError(err error) string {
 	case curriculum.DomainErrorLearningPathNameTooLong:
 		return "A learning path name cannot exceed 200 characters."
 	case curriculum.DomainErrorLearningPathUnitsRequired:
-		return "Select at least one target unit."
+		return "Select a target unit or add a semantic goal."
 	case curriculum.DomainErrorUnitNotFound:
 		return "A selected unit no longer exists."
 	case curriculum.DomainErrorLearningPathNotFound:

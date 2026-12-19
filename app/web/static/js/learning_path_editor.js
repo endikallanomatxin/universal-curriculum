@@ -18,7 +18,7 @@
 
   function markDirty(event) {
     const form = event.target.closest("[data-learning-path-form]");
-    if (!form || (event.type === "input" && event.target.name !== "name")) return;
+    if (!form || (event.type === "input" && !event.target.name)) return;
     dirtyForm = form;
     editCount += 1;
     window.addEventListener("beforeunload", warnBeforeUnload);
@@ -26,6 +26,21 @@
 
   document.addEventListener("input", markDirty, true);
   document.addEventListener("unit-picker:change", markDirty, true);
+
+  document.addEventListener("click", function (event) {
+    const form = event.target.closest("[data-learning-path-form]");
+    if (!form) return;
+    if (event.target.closest("[data-add-goal]")) {
+      const row = form.querySelector("[data-goal-template]").content.firstElementChild.cloneNode(true);
+      form.querySelector("[data-goals]").append(row);
+      row.querySelector("textarea").focus();
+    }
+    if (event.target.closest("[data-remove-goal]")) {
+      event.target.closest("fieldset").remove();
+      form.querySelector("[data-add-goal]").focus();
+      form.dispatchEvent(new CustomEvent("unit-picker:change", { bubbles: true }));
+    }
+  });
 
   // The close control starts a panel animation before it sends its request.
   document.addEventListener("click", function (event) {

@@ -121,6 +121,7 @@
     const count = picker.querySelector("[data-unit-picker-count]");
     let selectedIDs = new Set();
     let selectedNames = new Map();
+    const weights = new Map((picker.dataset.unitPickerWeights || "").split(",").map(pair => pair.split(":")));
     let excludedIDs = new Set();
     if (!input || !results || !current) return;
 
@@ -161,7 +162,21 @@
           input.focus();
           notifyChange();
         });
-        row.append(title, remove);
+        row.append(title);
+        if (picker.hasAttribute("data-unit-picker-weights")) {
+          const weight = document.createElement("input");
+          weight.type = "number";
+          weight.min = "0";
+          weight.max = "1";
+          weight.step = "any";
+          weight.name = "weight_" + id;
+          weight.required = true;
+          weight.setAttribute("aria-label", "Weight for " + title.textContent);
+          weight.value = weights.get(id) ?? "1";
+          weight.addEventListener("input", () => weights.set(id, weight.value));
+          row.append(weight);
+        }
+        row.append(remove);
         if (picker.dataset.unitPickerInputName) {
           const hiddenInput = document.createElement("input");
           hiddenInput.type = "hidden";

@@ -35,13 +35,13 @@
                   method="post"
                   data-learning-path-form
                   data-unit-picker
-                  data-unit-picker-selected-ids="{{ with .EditingPath }}{{ range .Units }}{{ .ID }},{{ end }}{{ end }}"
+                  data-unit-picker-selected-ids="{{ with .EditingPath }}{{ range .Manual }}{{ .UnitID }},{{ end }}{{ end }}"
                   data-unit-picker-input-name="unit_ids"
                   data-unit-picker-empty-selection="No target units selected."
-                  data-unit-picker-required-message="Select at least one target unit."
+                  data-unit-picker-weights="{{ with .EditingPath }}{{ range .Manual }}{{ .UnitID }}:{{ .Weight }},{{ end }}{{ end }}"
                   {{ if and .EditingPath .EditingPath.CanEdit }}
                   hx-post="/learn/paths/{{ .EditingPath.ID }}"
-                  hx-trigger="input changed delay:600ms from:#learning-path-name, unit-picker:change"
+                  hx-trigger="input[event.target.name!=''] delay:600ms, unit-picker:change"
                   hx-target="#learning-path-save-status"
                   hx-swap="outerHTML"
                   {{ end }}>
@@ -51,12 +51,23 @@
                 <label for="learning-path-name">Name</label>
                 <input id="learning-path-name" name="name" value="{{ with .EditingPath }}{{ .Name }}{{ end }}" required maxlength="200">
               </div>
-              <div class="editor-form__field">
-              </div>
+              <section class="editor-form__field" aria-labelledby="semantic-heading">
+                <h2 class="editor-form__label" id="semantic-heading">Semantic goals</h2>
+                <p class="editor-form__hint">Descriptions are sent to the configured embedding service. Matches refresh after indexing. Higher thresholds narrow the selection. Gain sets the maximum weight.</p>
+                {{ if not .EmbeddingsEnabled }}<p class="editor-form__hint">Indexing is offline. New descriptions will wait for a provider.</p>{{ end }}
+                <div data-goals>{{ with .EditingPath }}{{ range .Semantic }}{{ template "semantic-goal" . }}{{ end }}{{ end }}</div>
+                <template data-goal-template>{{ template "semantic-goal" false }}</template>
+                <button type="button" class="secondary-button" data-add-goal>Add semantic goal</button>
+                {{ with .EditingPath }}{{ if .Semantic }}
+                <details><summary>Last resolved targets ({{ len .Units }})</summary>
+                  <ul>{{ range .Units }}<li>{{ .Name }} · {{ printf "%.4g" (index $.EditingPath.Weights .ID) }}</li>{{ end }}</ul>
+                </details>
+                {{ end }}{{ end }}
+              </section>
               <div class="learning-path-form__targets">
                 <section class="selection-editor learning-path-targets" aria-labelledby="learning-path-targets-title">
                   <div class="section-heading">
-                    <div><h2 class="editor-form__label" id="learning-path-targets-title">Target units</h2></div>
+                    <div><h2 class="editor-form__label" id="learning-path-targets-title">Manual targets</h2></div>
                     <span data-unit-picker-count>0 selected</span>
                   </div>
                   <div class="selection-list" data-unit-picker-current data-unit-picker-remove-style="text"></div>
@@ -131,4 +142,18 @@
   {{ if .ReviewURL }}<a href="{{ .ReviewURL }}" target="_blank" rel="noopener">Review latest version (opens in a new tab)</a>{{ end }}
 </span>
 {{ if .Revision }}<input id="learning-path-revision" type="hidden" name="revision" value="{{ .Revision }}" hx-swap-oob="outerHTML">{{ end }}
+{{- end }}
+
+{{ define "semantic-goal" -}}
+<fieldset class="semantic-goal">
+  <legend>Goal</legend>
+  <label>Description
+    <textarea name="description" rows="2" required maxlength="2000">{{ with . }}{{ .Description }}{{ end }}</textarea>
+  </label>
+  <div>
+    <label>Threshold <input type="number" min="0" max="0.9999999999999999" step="any" name="threshold" required value="{{ with . }}{{ .Threshold }}{{ else }}0.5{{ end }}"></label>
+    <label>Gain <input type="number" min="0" max="1" step="any" name="gain" required value="{{ with . }}{{ .Gain }}{{ else }}1{{ end }}"></label>
+  </div>
+  <button type="button" class="button button--text button--compact button--destructive" data-remove-goal>Remove goal</button>
+</fieldset>
 {{- end }}
