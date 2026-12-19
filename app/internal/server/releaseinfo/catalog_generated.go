@@ -28,9 +28,9 @@ var releases = []Document{
 }
 
 var roadmap = []Document{
-	{Version: "0.6.0", Summary: "Add asset support to the platform.", Content: "# 0.6.0\n\n## Main objective\n\nAdd asset support to the platform."},
-	{Version: "0.7.0", Summary: "Introduce a feedback system.", Content: "# 0.7.0\n\n## Main objective\n\nIntroduce a feedback system."},
-	{Version: "0.8.0", Summary: "Introduce embeddings.", Content: "# 0.8.0\n\n## Main objective\n\nIntroduce embeddings."},
+	{Version: "0.6.0", Summary: "Use embeddings to help learners and contributors find published units by\nmeaning, even when they do not know the terminology used in the curriculum.", Content: "# 0.6.0\n\n## Main objective\n\nUse embeddings to help learners and contributors find published units by\nmeaning, even when they do not know the terminology used in the curriculum.\n\n## Planned uses\n\n- Combine text and semantic search on the web, in REST and through MCP.\n- Show contributors possible duplicates and related units when preparing\n  proposals. Contributors decide which prerequisites to propose.\n- Let learners describe a goal in their own words, review suggested target\n  units and adjust the selection before saving a learning path. The published\n  graph determines prerequisites and existing progress informs next steps."},
+	{Version: "0.7.0", Summary: "Add asset support to the platform.", Content: "# 0.7.0\n\n## Main objective\n\nAdd asset support to the platform."},
+	{Version: "0.8.0", Summary: "Introduce a feedback system.", Content: "# 0.8.0\n\n## Main objective\n\nIntroduce a feedback system."},
 	{Version: "0.9.0", Summary: "Introduce polling for proposals while still requiring manual administrator\napproval.", Content: "# 0.9.0\n\n## Main objective\n\nIntroduce polling for proposals while still requiring manual administrator\napproval."},
 	{Version: "0.10.0", Summary: "Make poll results determine whether a proposal is accepted.", Content: "# 0.10.0\n\n## Main objective\n\nMake poll results determine whether a proposal is accepted."},
 	{Version: "0.11.0", Summary: "Open curriculum development to all users.", Content: "# 0.11.0\n\n## Main objective\n\nOpen curriculum development to all users."},
