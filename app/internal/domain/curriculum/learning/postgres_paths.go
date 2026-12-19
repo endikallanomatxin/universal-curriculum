@@ -17,9 +17,11 @@ func ListLearningPaths(database *sql.DB, userID int64) ([]LearningPath, error) {
 		       EXISTS (SELECT 1 FROM learning_path_collaborators c WHERE c.path_id = path.id AND c.accepted_at IS NOT NULL),
 		       access.editable, access.following,
 		       path_unit.unit_id, COALESCE(unit.name, creation.name),
-		       unit.id IS NULL,COALESCE(path_unit.weight,0),COALESCE(path_unit.manual_weight,0)
+		       unit.id IS NULL, COALESCE(path_unit.weight, 0), COALESCE(path_unit.manual_weight, 0)
 		FROM learning_paths path
-		LEFT JOIN learning_targets path_unit ON path_unit.path_id = path.id
+		LEFT JOIN LATERAL (
+            SELECT * FROM learning_targets WHERE path_id = path.id
+        ) path_unit ON true
 		LEFT JOIN units unit ON unit.id = path_unit.unit_id
 		LEFT JOIN curriculum_unit_creations creation ON creation.change_id = path_unit.unit_id
 		CROSS JOIN LATERAL (
@@ -105,7 +107,7 @@ func readLearningPath(q pgdatabase.QueryExecutor, row *sql.Row) (*LearningPath, 
 		       COALESCE(unit.content, creation.content),
 		       COALESCE(unit.created_at, proposal.created_at),
 		       COALESCE(unit.updated_at, proposal.created_at),
-		       unit.id IS NULL,COALESCE(path_unit.weight,0),COALESCE(path_unit.manual_weight,0)
+		       unit.id IS NULL, COALESCE(path_unit.weight, 0), COALESCE(path_unit.manual_weight, 0)
 		FROM learning_targets path_unit
 		JOIN curriculum_unit_creations creation ON creation.change_id = path_unit.unit_id
 		JOIN curriculum_proposal_changes change ON change.id = creation.change_id
@@ -154,7 +156,7 @@ func InsertLearningPath(q pgdatabase.QueryExecutor, path *LearningPath) error {
 // cannot feed one another.
 func MigrateLearningPathTargets(q pgdatabase.QueryExecutor, proposalID int64) error {
 	rows, err := q.Query(`
-		SELECT DISTINCT path_unit.path_id, source.unit_id, target.unit_id,path_unit.weight,
+		SELECT DISTINCT path_unit.path_id, source.unit_id, target.unit_id, path_unit.weight,
 		       EXISTS (
 			SELECT 1
 			FROM curriculum_proposal_changes deletion_change

@@ -426,10 +426,28 @@ func TestLiveSemanticTargets(t *testing.T) {
 	if err != nil || total != 1 || len(hits) != 1 || hits[0].Similarity == nil || *hits[0].Similarity != 0.8 {
 		t.Fatalf("hybrid hits %+v total %d error %v", hits, total, err)
 	}
-	if _, err = db.Exec("UPDATE learning_path_goals SET threshold=0.8 WHERE path_id=$1", p.ID); err != nil {
+	if indexed, err := curriculumgraph.IndexUnit(t.Context(), db, e, 0); err != nil || indexed != 0 {
+		t.Fatalf("unchanged unit reindexed: %d %v", indexed, err)
+	}
+	if _, err := db.Exec("UPDATE units SET content=content || ' updated' WHERE id=$1", id); err != nil {
 		t.Fatal(err)
 	}
 	check(0.1)
+	if indexed, err := curriculumgraph.IndexUnit(t.Context(), db, e, 0); err != nil || indexed != id {
+		t.Fatal(indexed, err)
+	}
+	check(0.3)
+	goals := learning.Goals{Semantic: []learning.SemanticGoal{{Description: "Example", Threshold: 0.8, Gain: 1}}}
+	if err = learning.UpdatePathWithGoals(db, user, p.ID, "Live", nil, goals); err != nil {
+		t.Fatal(err)
+	}
+	current, err := learning.GetLearningPath(db, user, p.ID)
+	if err != nil || current == nil || len(current.Units) != 0 {
+		t.Fatalf("match exactly at threshold: %+v %v", current, err)
+	}
+	if indexed, err := learning.IndexGoal(t.Context(), db, e, 0); err != nil || indexed != 0 {
+		t.Fatalf("threshold edit reindexed: %d %v", indexed, err)
+	}
 }
 
 type testEmbedder string
