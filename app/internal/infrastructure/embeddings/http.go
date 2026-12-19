@@ -14,6 +14,7 @@ import (
 )
 
 type Client struct {
+	slots                       chan struct{}
 	endpoint, model, key, space string
 	http                        *http.Client
 }
@@ -24,12 +25,24 @@ func New(endpoint, model, key, revision string) (*Client, error) {
 		return nil, errors.New("set EMBEDDING_ENDPOINT to a full HTTP(S) endpoint and EMBEDDING_MODEL to a model name")
 	}
 	space, _ := json.Marshal([]string{endpoint, model, revision})
-	return &Client{endpoint, model, key, string(space), &http.Client{Timeout: 20 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}, nil
+	return &Client{
+		endpoint: endpoint, model: model, key: key, space: string(space),
+		slots: make(chan struct{}, 8),
+		http:  &http.Client{Timeout: 20 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
+	}, nil
 }
 
 func (c *Client) Space() string { return c.space }
 
 func (c *Client) Embed(ctx context.Context, text string) ([]float64, error) {
+	// Do not queue unbounded work on a slow provider. Search falls back
+	// to text and the asynchronous indexer retries on its next pass.
+	select {
+	case c.slots <- struct{}{}:
+		defer func() { <-c.slots }()
+	default:
+		return nil, errors.New("embedding service busy")
+	}
 	body, err := json.Marshal(map[string]string{"model": c.model, "input": text})
 	if err != nil {
 		return nil, err

@@ -38,5 +38,9 @@ func setup() (*server.Server, error) {
 		_ = database.Close()
 		return nil, fmt.Errorf("ensure bootstrap administrator: %w", err)
 	}
-	return server.New(server.Config{Embedder: provider, Env: cfg.Env, Port: cfg.Port, AppBaseURL: cfg.AppBaseURL, TrustRenderProxyHeaders: cfg.TrustRenderProxyHeaders}, database, templates, mailer.NewResendEmailSender(cfg.ResendAPIKey, cfg.EmailFrom)), nil
+	runtime := server.Config{
+		Embedder: provider, Env: cfg.Env, Port: cfg.Port,
+		AppBaseURL: cfg.AppBaseURL, TrustRenderProxyHeaders: cfg.TrustRenderProxyHeaders,
+	}
+	return server.New(runtime, database, templates, mailer.NewResendEmailSender(cfg.ResendAPIKey, cfg.EmailFrom)), nil
 }

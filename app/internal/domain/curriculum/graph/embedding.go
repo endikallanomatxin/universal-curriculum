@@ -5,10 +5,11 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"github.com/lib/pq"
 	"math"
 	"strings"
 	"time"
+
+	"github.com/lib/pq"
 )
 
 // Space identifies a model revision and preprocessing contract, independent of credentials.

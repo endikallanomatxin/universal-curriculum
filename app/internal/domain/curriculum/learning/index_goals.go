@@ -5,8 +5,10 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"github.com/lib/pq"
+
 	"universal-curriculum/internal/domain/curriculum/graph"
+
+	"github.com/lib/pq"
 )
 
 // Descriptions are immutable. Replacing one assigns a new ID, so a response

@@ -11,8 +11,8 @@ import (
 	"net/url"
 	"strings"
 	"testing"
-	"universal-curriculum/internal/domain/curriculum/graph"
 
+	"universal-curriculum/internal/domain/curriculum/graph"
 	"universal-curriculum/internal/domain/curriculum/learning"
 	"universal-curriculum/internal/platform/identity"
 	"universal-curriculum/internal/testutil"

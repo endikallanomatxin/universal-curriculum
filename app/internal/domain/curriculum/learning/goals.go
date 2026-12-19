@@ -3,9 +3,11 @@ package learning
 import (
 	"errors"
 	"fmt"
-	"github.com/lib/pq"
 	"strings"
+
 	pgdatabase "universal-curriculum/internal/infrastructure/database"
+
+	"github.com/lib/pq"
 )
 
 var ErrInvalidGoals = errors.New("use unique published targets, weights and gains in [0,1], thresholds in [0,1) and distinct descriptions of 1–2000 characters")
