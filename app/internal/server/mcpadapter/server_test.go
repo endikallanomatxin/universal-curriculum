@@ -86,8 +86,8 @@ func TestDiscoveryAdvertisesAgentGuidanceResourcesAndTools(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(tools.Tools) != 27 {
-		t.Fatalf("tool count = %d, want 27", len(tools.Tools))
+	if len(tools.Tools) != 28 {
+		t.Fatalf("tool count = %d, want 28", len(tools.Tools))
 	}
 	byName := make(map[string]*mcp.Tool, len(tools.Tools))
 	for _, tool := range tools.Tools {
@@ -101,6 +101,9 @@ func TestDiscoveryAdvertisesAgentGuidanceResourcesAndTools(t *testing.T) {
 	}
 	if !byName["search_units"].Annotations.ReadOnlyHint || !byName["search_units"].Annotations.IdempotentHint {
 		t.Fatalf("search annotations = %#v", byName["search_units"].Annotations)
+	}
+	if tool := byName["find_duplicate_units"]; tool == nil || !tool.Annotations.ReadOnlyHint || !tool.Annotations.IdempotentHint {
+		t.Fatalf("duplicate search tool = %#v", tool)
 	}
 	guidanceTool := byName["get_authoring_guidance"]
 	if guidanceTool == nil || !guidanceTool.Annotations.ReadOnlyHint || !guidanceTool.Annotations.IdempotentHint {

@@ -3,26 +3,23 @@ package server
 import (
 	"html/template"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
-	curriculumgraph "universal-curriculum/internal/domain/curriculum/graph"
-	learning "universal-curriculum/internal/domain/curriculum/learning"
 	"universal-curriculum/internal/server/guidance"
 	"universal-curriculum/internal/server/releaseinfo"
 	"universal-curriculum/internal/server/views"
 )
 
 func (server *Server) about(writer http.ResponseWriter, request *http.Request) {
-	server.renderUserPage(writer, request, "about.html", "about", false)
+	server.renderUserPage(writer, request, "about.html", "about")
 }
 
 func (server *Server) aboutCase(writer http.ResponseWriter, request *http.Request) {
-	server.renderUserPage(writer, request, "case.html", "about", false)
+	server.renderUserPage(writer, request, "case.html", "about")
 }
 
 func (server *Server) aboutProposal(writer http.ResponseWriter, request *http.Request) {
-	server.renderUserPage(writer, request, "proposal.html", "about", false)
+	server.renderUserPage(writer, request, "proposal.html", "about")
 }
 
 type aboutContentPage struct {
@@ -80,7 +77,7 @@ func releasePages(documents []releaseinfo.Document) []aboutContentPage {
 }
 
 func (server *Server) aboutReleaseSection(writer http.ResponseWriter, request *http.Request, slug, title, introduction string, pages []aboutContentPage) {
-	data, err := server.loadUserPageData(request, "about", false)
+	data, err := server.loadUserPageData(request, "about")
 	if err != nil {
 		http.Error(writer, "Load user", http.StatusInternalServerError)
 		return
@@ -112,7 +109,7 @@ func demoteMarkdownHeadings(content string) string {
 }
 
 func (server *Server) aboutContentSection(writer http.ResponseWriter, request *http.Request, slug, title, introduction string, pages []aboutContentPage) {
-	data, err := server.loadUserPageData(request, "about", false)
+	data, err := server.loadUserPageData(request, "about")
 	if err != nil {
 		http.Error(writer, "Load user", http.StatusInternalServerError)
 		return
@@ -144,74 +141,5 @@ func (server *Server) documentation(writer http.ResponseWriter, request *http.Re
 }
 
 func (server *Server) license(writer http.ResponseWriter, request *http.Request) {
-	server.renderUserPage(writer, request, "license.html", "about", false)
-}
-
-type homeLearningUnitRecommendation struct {
-	curriculumgraph.Unit
-	URL string
-}
-
-type homeLearningPathRecommendation struct {
-	ID           int64
-	Name         string
-	URL          string
-	PendingCount int
-	NextUnits    []homeLearningUnitRecommendation
-}
-
-func (server *Server) homeLearningRecommendations(userID int64) ([]homeLearningPathRecommendation, error) {
-	paths, err := learning.ListLearningPaths(server.Database, userID)
-	if err != nil {
-		return nil, err
-	}
-	if len(paths) == 0 {
-		return nil, nil
-	}
-	graph, err := curriculumgraph.GetCurriculumGraph(server.Database)
-	if err != nil {
-		return nil, err
-	}
-	completedUnitIDs, err := learning.CompletedUnitIDs(server.Database, userID)
-	if err != nil {
-		return nil, err
-	}
-	return newHomeLearningRecommendations(paths, graph, completedUnitIDs), nil
-}
-
-func newHomeLearningRecommendations(
-	paths []learning.LearningPath,
-	graph *curriculumgraph.CurriculumGraph,
-	completedUnitIDs map[int64]bool,
-) []homeLearningPathRecommendation {
-	recommendations := make([]homeLearningPathRecommendation, 0, len(paths))
-	for _, path := range paths {
-		targetIDs := make([]int64, 0, len(path.Units))
-		targets := make(map[int64]bool, len(path.Units))
-		for _, unit := range path.Units {
-			targets[unit.ID] = true
-			targetIDs = append(targetIDs, unit.ID)
-		}
-		nextUnits, pendingCount := learning.PrioritizedLearningPathUnits(learning.CurriculumPathSubgraph(graph, targetIDs), targets, completedUnitIDs)
-		if pendingCount == 0 || len(nextUnits) == 0 {
-			continue
-		}
-		pathID := strconv.FormatInt(path.ID, 10)
-		recommendation := homeLearningPathRecommendation{
-			ID:           path.ID,
-			Name:         path.Name,
-			URL:          "/learn?path=" + pathID,
-			PendingCount: pendingCount,
-			NextUnits:    make([]homeLearningUnitRecommendation, 0, len(nextUnits)),
-		}
-		for _, unit := range nextUnits {
-			unitID := strconv.FormatInt(unit.ID, 10)
-			recommendation.NextUnits = append(recommendation.NextUnits, homeLearningUnitRecommendation{
-				Unit: unit.Unit,
-				URL:  "/learn?path=" + pathID + "&unit=" + unitID + "&content=" + unitID,
-			})
-		}
-		recommendations = append(recommendations, recommendation)
-	}
-	return recommendations
+	server.renderUserPage(writer, request, "license.html", "about")
 }

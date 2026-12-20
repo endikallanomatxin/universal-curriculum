@@ -4,11 +4,11 @@ import "testing"
 
 func TestCatalogsFollowReleaseOrder(t *testing.T) {
 	published := Releases()
-	if len(published) == 0 || published[0].Version != "0.5.3" || published[0].Date != "2026-12-15" || published[0].Summary == "" {
+	if len(published) == 0 || published[0].Version != "0.6.0" || published[0].Date != "2026-12-20" || published[0].Summary == "" {
 		t.Fatalf("latest release = %#v", published)
 	}
 	planned := Roadmap()
-	if len(planned) == 0 || planned[0].Version != "0.6.0" || planned[0].Date != "" {
+	if len(planned) == 0 || planned[0].Version != "0.7.0" || planned[0].Date != "" {
 		t.Fatalf("next planned release = %#v", planned)
 	}
 }

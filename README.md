@@ -27,6 +27,11 @@ ownership and allowed imports.
 
 ## Local development
 
+Development Compose provides PostgreSQL 18 with pgvector. Recreate an
+existing stock PostgreSQL container with the updated Compose file before
+applying migration 10. Keep the existing data volume. For provider setup
+and managed databases, see [embedding operations](docs/implementation/embeddings.md).
+
 Copy `.env.example` to `.env` and add a Resend API key. The ignored `.env`
 file contains secrets; non-secret local email settings are defined in
 `compose.dev.yaml`.

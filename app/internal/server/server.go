@@ -48,7 +48,7 @@ func (server *Server) routes() http.Handler {
 	mux.HandleFunc("POST /oauth/authorize", server.oauthAuthorize)
 	mux.HandleFunc("POST /oauth/token", server.oauthToken)
 	mux.HandleFunc("POST /oauth/revoke", server.oauthRevoke)
-	mcpHandler := mcpadapter.NewHandler(server.Database, server.Config.AppBaseURL)
+	mcpHandler := mcpadapter.NewSearchHandler(server.Database, server.Config.AppBaseURL, server.Config.Embedder)
 	for _, method := range apiRequestMethods {
 		mux.Handle(method+" /mcp", mcpHandler)
 	}
@@ -120,6 +120,7 @@ func (server *Server) routes() http.Handler {
 	mux.HandleFunc("GET /learn/invite", server.learningPathInvitation)
 	mux.Handle("POST /learn/invite", requireUser(http.HandlerFunc(server.learningPathInvitation)))
 	mux.Handle("POST /learn/paths", requireUser(http.HandlerFunc(server.createLearningPath)))
+	mux.Handle("POST /learn/goals/preview", requireUser(http.HandlerFunc(server.previewLearningGoal)))
 	mux.Handle("POST /learn/paths/{id}", requireUser(http.HandlerFunc(server.updateLearningPath)))
 	mux.Handle("POST /learn/paths/follow", requireUser(http.HandlerFunc(server.followLearningPath)))
 	mux.Handle("POST /learn/paths/{id}/unfollow", requireUser(http.HandlerFunc(server.unfollowLearningPath)))
@@ -189,34 +190,18 @@ func (server *Server) health(writer http.ResponseWriter, request *http.Request) 
 }
 
 type userPageData struct {
-	User            *identity.User
-	CSRFToken       string
-	CurrentSection  string
-	Home            bool
-	Recommendations []homeLearningPathRecommendation
-	Release         string
+	User           *identity.User
+	CSRFToken      string
+	CurrentSection string
+	Release        string
 }
 
 func (server *Server) index(writer http.ResponseWriter, request *http.Request) {
-	data, err := server.loadUserPageData(request, "home", true)
-	if err != nil {
-		log.Printf("load home user: %v", err)
-		http.Error(writer, "Unable to load home", http.StatusInternalServerError)
-		return
-	}
-	if data.User != nil {
-		data.Recommendations, err = server.homeLearningRecommendations(data.User.ID)
-		if err != nil {
-			log.Printf("load home recommendations: %v", err)
-			http.Error(writer, "Unable to load recommendations", http.StatusInternalServerError)
-			return
-		}
-	}
-	server.render(writer, "index.html", data)
+	server.renderUserPage(writer, request, "index.html", "home")
 }
 
-func (server *Server) renderUserPage(writer http.ResponseWriter, request *http.Request, name, currentSection string, home bool) {
-	data, err := server.loadUserPageData(request, currentSection, home)
+func (server *Server) renderUserPage(writer http.ResponseWriter, request *http.Request, name, currentSection string) {
+	data, err := server.loadUserPageData(request, currentSection)
 	if err != nil {
 		http.Error(writer, "Load user", http.StatusInternalServerError)
 		return
@@ -224,8 +209,8 @@ func (server *Server) renderUserPage(writer http.ResponseWriter, request *http.R
 	server.render(writer, name, data)
 }
 
-func (server *Server) loadUserPageData(request *http.Request, currentSection string, home bool) (userPageData, error) {
-	data := userPageData{CurrentSection: currentSection, Home: home, Release: appinfo.Release}
+func (server *Server) loadUserPageData(request *http.Request, currentSection string) (userPageData, error) {
+	data := userPageData{CurrentSection: currentSection, Release: appinfo.Release}
 	if userID, ok := SessionUserID(request); ok {
 		user, err := identity.GetUserByID(server.Database, userID)
 		if err != nil {

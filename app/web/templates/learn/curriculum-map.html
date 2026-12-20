@@ -20,10 +20,13 @@
                  aria-label="Close learning path"><span class="material-symbols-rounded" aria-hidden="true">close</span></a>
             </header>
 
+            {{ if and .SelectedPath (or .ShareToken .SelectedPath.Following) }}
+              {{ template "read-only-semantic-goals" .SelectedPath }}
+            {{ end }}
             {{ if .ShareToken }}
               <section class="editor-form learning-path-reader" aria-label="Shared learning path">
-                {{ if and .ShareToken .CanCopyPath }}<p>Follow this path to keep up with changes, or make your own copy to edit its targets.</p>{{ end }}
-                {{ if .RetiredSharedTargets }}<p>{{ .RetiredSharedTargets }} retired {{ if eq .RetiredSharedTargets 1 }}target is{{ else }}targets are{{ end }} unavailable. Copies include only published targets.</p>{{ end }}
+                {{ if and .ShareToken .CanCopyPath }}<p>Follow to receive changes or copy the goals to edit them independently.</p>{{ end }}
+                {{ if .RetiredSharedTargets }}<p>{{ .RetiredSharedTargets }} retired {{ if eq .RetiredSharedTargets 1 }}target is{{ else }}targets are{{ end }} unavailable. Copies omit retired manual targets.</p>{{ end }}
                 {{ if .CanCopyPath }}
                   <div class="learning-path-reader-actions">
                       {{ if .SelectedPath.Following }}
@@ -42,7 +45,7 @@
                           <a class="button button--solid" href="/auth/login?next={{ .OverviewURL }}">Log in to follow</a>
                         {{ end }}
                       {{ end }}
-                    {{ if gt (len .SelectedPath.Units) .RetiredSharedTargets }}
+                    {{ if or .SelectedPath.Semantic (gt (len .SelectedPath.Units) .RetiredSharedTargets) }}
                       {{ if .User }}
                         <form action="/learn/paths/copy" method="post">
                           <input type="hidden" name="csrf_token" value="{{ .CSRFToken }}">
@@ -89,7 +92,7 @@
               {{ if .Graph.Nodes }}
                 {{ template "curriculum-graph" .GraphView }}
               {{ else }}
-                <div class="empty-state"><span class="material-symbols-rounded" aria-hidden="true">route</span>{{ if and .ShareToken (eq (len .SelectedPath.Units) .RetiredSharedTargets) }}<h2>No available targets</h2><p>The targets in this shared path are no longer published.</p>{{ else if and .Frontier (eq .PendingCount 0) }}<h2>{{ if .ExploreAll }}Curriculum completed{{ else }}Path completed{{ end }}</h2><p>You have completed all units in this view. You can still inspect the complete graph.</p>{{ else }}<h2>This path has no visible units</h2><p>Edit it and select at least one target.</p>{{ end }}</div>
+                <div class="empty-state"><span class="material-symbols-rounded" aria-hidden="true">route</span>{{ if and (not .ExploreAll) (not .TargetUnitIDs) }}<h2>No matching targets yet</h2><p>Semantic goals may still be indexing. Check the thresholds or add manual targets.</p>{{ else if and .ShareToken (eq (len .SelectedPath.Units) .RetiredSharedTargets) }}<h2>No available targets</h2><p>The targets in this shared path are no longer published.</p>{{ else if and .Frontier (eq .PendingCount 0) }}<h2>{{ if .ExploreAll }}Curriculum completed{{ else }}Path completed{{ end }}</h2><p>You have completed all units in this view. You can still inspect the complete graph.</p>{{ else }}<h2>This path has no visible units</h2><p>Edit it and select at least one target.</p>{{ end }}</div>
               {{ end }}
             </section>
           </div>

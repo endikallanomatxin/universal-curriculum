@@ -20,7 +20,14 @@ type curriculumUnitView struct {
 	Historical      bool
 }
 
+type duplicateReviewView struct {
+	curriculumgraph.DuplicateReview
+	Previous, Next int
+	Failed         bool
+}
+
 type curriculumModificationPageData struct {
+	Duplicates *duplicateReviewView
 	userPageData
 	Graph                   *graphview.CurriculumGraphLayout
 	GraphView               curriculumGraphView

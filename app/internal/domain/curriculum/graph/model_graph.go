@@ -3,12 +3,14 @@ package graph
 import "time"
 
 type Unit struct {
-	ID        int64
-	Name      string
-	Content   string
-	Retired   bool
-	CreatedAt time.Time
-	UpdatedAt time.Time
+	Match      string
+	Similarity *float64
+	ID         int64
+	Name       string
+	Content    string
+	Retired    bool
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
 }
 
 type UnitDependency struct {

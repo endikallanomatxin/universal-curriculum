@@ -5,10 +5,49 @@
     return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase();
   }
 
+  async function publishedMatches(query, signal) {
+    const params = new URLSearchParams({ query, limit: "100" });
+    const response = await fetch("/api/units?" + params, { signal, credentials: "omit" });
+    if (!response.ok) throw new Error("Search unavailable");
+    return response.json();
+  }
+
+  document.addEventListener("click", async function (event) {
+    const button = event.target.closest("[data-related-units]");
+    if (!button) return;
+    const field = button.form.elements.namedItem("name");
+    const query = field.value.trim();
+    if (!query) return field.focus();
+    const results = button.form.querySelector("[data-related-results]");
+    results.textContent = "Searching…";
+    button.disabled = true;
+    try {
+      const { units } = await publishedMatches(query);
+      results.textContent = units.length ? "Review possible duplicates or prerequisites" : "No published matches.";
+      for (const unit of units.slice(0, 8)) {
+        const link = document.createElement("a");
+        link.href = "/learn?path=all&unit=" + unit.id + "&content=" + unit.id;
+        link.target = "_blank";
+        link.rel = "noopener";
+        link.textContent = unit.name + " ↗";
+        results.append(document.createElement("br"), link);
+      }
+    } catch {
+      results.textContent = "Search unavailable. Try again.";
+    } finally {
+      button.disabled = false;
+      if (field.value.trim() !== query) results.replaceChildren();
+    }
+  });
+
   function initializeSearch(input, results, available = () => true) {
     let options;
     let matches = [];
     let active = -1;
+    const hybrid = input.hasAttribute("data-hybrid-search");
+    const hits = new Map();
+    let message = "";
+    let timer, pending;
     input.setAttribute("role", "combobox");
     input.setAttribute("aria-autocomplete", "list");
     results.setAttribute("role", "listbox");
@@ -36,8 +75,13 @@
     }
 
     function filter() {
-      highlight(-1);
       const query = normalized(input.value.trim());
+      if (!query) {
+        hits.clear();
+        message = "";
+      }
+      const selected = matches[active];
+      highlight(-1);
       matches = [];
       if (!options) {
         options = Array.from(results.querySelectorAll("[data-unit-name]"), function (option, index) {
@@ -48,20 +92,85 @@
           return { option: option, name: normalized(option.dataset.unitName) };
         });
       }
-      options.forEach(function ({ option, name }) {
-        const hidden = !available(option) || !name.includes(query);
-        if (option.hidden !== hidden) option.hidden = hidden;
-        if (!hidden) matches.push(option);
-      });
       const empty = results.querySelector("[data-unit-picker-empty], [data-graph-search-empty]");
-      if (empty) empty.hidden = matches.length > 0;
-      results.scrollTop = 0;
+      const order = new Map();
+      for (const { option, name } of options) {
+        const hit = hits.get(option.dataset.unitId);
+        const title = name.includes(query);
+        const hidden = !available(option) || (!title && !hit);
+        if (option.hidden !== hidden) option.hidden = hidden;
+        if (hidden) continue;
+        matches.push(option);
+        if (!hybrid) continue;
+
+        // Local title matches stay ahead of remote results even when accents differ.
+        let group = 0;
+        if (query && name !== query) {
+          if (name.startsWith(query)) group = 1;
+          else if (title) group = 2;
+          else group = hit.match === "content" ? 3 : 4;
+        }
+        order.set(option, { group, rank: hit?.rank ?? Infinity });
+      }
+      if (hybrid) {
+        matches.sort((a, b) => order.get(a).group - order.get(b).group || order.get(a).rank - order.get(b).rank);
+        results.querySelectorAll(".search-control__reason").forEach(header => header.remove());
+        const labels = { 3: "In content", 4: "Related by meaning" };
+        let previous;
+        for (const option of matches) {
+          const label = labels[order.get(option).group];
+          if (label && label !== previous) {
+            const header = document.createElement("div");
+            header.className = "search-control__reason";
+            header.setAttribute("aria-hidden", "true");
+            header.textContent = label;
+            results.append(header);
+          }
+          if (label) option.setAttribute("aria-label", option.dataset.unitName + ", " + label);
+          else option.removeAttribute("aria-label");
+          results.append(option);
+          previous = label;
+        }
+        if (empty) {
+          empty.setAttribute("role", "status");
+          empty.textContent = message || "No matching units.";
+        }
+      }
+      if (empty) empty.hidden = matches.length > 0 && !message;
       results.hidden = false;
       input.setAttribute("aria-expanded", "true");
+      if (selected && matches.includes(selected)) highlight(matches.indexOf(selected));
+      else results.scrollTop = 0;
     }
 
     input.addEventListener("focus", filter);
-    input.addEventListener("input", filter);
+    input.addEventListener("input", function () {
+      highlight(-1);
+      hits.clear();
+      clearTimeout(timer);
+      pending?.abort();
+      const query = input.value.trim();
+      const length = Array.from(query).length;
+      const search = hybrid && length >= 3 && length <= 200;
+      message = search ? "Searching content and related units…" : "";
+      filter();
+      if (!search) return;
+      pending = new AbortController();
+      const signal = pending.signal;
+      timer = setTimeout(async () => {
+        if (!input.isConnected || input.value.trim() !== query) return;
+        try {
+          const result = await publishedMatches(query, signal);
+          if (signal.aborted || input.value.trim() !== query) return;
+          result.units.forEach((unit, rank) => hits.set(String(unit.id), { rank, match: unit.match }));
+          message = result.semantic_search ? "" : "Text search only. Semantic search is unavailable.";
+        } catch {
+          if (signal.aborted || input.value.trim() !== query) return;
+          message = "Search unavailable. Matching titles only.";
+        }
+        if (!results.hidden) filter();
+      }, 400);
+    });
     input.addEventListener("click", function () {
       if (results.hidden) filter();
     });
@@ -119,8 +228,11 @@
     const results = picker.querySelector("[data-unit-picker-results]");
     const current = picker.querySelector("[data-unit-picker-current]");
     const count = picker.querySelector("[data-unit-picker-count]");
+    const unitIcon = picker.querySelector("[data-unit-picker-icon]");
+    const trigger = picker.querySelector("[data-inline-editor-trigger]");
     let selectedIDs = new Set();
     let selectedNames = new Map();
+    const weights = new Map((picker.dataset.unitPickerWeights || "").split(",").map(pair => pair.split(":")));
     let excludedIDs = new Set();
     if (!input || !results || !current) return;
 
@@ -128,6 +240,25 @@
       return option.dataset.unitRetired !== "true" &&
         !selectedIDs.has(option.dataset.unitId) && !excludedIDs.has(option.dataset.unitId);
     });
+
+    function finishSelection() {
+      input.value = "";
+      if (trigger) {
+        if (trigger.getAttribute("aria-expanded") === "true") trigger.click();
+        trigger.focus({ preventScroll: true });
+      } else {
+        input.focus();
+      }
+    }
+
+    if (trigger) {
+      input.addEventListener("keydown", event => {
+        if (event.key === "Escape" && !event.isComposing) finishSelection();
+      });
+      trigger.addEventListener("click", () => {
+        if (trigger.getAttribute("aria-expanded") === "false") input.value = "";
+      });
+    }
 
     function renderSelection() {
       current.replaceChildren();
@@ -138,10 +269,19 @@
         row.className = "selection-list__row";
         title.textContent = selectedNames.get(id) || "Selected unit";
         remove.type = "button";
-        remove.className = current.dataset.unitPickerRemoveStyle === "text"
-          ? "button button--text button--compact button--destructive"
-          : "secondary-button";
-        remove.textContent = "Remove";
+        if (current.dataset.unitPickerRemoveStyle === "icon") {
+          remove.className = "icon-button";
+          remove.title = "Remove " + title.textContent;
+          remove.setAttribute("aria-label", remove.title);
+          const icon = document.createElement("span");
+          icon.className = "material-symbols-rounded";
+          icon.setAttribute("aria-hidden", "true");
+          icon.textContent = "close";
+          remove.append(icon);
+        } else {
+          remove.className = "secondary-button";
+          remove.textContent = "Remove";
+        }
         remove.addEventListener("click", function () {
           if (selectedIDs.size === 1 && picker.dataset.unitPickerRequiredMessage) {
             input.setCustomValidity(picker.dataset.unitPickerRequiredMessage);
@@ -158,10 +298,23 @@
           selectedIDs.delete(id);
           selectedNames.delete(id);
           renderSelection();
-          input.focus();
+          finishSelection();
           notifyChange();
         });
-        row.append(title, remove);
+        if (unitIcon) row.append(unitIcon.content.cloneNode(true));
+        row.append(title);
+        if (picker.hasAttribute("data-unit-picker-weights")) {
+          const control = picker.querySelector("[data-weight-control]").content.firstElementChild.cloneNode(true);
+          const weight = control.querySelector('input[type="number"]');
+          const slider = control.querySelector("[data-goal-slider]");
+          weight.name = "weight_" + id;
+          slider.setAttribute("aria-label", "Adjust weight for " + title.textContent);
+          weight.setAttribute("aria-label", "Weight for " + title.textContent);
+          slider.value = weight.value = weights.get(id) ?? "1";
+          weight.addEventListener("input", () => weights.set(id, weight.value));
+          row.append(control);
+        }
+        row.append(remove);
         if (picker.dataset.unitPickerInputName) {
           const hiddenInput = document.createElement("input");
           hiddenInput.type = "hidden";
@@ -208,8 +361,7 @@
       selectedIDs.add(option.dataset.unitId);
       selectedNames.set(option.dataset.unitId, option.dataset.unitName);
       renderSelection();
-      input.value = "";
-      input.focus();
+      finishSelection();
       notifyChange();
     });
     const form = picker.closest("form");
@@ -227,6 +379,7 @@
       selectedIDs: (picker.dataset.unitPickerSelectedIds || "").split(",").filter(Boolean),
       excludedIDs: []
     });
+    picker.dispatchEvent(new CustomEvent("unit-picker:ready", { bubbles: true }));
   }
 
   function initializeAll(root) {

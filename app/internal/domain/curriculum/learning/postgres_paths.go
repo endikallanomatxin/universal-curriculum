@@ -17,9 +17,11 @@ func ListLearningPaths(database *sql.DB, userID int64) ([]LearningPath, error) {
 		       EXISTS (SELECT 1 FROM learning_path_collaborators c WHERE c.path_id = path.id AND c.accepted_at IS NOT NULL),
 		       access.editable, access.following,
 		       path_unit.unit_id, COALESCE(unit.name, creation.name),
-		       unit.id IS NULL
+		       unit.id IS NULL, COALESCE(path_unit.weight, 0), COALESCE(path_unit.manual_weight, 0)
 		FROM learning_paths path
-		LEFT JOIN learning_path_units path_unit ON path_unit.path_id = path.id
+		LEFT JOIN LATERAL (
+            SELECT * FROM learning_targets WHERE path_id = path.id
+        ) path_unit ON true
 		LEFT JOIN units unit ON unit.id = path_unit.unit_id
 		LEFT JOIN curriculum_unit_creations creation ON creation.change_id = path_unit.unit_id
 		CROSS JOIN LATERAL (
@@ -43,11 +45,12 @@ func ListLearningPaths(database *sql.DB, userID int64) ([]LearningPath, error) {
 		var path LearningPath
 		var unitID sql.NullInt64
 		var unitName sql.NullString
+		var weight, manual float64
 		var unitRetired sql.NullBool
 		if err := rows.Scan(
 			&path.ID, &path.UserID, &path.Name,
 			&path.CreatedAt, &path.UpdatedAt, &path.Revision, &path.Collaborative, &path.CanEdit, &path.Following,
-			&unitID, &unitName, &unitRetired,
+			&unitID, &unitName, &unitRetired, &weight, &manual,
 		); err != nil {
 			return nil, fmt.Errorf("scan learning path: %w", err)
 		}
@@ -63,10 +66,14 @@ func ListLearningPaths(database *sql.DB, userID int64) ([]LearningPath, error) {
 				Name:    unitName.String,
 				Retired: unitRetired.Bool,
 			})
+			paths[index].addTarget(unitID.Int64, weight, manual)
 			paths[index].UnitCount++
 		}
 	}
-	return paths, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return paths, loadGoals(database, paths)
 }
 
 func GetLearningPath(q pgdatabase.QueryExecutor, userID, pathID int64) (*LearningPath, error) {
@@ -100,8 +107,8 @@ func readLearningPath(q pgdatabase.QueryExecutor, row *sql.Row) (*LearningPath, 
 		       COALESCE(unit.content, creation.content),
 		       COALESCE(unit.created_at, proposal.created_at),
 		       COALESCE(unit.updated_at, proposal.created_at),
-		       unit.id IS NULL
-		FROM learning_path_units path_unit
+		       unit.id IS NULL, COALESCE(path_unit.weight, 0), COALESCE(path_unit.manual_weight, 0)
+		FROM learning_targets path_unit
 		JOIN curriculum_unit_creations creation ON creation.change_id = path_unit.unit_id
 		JOIN curriculum_proposal_changes change ON change.id = creation.change_id
 		JOIN curriculum_proposals proposal ON proposal.id = change.proposal_id
@@ -114,18 +121,25 @@ func readLearningPath(q pgdatabase.QueryExecutor, row *sql.Row) (*LearningPath, 
 	}
 	defer rows.Close()
 	for rows.Next() {
+		var weight, manual float64
 		var unit curriculumgraph.Unit
 		if err := rows.Scan(
-			&unit.ID, &unit.Name, &unit.Content, &unit.CreatedAt, &unit.UpdatedAt, &unit.Retired,
+			&unit.ID, &unit.Name, &unit.Content, &unit.CreatedAt, &unit.UpdatedAt, &unit.Retired, &weight, &manual,
 		); err != nil {
 			return nil, fmt.Errorf("scan learning path unit: %w", err)
 		}
+		path.addTarget(unit.ID, weight, manual)
+		path.UnitCount++
 		path.Units = append(path.Units, unit)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterate learning path units: %w", err)
 	}
-	return &path, nil
+	paths := []LearningPath{path}
+	if err := loadGoals(q, paths); err != nil {
+		return nil, err
+	}
+	return &paths[0], nil
 }
 
 func InsertLearningPath(q pgdatabase.QueryExecutor, path *LearningPath) error {
@@ -136,28 +150,13 @@ func InsertLearningPath(q pgdatabase.QueryExecutor, path *LearningPath) error {
 	`, path.UserID, path.Name).Scan(&path.ID, &path.CreatedAt, &path.UpdatedAt, &path.Revision)
 }
 
-func ReplaceLearningPathUnits(q pgdatabase.QueryExecutor, pathID int64, unitIDs []int64) error {
-	if _, err := q.Exec(`DELETE FROM learning_path_units WHERE path_id = $1`, pathID); err != nil {
-		return fmt.Errorf("clear learning path units: %w", err)
-	}
-	for _, unitID := range unitIDs {
-		if _, err := q.Exec(`
-			INSERT INTO learning_path_units (path_id, unit_id)
-			VALUES ($1, $2)
-		`, pathID, unitID); err != nil {
-			return fmt.Errorf("add learning path unit: %w", err)
-		}
-	}
-	return nil
-}
-
 // MigrateLearningPathTargets applies the recognitions in one accepted proposal
 // to every learning path that targets one of their sources. The complete
 // mapping is read before any path is changed, so recognitions accepted together
 // cannot feed one another.
 func MigrateLearningPathTargets(q pgdatabase.QueryExecutor, proposalID int64) error {
 	rows, err := q.Query(`
-		SELECT DISTINCT path_unit.path_id, source.unit_id, target.unit_id,
+		SELECT DISTINCT path_unit.path_id, source.unit_id, target.unit_id, path_unit.weight,
 		       EXISTS (
 			SELECT 1
 			FROM curriculum_proposal_changes deletion_change
@@ -179,25 +178,26 @@ func MigrateLearningPathTargets(q pgdatabase.QueryExecutor, proposalID int64) er
 	}
 	type targetMigration struct {
 		deletedSources map[int64]bool
-		targets        map[int64]bool
+		targets        map[int64]float64
 	}
 	migrations := make(map[int64]*targetMigration)
 	for rows.Next() {
 		var pathID, sourceID, targetID int64
+		var weight float64
 		var sourceDeleted bool
-		if err := rows.Scan(&pathID, &sourceID, &targetID, &sourceDeleted); err != nil {
+		if err := rows.Scan(&pathID, &sourceID, &targetID, &weight, &sourceDeleted); err != nil {
 			rows.Close()
 			return fmt.Errorf("scan learning path target migration: %w", err)
 		}
 		migration := migrations[pathID]
 		if migration == nil {
-			migration = &targetMigration{deletedSources: make(map[int64]bool), targets: make(map[int64]bool)}
+			migration = &targetMigration{deletedSources: make(map[int64]bool), targets: make(map[int64]float64)}
 			migrations[pathID] = migration
 		}
 		if sourceDeleted {
 			migration.deletedSources[sourceID] = true
 		}
-		migration.targets[targetID] = true
+		migration.targets[targetID] = max(weight, migration.targets[targetID])
 	}
 	if err := rows.Err(); err != nil {
 		rows.Close()
@@ -214,12 +214,11 @@ func MigrateLearningPathTargets(q pgdatabase.QueryExecutor, proposalID int64) er
 				return fmt.Errorf("remove recognized learning path target: %w", err)
 			}
 		}
-		for targetID := range migration.targets {
+		for targetID, weight := range migration.targets {
 			if _, err := q.Exec(`
-				INSERT INTO learning_path_units (path_id, unit_id)
-				VALUES ($1, $2)
-				ON CONFLICT DO NOTHING
-			`, pathID, targetID); err != nil {
+				INSERT INTO learning_path_units (path_id, unit_id,weight)
+				VALUES ($1, $2,$3) ON CONFLICT(path_id,unit_id) DO UPDATE SET weight=greatest(learning_path_units.weight,excluded.weight)
+			`, pathID, targetID, weight); err != nil {
 				return fmt.Errorf("add recognized learning path target: %w", err)
 			}
 		}

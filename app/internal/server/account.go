@@ -138,7 +138,7 @@ func (server *Server) revokeAPIToken(writer http.ResponseWriter, request *http.R
 }
 
 func (server *Server) renderAccount(writer http.ResponseWriter, request *http.Request, status int, flash accountAPITokenFlash, invitationError string) {
-	page, err := server.loadUserPageData(request, "account", false)
+	page, err := server.loadUserPageData(request, "account")
 	if err != nil {
 		log.Printf("load account user: %v", err)
 		http.Error(writer, "Unable to load account", http.StatusInternalServerError)

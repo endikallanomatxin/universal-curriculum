@@ -16,14 +16,20 @@ type learningPathsOutput struct {
 }
 
 type createLearningPathInput struct {
+	Manual   []learning.WeightedTarget `json:"manual_targets,omitempty"`
+	Semantic []learning.SemanticGoal   `json:"semantic_goals,omitempty"`
+
 	Name          string  `json:"name" jsonschema:"A concise learner-facing name, at most 200 characters."`
-	TargetUnitIDs []int64 `json:"target_unit_ids" jsonschema:"One or more stable published unit IDs that are the goals of this path."`
+	TargetUnitIDs []int64 `json:"target_unit_ids,omitempty" jsonschema:"One or more stable published unit IDs that are the goals of this path."`
 }
 
 type updateLearningPathInput struct {
+	Manual   []learning.WeightedTarget `json:"manual_targets,omitempty"`
+	Semantic []learning.SemanticGoal   `json:"semantic_goals,omitempty"`
+
 	LearningPathID int64   `json:"learning_path_id" jsonschema:"ID of a learning path the authenticated user can edit."`
 	Name           string  `json:"name" jsonschema:"The complete replacement name, at most 200 characters."`
-	TargetUnitIDs  []int64 `json:"target_unit_ids" jsonschema:"The complete replacement set of target unit IDs."`
+	TargetUnitIDs  []int64 `json:"target_unit_ids,omitempty" jsonschema:"The complete replacement set of target unit IDs."`
 	Revision       *int64  `json:"revision,omitempty" jsonschema:"Revision from the latest read. Required for collaborative paths."`
 }
 
@@ -91,8 +97,8 @@ func (application *adapter) createLearningPath(
 	_ context.Context, request *mcp.CallToolRequest, input createLearningPathInput,
 ) (*mcp.CallToolResult, toolOutput[learningPath], error) {
 	user := userFromRequest(request)
-	created, err := learning.CreateLearningPath(
-		application.database, user.ID, input.Name, input.TargetUnitIDs,
+	created, err := learning.CreatePathWithGoals(
+		application.database, user.ID, input.Name, input.TargetUnitIDs, learning.Goals{Manual: input.Manual, Semantic: input.Semantic},
 	)
 	if err != nil {
 		return learningPathFailure[learningPath]("create learning path", err)
@@ -115,8 +121,8 @@ func (application *adapter) updateLearningPath(
 		}
 		revisions = append(revisions, *input.Revision)
 	}
-	err := learning.UpdateLearningPath(
-		application.database, user.ID, input.LearningPathID, input.Name, input.TargetUnitIDs, revisions...,
+	err := learning.UpdatePathWithGoals(
+		application.database, user.ID, input.LearningPathID, input.Name, input.TargetUnitIDs, learning.Goals{Manual: input.Manual, Semantic: input.Semantic}, revisions...,
 	)
 	if err != nil {
 		return learningPathFailure[learningPath]("update learning path", err)
@@ -212,6 +218,9 @@ func (application *adapter) getRecommendations(
 func learningPathFailure[T any](
 	operation string, err error,
 ) (*mcp.CallToolResult, toolOutput[T], error) {
+	if errors.Is(err, learning.ErrInvalidGoals) {
+		return failed[T]("validation_failed", err.Error(), nil)
+	}
 	switch curriculum.ClassifyDomainError(err) {
 	case curriculum.DomainErrorLearningPathConflict:
 		return failed[T]("learning_path_conflict", "Reload the path and supply its current revision before saving.", nil)

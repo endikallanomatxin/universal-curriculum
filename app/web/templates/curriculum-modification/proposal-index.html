@@ -4,7 +4,7 @@
         <div class="ui-pane__inner proposal-pane proposal-index" data-pane-content-width="narrow">
           <header class="proposal-pane__header">
             <h1 id="proposal-index-title">Proposals</h1>
-            {{ template "auto-refresh-button" "list" }}
+            {{ if not .Duplicates }}{{ template "auto-refresh-button" "list" }}{{ end }}
           </header>
 
           {{ if .Error }}<p class="form-error proposal-index__error" role="alert">{{ .Error }}</p>{{ end }}
@@ -107,6 +107,13 @@
                  aria-expanded="{{ if .ShowProposalHistory }}true{{ else }}false{{ end }}">
                 <span class="material-symbols-rounded" aria-hidden="true">history</span>
                 Show history
+              </a>
+              <a class="pane-list-action" href="/curriculum-modification?duplicates=1"
+                 hx-get="/curriculum-modification?duplicates=1" hx-target="#workspace"
+                 hx-select="#workspace" hx-swap="outerHTML transition:true" hx-push-url="true"
+                 data-panel-navigation="open-or-replace" aria-expanded="{{ if .Duplicates }}true{{ else }}false{{ end }}">
+                <span class="material-symbols-rounded" aria-hidden="true">difference</span>
+                Check for duplicates
               </a>
             </div>
           </section>

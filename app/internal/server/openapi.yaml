@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Universal Curriculum experimental API
-  version: 0.5.3
+  version: 0.6.0
   description: |
     Experimental API for the 0.x release line. This unversioned contract may
     change between minor releases and does not yet provide compatibility
@@ -58,6 +58,7 @@ paths:
         - $ref: '#/components/parameters/Limit'
         - $ref: '#/components/parameters/Offset'
         - name: query
+          description: Literal titles (exact, prefix, then substring), content, then related units. Includes cosine scores above 0.5 and scores above 0.44 within 0.05 of the best score.
           in: query
           schema: {type: string, maxLength: 200}
       responses:
@@ -67,8 +68,9 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [units, page]
+                required: [units, page, semantic_search]
                 properties:
+                  semantic_search: {type: boolean, description: Whether the query was compared with indexed units.}
                   units:
                     type: array
                     items: {$ref: '#/components/schemas/UnitSummary'}
@@ -722,7 +724,7 @@ components:
       required: [name, release, status, documentation]
       properties:
         name: {type: string, const: Universal Curriculum API}
-        release: {type: string, const: 0.5.3}
+        release: {type: string, const: 0.6.0}
         status: {type: string, const: experimental}
         documentation: {type: string, const: /api/openapi.yaml}
     Page:
@@ -740,6 +742,9 @@ components:
         id: {type: integer, format: int64}
         name: {type: string, minLength: 1, maxLength: 200}
         retired: {type: boolean}
+        weight: {type: number, minimum: 0, maximum: 1, description: Resolved importance for a path target.}
+        match: {type: string, enum: [title, content, semantic], description: Reason for inclusion in a nonempty search.}
+        similarity: {type: number, description: Cosine similarity when indexed search is available.}
     Unit:
       allOf:
         - $ref: '#/components/schemas/UnitSummary'
@@ -783,11 +788,38 @@ components:
         dependencies:
           type: array
           items: {$ref: '#/components/schemas/Dependency'}
+    ManualTarget:
+      type: object
+      additionalProperties: false
+      required: [unit_id, weight]
+      properties:
+        unit_id: {type: integer, format: int64, minimum: 1}
+        weight: {type: number, minimum: 0, maximum: 1}
+    SemanticGoal:
+      type: object
+      additionalProperties: false
+      required: [description, threshold, gain]
+      properties:
+        description: {type: string, minLength: 1, maxLength: 2000}
+        threshold: {type: number, minimum: 0, exclusiveMaximum: 1}
+        saturation: {type: number, exclusiveMinimum: 0, maximum: 1, default: 1, description: Similarity at which the full weight applies. Must exceed threshold.}
+        gain: {type: number, minimum: 0, maximum: 1, description: Full goal weight.}
     LearningPathInput:
       type: object
       additionalProperties: false
-      required: [name, target_unit_ids]
+      required: [name]
+      description: Replace all goals. Legacy IDs have weight one. Semantic descriptions are sent to the configured provider for asynchronous indexing.
+      anyOf:
+        - required: [target_unit_ids]
+        - required: [manual_targets]
+        - required: [semantic_goals]
       properties:
+        manual_targets:
+          type: array
+          items: {$ref: '#/components/schemas/ManualTarget'}
+        semantic_goals:
+          type: array
+          items: {$ref: '#/components/schemas/SemanticGoal'}
         revision: {type: integer, format: int64, minimum: 1, description: Revision for collaborative updates.}
         name: {type: string, minLength: 1, maxLength: 200}
         target_unit_ids:
@@ -799,6 +831,12 @@ components:
       type: object
       required: [id, name, target_units, created_at, updated_at, revision, collaborative, can_edit, following]
       properties:
+        manual_targets:
+          type: array
+          items: {$ref: '#/components/schemas/ManualTarget'}
+        semantic_goals:
+          type: array
+          items: {$ref: '#/components/schemas/SemanticGoal'}
         id: {type: integer, format: int64}
         name: {type: string, minLength: 1, maxLength: 200}
         target_units:

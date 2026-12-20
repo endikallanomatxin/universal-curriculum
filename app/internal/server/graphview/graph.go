@@ -1,6 +1,7 @@
 package graphview
 
 import (
+	"cmp"
 	"container/heap"
 	"errors"
 	"fmt"
@@ -23,8 +24,9 @@ const (
 )
 
 type CurriculumGraphLayoutHints struct {
-	Order    map[int64]int
-	AnchorID *int64
+	Order      map[int64]int
+	Priorities map[int64]float64
+	AnchorID   *int64
 }
 
 func CurriculumNeighborhood(graph *curriculumgraph.CurriculumGraph, focusID *int64) (*curriculumgraph.CurriculumGraph, *curriculumgraph.Unit, []CurriculumGraphBoundary, error) {
@@ -322,7 +324,7 @@ func BuildCurriculumGraphLayoutWithHints(graph *curriculumgraph.CurriculumGraph,
 		return layout, nil
 	}
 	for _, unit := range graph.Units {
-		layout.Nodes = append(layout.Nodes, CurriculumGraphNode{Unit: unit})
+		layout.Nodes = append(layout.Nodes, CurriculumGraphNode{Unit: unit, Priority: hints.Priorities[unit.ID]})
 	}
 	for _, dependency := range graph.Dependencies {
 		layout.Edges = append(layout.Edges, CurriculumGraphEdge{
@@ -378,9 +380,10 @@ func curriculumGraphMovementWeights(graph *CurriculumGraphLayout, anchorID *int6
 }
 
 type curriculumOrderScore struct {
-	Crossings int
-	EdgeSpan  int
-	Movement  int
+	Crossings        int
+	EdgeSpan         int
+	Movement         int
+	WeightedPosition int64
 }
 
 type curriculumOrderCandidate struct {
@@ -483,9 +486,12 @@ func preferredCurriculumOrder(candidates []curriculumOrderCandidate, edgeCount i
 		if candidate.score.Crossings != bestCrossings || candidate.score.EdgeSpan > bestSpan+spanTolerance {
 			continue
 		}
-		if !found || candidate.score.Movement < best.score.Movement ||
-			candidate.score.Movement == best.score.Movement && candidate.score.EdgeSpan < best.score.EdgeSpan ||
-			candidate.score.Movement == best.score.Movement && candidate.score.EdgeSpan == best.score.EdgeSpan && candidate.key < best.key {
+		if !found || cmp.Or(
+			cmp.Compare(candidate.score.Movement, best.score.Movement),
+			cmp.Compare(candidate.score.EdgeSpan, best.score.EdgeSpan),
+			cmp.Compare(candidate.score.WeightedPosition, best.score.WeightedPosition),
+			cmp.Compare(candidate.key, best.key),
+		) < 0 {
 			best = candidate
 			found = true
 		}
@@ -510,6 +516,8 @@ func scoreCurriculumNodes(
 	positions := make(map[int64]int, len(nodes))
 	for index, node := range nodes {
 		positions[node.ID] = index
+		// Fixed point keeps tied totals independent of summation order.
+		score.WeightedPosition += int64(index) * int64(math.Round(node.Priority*1e9))
 		if previous, exists := previousOrder[node.ID]; exists {
 			score.Movement += absoluteInt(index-previous) * curriculumMovementWeight(node.ID, movementWeights)
 		}
@@ -558,7 +566,10 @@ func (score curriculumOrderScore) betterThan(other curriculumOrderScore) bool {
 	if score.EdgeSpan != other.EdgeSpan {
 		return score.EdgeSpan < other.EdgeSpan
 	}
-	return score.Movement < other.Movement
+	if score.Movement != other.Movement {
+		return score.Movement < other.Movement
+	}
+	return score.WeightedPosition < other.WeightedPosition
 }
 
 func intervalsInterleave(leftStart, leftEnd, rightStart, rightEnd int) bool {
@@ -635,6 +646,9 @@ type traversalQueue []traversalCandidate
 func (q traversalQueue) Len() int { return len(q) }
 func (q traversalQueue) Less(i, j int) bool {
 	a, b := q[i], q[j]
+	if a.node.Priority != b.node.Priority {
+		return a.node.Priority > b.node.Priority
+	}
 	if a.known != b.known {
 		return a.known
 	}

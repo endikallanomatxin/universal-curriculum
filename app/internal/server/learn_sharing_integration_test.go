@@ -1,14 +1,18 @@
 package server
 
 import (
+	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
 
+	"universal-curriculum/internal/domain/curriculum/graph"
 	"universal-curriculum/internal/domain/curriculum/learning"
 	"universal-curriculum/internal/platform/identity"
 	"universal-curriculum/internal/testutil"
@@ -257,5 +261,122 @@ func TestLearningPathSharingKeepsCopyAndCollaborationSeparate(t *testing.T) {
 	saved := request(http.MethodGet, copied.Header().Get("Location"), reader.ID, nil, http.StatusOK)
 	if !strings.Contains(saved.Body.String(), "Shared study goals") {
 		t.Fatal("the reader's copy changed with the original")
+	}
+}
+
+type previewProvider struct{}
+
+func (previewProvider) Space() string { return "preview" }
+func (previewProvider) Embed(_ context.Context, text string) ([]float64, error) {
+	if text == "Understanding air quality" {
+		return []float64{1, 0}, nil
+	}
+	return []float64{4, 3}, nil
+}
+
+func TestSemanticGoalPreviewAndSharing(t *testing.T) {
+	db := openAPIIntegrationDatabase(t)
+	owner, unit := createCurriculumModificationFixture(t, db)
+	provider := previewProvider{}
+	server := New(Config{AppBaseURL: "https://example.test", Embedder: provider}, db, loadCurriculumModificationIntegrationTemplates(t), nil)
+	if _, err := graph.IndexUnit(t.Context(), db, provider, 0); err != nil {
+		t.Fatal(err)
+	}
+	form := url.Values{"csrf_token": {"test-token"}, "description": {"Understanding air quality"}, "threshold": {"0.5"}, "gain": {"0.5"}, "name": {"Preview"}}
+	post := func(path string, code int) *httptest.ResponseRecorder {
+		t.Helper()
+		r := httptest.NewRequest(http.MethodPost, path, strings.NewReader(form.Encode()))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		w := httptest.NewRecorder()
+		server.Handler.ServeHTTP(w, WithSession(r, owner.ID, "test-token"))
+		if w.Code != code {
+			t.Fatalf("%s: %d %s", path, w.Code, w.Body.String())
+		}
+		return w
+	}
+	response := post("/learn/goals/preview", http.StatusOK)
+	var scores map[int64]float64
+	if err := json.Unmarshal(response.Body.Bytes(), &scores); err != nil || math.Abs(scores[unit.ID]-0.8) > 1e-6 {
+		t.Fatal(scores, err)
+	}
+	form.Set("threshold", "1")
+	post("/learn/paths", http.StatusBadRequest)
+	form.Set("threshold", "0.5")
+	form.Set("saturation", "0.5")
+	post("/learn/paths", http.StatusBadRequest)
+	form.Set("saturation", "0.7")
+	form.Set("unit_ids", fmt.Sprint(unit.ID))
+	form.Set(fmt.Sprintf("weight_%d", unit.ID), "0.2")
+	post("/learn/paths", http.StatusSeeOther)
+	if _, err := learning.IndexGoal(t.Context(), db, provider, 0); err != nil {
+		t.Fatal(err)
+	}
+	paths, err := learning.ListLearningPaths(db, owner.ID)
+	if err != nil || len(paths) != 1 || len(paths[0].Semantic) != 1 || paths[0].Semantic[0].SaturationLimit() != 0.7 || paths[0].Weights[unit.ID] != 0.5 {
+		t.Fatal(paths, err)
+	}
+	indexed, err := learning.EditorSimilarities(t.Context(), db, owner.ID, paths[0].ID)
+	if err != nil || math.Abs(indexed["Understanding air quality"][unit.ID]-scores[unit.ID]) > 1e-6 {
+		t.Fatalf("indexed editor scores differ from preview: %v, %v", indexed, err)
+	}
+	if err = learning.SetLearningPathLink(db, owner.ID, paths[0].ID, true); err != nil {
+		t.Fatal(err)
+	}
+	settings, err := learning.GetPathSharing(db, owner.ID, paths[0].ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hidden, err := learning.EditorSimilarities(t.Context(), db, owner.ID+1, paths[0].ID)
+	if err != nil || len(hidden) != 0 {
+		t.Fatalf("shared path exposed private goal scores: %v, %v", hidden, err)
+	}
+	shared, err := learning.GetSharedLearningPath(db, settings.Token)
+	if err != nil || shared == nil || len(shared.Semantic) != 1 || shared.Semantic[0].Description != "Understanding air quality" || shared.CanEdit || shared.Weights[unit.ID] != paths[0].Weights[unit.ID] {
+		t.Fatal(shared, err)
+	}
+
+	reader, err := identity.RegisterLocalUser(db, "Reader", "reader@example.org", "long-enough-password")
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkShared := func(description string) {
+		t.Helper()
+		response := httptest.NewRecorder()
+		server.Handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/learn?share="+settings.Token, nil))
+		if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), description) || !strings.Contains(response.Body.String(), "Log in to make a copy") || strings.Contains(response.Body.String(), "data-goal-scores") {
+			t.Fatalf("shared goal not readable or copyable: %d", response.Code)
+		}
+	}
+	checkShared("Understanding air quality")
+	copyPath, err := learning.CopyLearningPath(db, reader.ID, 0, settings.Token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := learning.FollowLearningPath(db, reader.ID, settings.Token); err != nil {
+		t.Fatal(err)
+	}
+	followed, err := learning.GetLearningPath(db, reader.ID, shared.ID)
+	if err != nil || followed == nil || followed.CanEdit || len(followed.Semantic) != 1 {
+		t.Fatal(followed, err)
+	}
+	if err := learning.UpdatePathWithGoals(db, owner.ID, shared.ID, "Updated", nil, learning.Goals{Semantic: []learning.SemanticGoal{{Description: "New goal", Threshold: 0.9, Gain: 1}}}); err != nil {
+		t.Fatal(err)
+	}
+	independent, err := learning.GetLearningPath(db, reader.ID, copyPath.ID)
+	if err != nil || independent == nil || !independent.CanEdit || len(independent.Manual) != 1 || independent.Manual[0].Weight != 0.2 || len(independent.Semantic) != 1 || independent.Weights[unit.ID] != 0.5 {
+		t.Fatal(independent, err)
+	}
+	g := independent.Semantic[0]
+	if g.Description != "Understanding air quality" || g.Threshold != 0.5 || g.SaturationLimit() != 0.7 || g.Gain != 0.5 {
+		t.Fatal(g)
+	}
+	checkShared("New goal")
+	pending, err := learning.CopyLearningPath(db, reader.ID, shared.ID, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved, err := learning.GetLearningPath(db, reader.ID, pending.ID)
+	if err != nil || saved == nil || len(saved.Units) != 0 || len(saved.Semantic) != 1 || saved.Semantic[0].Description != "New goal" {
+		t.Fatal(saved, err)
 	}
 }

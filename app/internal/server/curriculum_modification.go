@@ -3,6 +3,7 @@ package server
 import (
 	"errors"
 	"log"
+	"math"
 	"net/http"
 	"strconv"
 	"time"
@@ -374,6 +375,20 @@ func (server *Server) renderCurriculumModification(writer http.ResponseWriter, r
 		CanEditProposal:         activeProposal != nil && activeProposal.Status == "draft" && (rebasePlan == nil || !rebasePlan.NeedsReview()),
 		ViewingAcceptedProposal: reviewedWorkingGraph != nil,
 		Error:                   message,
+	}
+	if raw := query.Get("duplicates"); raw != "" && listOnly && !showProposalHistory {
+		page, parseErr := strconv.Atoi(raw)
+		if parseErr != nil || page < 1 || page > math.MaxInt/curriculumProposalListPageSize {
+			http.Error(writer, "Invalid duplicate review page", http.StatusBadRequest)
+			return
+		}
+		review, reviewErr := curriculumgraph.PublishedDuplicates(request.Context(), server.Database, server.Config.Embedder, curriculumProposalListPageSize, (page-1)*curriculumProposalListPageSize)
+		data.Duplicates = &duplicateReviewView{DuplicateReview: review, Previous: page - 1, Failed: reviewErr != nil}
+		if reviewErr != nil {
+			log.Printf("review curriculum duplicates: %v", reviewErr)
+		} else if page*curriculumProposalListPageSize < review.Total {
+			data.Duplicates.Next = page + 1
+		}
 	}
 	viewStart := time.Now()
 	data.PublishWarning = curriculumRecognitionPublishWarning(activeProposal)

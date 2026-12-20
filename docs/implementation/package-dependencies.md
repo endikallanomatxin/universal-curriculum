@@ -115,3 +115,10 @@ Make read hydration explicit with summary/detail contracts where their needs
 differ. A loader must not silently change its shape based on the concrete
 executor, ignore related-data errors or issue one hydration query per list row.
 Prefer batch reads, and keep derived domain meaning in its authoritative owner.
+
+## Embedding providers
+
+The graph domain defines the Embedder contract and indexes published units.
+Learning indexes semantic goal descriptions. The server command schedules
+both jobs and injects an optional HTTP client from infrastructure/embeddings.
+See [embedding operations](embeddings.md) for deployment and migration.

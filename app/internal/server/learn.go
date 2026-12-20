@@ -1,6 +1,7 @@
 package server
 
 import (
+	"encoding/json"
 	"errors"
 	"log"
 	"net/http"
@@ -14,6 +15,8 @@ import (
 )
 
 type learnPageData struct {
+	GoalScores        map[string]map[int64]float64
+	EmbeddingsEnabled bool
 	userPageData
 	Graph                *graphview.CurriculumGraphLayout
 	GraphView            curriculumGraphView
@@ -65,7 +68,7 @@ func (server *Server) learn(writer http.ResponseWriter, request *http.Request) {
 		writer.Header().Set("Cache-Control", "private, no-store")
 		writer.Header().Set("X-Robots-Tag", "noindex")
 	}
-	page, err := server.loadUserPageData(request, "learn", false)
+	page, err := server.loadUserPageData(request, "learn")
 	if err != nil {
 		log.Printf("load learn user: %v", err)
 		http.Error(writer, "Unable to load user", http.StatusInternalServerError)
@@ -77,7 +80,7 @@ func (server *Server) learn(writer http.ResponseWriter, request *http.Request) {
 		http.Error(writer, "Unable to load curriculum", http.StatusInternalServerError)
 		return
 	}
-	data := learnPageData{
+	data := learnPageData{EmbeddingsEnabled: server.Config.Embedder != nil,
 		userPageData: page,
 		AllUnits:     published.Units,
 	}
@@ -120,7 +123,17 @@ func (server *Server) learn(writer http.ResponseWriter, request *http.Request) {
 				http.Error(writer, "Learning path not found", http.StatusNotFound)
 				return
 			}
+			if data.EditingPath.CanEdit && len(data.EditingPath.Semantic) > 0 {
+				writer.Header().Set("Cache-Control", "private, no-store")
+				data.GoalScores, err = learning.EditorSimilarities(request.Context(), server.Database, userID, pathID)
+				if err != nil {
+					log.Printf("load target matches: %v", err)
+					http.Error(writer, "Unable to load target matches", http.StatusInternalServerError)
+					return
+				}
+			}
 			if data.EditingPath.UserID != userID {
+				data.CanCopyPath = len(data.EditingPath.Semantic) > 0
 				for _, unit := range data.EditingPath.Units {
 					if unit.Retired {
 						data.RetiredSharedTargets++
@@ -208,6 +221,20 @@ func (server *Server) learn(writer http.ResponseWriter, request *http.Request) {
 		visibleGraph = learning.CurriculumPathSubgraph(published, targetIDs)
 		data.ShowGraph = true
 	}
+	weights := map[int64]float64{}
+	if data.CombinePaths {
+		for _, path := range data.Paths {
+			for id, w := range path.Weights {
+				weights[id] = max(weights[id], w)
+			}
+		}
+	} else if data.SelectedPath != nil {
+		weights = data.SelectedPath.Weights
+	}
+	var priorities learning.PathPriorities
+	if len(weights) > 0 {
+		priorities = learning.CalculatePathPriorities(visibleGraph, weights, data.CompletedUnitIDs)
+	}
 	view := request.URL.Query().Get("view")
 	data.FullPath = view == "full"
 	data.TargetsOnly = view == "targets" && !data.ExploreAll
@@ -273,7 +300,7 @@ func (server *Server) learn(writer http.ResponseWriter, request *http.Request) {
 	layoutHints := curriculumLayoutHints(request)
 	if focusID == nil && !data.FullPath && !data.TargetsOnly {
 		data.Frontier = true
-		frontier := graphview.LearningFrontier(visibleGraph, data.CompletedUnitIDs, data.TargetUnitIDs)
+		frontier := graphview.LearningFrontier(visibleGraph, data.CompletedUnitIDs, priorities)
 		visibleGraph, boundaries = frontier.Graph, frontier.Boundaries
 		data.AvailableCount, data.ShownAvailableCount, data.PendingCount = frontier.Available, frontier.Shown, frontier.Pending
 		if len(data.TargetUnitIDs) > 0 {
@@ -284,6 +311,7 @@ func (server *Server) learn(writer http.ResponseWriter, request *http.Request) {
 		}
 	}
 	layoutHints.AnchorID = focusID
+	layoutHints.Priorities = priorities.ByUnit
 	data.Graph, err = graphview.BuildCurriculumGraphLayoutWithHints(visibleGraph, layoutHints)
 	if err != nil {
 		log.Printf("lay out learn curriculum: %v", err)
@@ -334,7 +362,7 @@ func (server *Server) learn(writer http.ResponseWriter, request *http.Request) {
 		"Arrows go from each prerequisite to the units that depend on it. Hover or focus a unit to highlight its path.",
 		data.Graph,
 		data.FocusedUnit,
-		data.TargetUnitIDs,
+		weights,
 		data.CompletionStatuses,
 		authenticated,
 		navigateURL,
@@ -347,6 +375,7 @@ func (server *Server) learn(writer http.ResponseWriter, request *http.Request) {
 		data.NavigableUnits,
 		navigateURL,
 	)
+	data.GraphSearch.Hybrid = data.EmbeddingsEnabled
 	server.render(writer, "learn.html", data)
 }
 
@@ -474,9 +503,14 @@ func (server *Server) createLearningPath(writer http.ResponseWriter, request *ht
 		return
 	}
 	userID, _ := SessionUserID(request)
-	path, err := learning.CreateLearningPath(
+	goals, err := parsePathGoals(request.PostForm)
+	if err != nil {
+		http.Error(writer, learningPathError(err), http.StatusBadRequest)
+		return
+	}
+	path, err := learning.CreatePathWithGoals(
 		server.Database, userID, request.FormValue("name"),
-		parseLearningPathUnitIDs(request.Form["unit_ids"]),
+		nil, goals,
 	)
 	if err != nil {
 		http.Error(writer, learningPathError(err), http.StatusBadRequest)
@@ -504,10 +538,13 @@ func (server *Server) updateLearningPath(writer http.ResponseWriter, request *ht
 		}
 		revisions = append(revisions, revision)
 	}
-	err = learning.UpdateLearningPath(
-		server.Database, userID, pathID, request.FormValue("name"),
-		parseLearningPathUnitIDs(request.Form["unit_ids"]), revisions...,
-	)
+	goals, err := parsePathGoals(request.PostForm)
+	if err == nil {
+		err = learning.UpdatePathWithGoals(
+			server.Database, userID, pathID, request.FormValue("name"),
+			nil, goals, revisions...,
+		)
+	}
 	if err != nil {
 		if request.Header.Get("HX-Request") == "true" {
 			status := learningPathSaveStatusView{Error: learningPathError(err)}
@@ -585,7 +622,48 @@ func parseLearningPathUnitIDs(values []string) []int64 {
 	return ids
 }
 
+func parsePathGoals(form url.Values) (learning.Goals, error) {
+	var goals learning.Goals
+	for _, id := range parseLearningPathUnitIDs(form["unit_ids"]) {
+		weight := 1.0
+		key := "weight_" + strconv.FormatInt(id, 10)
+		if form.Has(key) {
+			var err error
+			weight, err = strconv.ParseFloat(form.Get(key), 64)
+			if err != nil {
+				return goals, learning.ErrInvalidGoals
+			}
+		}
+		goals.Manual = append(goals.Manual, learning.WeightedTarget{UnitID: id, Weight: weight})
+	}
+	texts := form["description"]
+	if form.Has("saturation") && len(texts) != len(form["saturation"]) || len(texts) != len(form["threshold"]) || len(texts) != len(form["gain"]) {
+		return goals, learning.ErrInvalidGoals
+	}
+	for i, text := range texts {
+		threshold, err := strconv.ParseFloat(form["threshold"][i], 64)
+		gain, gainErr := strconv.ParseFloat(form["gain"][i], 64)
+		if err != nil || gainErr != nil {
+			return goals, learning.ErrInvalidGoals
+		}
+		goal := learning.SemanticGoal{Description: text, Threshold: threshold, Gain: gain}
+		if form.Has("saturation") {
+			limit, err := strconv.ParseFloat(form["saturation"][i], 64)
+			if err != nil {
+				return goals, learning.ErrInvalidGoals
+			}
+			goal.Saturation = &limit
+		}
+		goals.Semantic = append(goals.Semantic, goal)
+	}
+	return goals, nil
+}
+
 func learningPathError(err error) string {
+	if errors.Is(err, learning.ErrInvalidGoals) {
+		return "Use unique descriptions and weights from 0 to 1. Saturation must be greater than threshold and at most 1."
+	}
+
 	if errors.Is(err, learning.ErrLearningPathConflict) {
 		return "This path has changed. Reopen the editor to review the latest targets before saving."
 	}
@@ -595,7 +673,7 @@ func learningPathError(err error) string {
 	case curriculum.DomainErrorLearningPathNameTooLong:
 		return "A learning path name cannot exceed 200 characters."
 	case curriculum.DomainErrorLearningPathUnitsRequired:
-		return "Select at least one target unit."
+		return "Select a target unit or add a semantic goal."
 	case curriculum.DomainErrorUnitNotFound:
 		return "A selected unit no longer exists."
 	case curriculum.DomainErrorLearningPathNotFound:
@@ -618,4 +696,29 @@ func curriculumLayoutHints(request *http.Request) graphview.CurriculumGraphLayou
 		}
 	}
 	return hints
+}
+
+func (server *Server) previewLearningGoal(w http.ResponseWriter, r *http.Request) {
+	if !server.parseLearningPathMutation(w, r) {
+		return
+	}
+	text := strings.TrimSpace(r.PostForm.Get("description"))
+	if text == "" || len([]rune(text)) > 2000 {
+		http.Error(w, "Enter a description of 1–2000 characters.", http.StatusBadRequest)
+		return
+	}
+	if server.Config.Embedder == nil {
+		http.Error(w, "Indexing is offline.", http.StatusServiceUnavailable)
+		return
+	}
+	scores, err := curriculumgraph.GoalSimilarities(r.Context(), server.Database, server.Config.Embedder, text)
+	if err != nil {
+		http.Error(w, "Preview unavailable.", http.StatusServiceUnavailable)
+		return
+	}
+	w.Header().Set("Cache-Control", "private, no-store")
+	w.Header().Set("Content-Type", "application/json")
+	if err := json.NewEncoder(w).Encode(scores); err != nil {
+		log.Printf("encode goal preview: %v", err)
+	}
 }

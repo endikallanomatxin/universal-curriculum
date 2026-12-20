@@ -147,9 +147,27 @@ Anyone can, without an account:
 - read notes and use educational resources;
 - view a manageable local region instead of the entire graph at once.
 
+Search prioritizes title matches, followed by content matches and then
+units related by meaning. Semantic search is optional. Text search remains
+available when the embedding service is unavailable. Graph navigation and
+target selection limit results to the units available in each view.
+
 ### 5.2 Guidance
 
-Students choose one or more target units. The platform:
+Students choose manual targets and can describe semantic goals. A manual
+target defaults to weight 1. Zero removes its contribution. A semantic goal
+selects current published units with cosine similarity above its threshold
+and increases their contribution linearly from zero at the threshold to the
+goal weight at saturation. Stronger matches keep that weight. Each goal has
+0 ≤ threshold < saturation ≤ 1 and a weight between 0 and 1. The weight
+of an existing match is independent of other units in the curriculum.
+The greatest contribution wins. Semantic matches refresh as indexing progresses.
+Anyone who can read a path can inspect its semantic goals and settings.
+Copies preserve published manual targets with their assigned weights and
+all semantic definitions, including goals with no current matches. Each copy
+resolves its own matches independently of future edits to the source.
+
+The platform:
 
 1. finds every required dependency;
 2. excludes units the student has already completed from the suggested path;
@@ -159,15 +177,18 @@ Students choose one or more target units. The platform:
 
 When several paths are valid, the system presents the alternatives rather than
 inventing a mandatory sequence. For paths with selected targets, suggested next
-steps prioritize the longest remaining chain toward a target, measured in
-pending units. Immediate unlocks break ties.
+steps maximize the product of target weight and pending chain length across
+all routes. Immediate unlocks break ties. Weights belong to targets. The path
+graph displays each pending unit's highest route priority, counting both
+endpoints, and uses it to order independent options. Completed units have
+no pending priority.
 
 Students can inspect each personal learning path separately or combine all of
 their paths into one graph of targets and required prerequisites. They can
 also inspect just the targets.
 
 A learning path is private until its owner shares it. A read-only link lets
-anyone with the link consult the path's current name and targets. Signed-in
+anyone with the link consult the path's current name, goals and targets. Signed-in
 viewers can save an independent copy or follow the original in their learning
 path list. Learners can unfollow at any time. Revoking the link invalidates the URL.
 Existing followers keep access until they unfollow or the owner removes them.
@@ -290,6 +311,10 @@ create a proposal. Active proposals they authored or coauthored come next,
 with other submissions available in a disclosure. Recent decisions on their
 contributions include change counts by type. The publication history follows.
 
+Contributors can check the published curriculum for possible duplicate
+units without opening a draft. The review lists pairs with matching
+titles or high semantic similarity and leaves publication unchanged.
+
 Contributors can enable automatic refresh from the proposal list to follow
 their latest draft or submission as they work, including through MCP.
 Opening a proposal or unit manually limits following to that view. New
@@ -322,8 +347,8 @@ These choices are valid, but the publishing interface warns the author before
 continuing so they are not made accidentally.
 
 Recognitions also keep personal learning goals aligned with the evolving
-curriculum. When a proposal is accepted, every learning-path target matching a
-recognition source adds all targets of that recognition. The source remains a
+curriculum. When a proposal is accepted, every manual learning-path target matching a
+recognition source adds all targets of that recognition at the greatest applicable manual weight. The source remains a
 target while it remains in the resulting curriculum, and is removed from the
 path only when the proposal also removes that unit. A path need only contain
 one source of a many-source recognition for its targets to be added; unlike

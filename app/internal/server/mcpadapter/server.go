@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"universal-curriculum/internal/domain/curriculum/graph"
 
 	"universal-curriculum/internal/platform/identity"
 
@@ -30,6 +31,7 @@ var (
 )
 
 type adapter struct {
+	embedder graph.Embedder
 	database *sql.DB
 	baseURL  string
 }
@@ -40,7 +42,10 @@ type servers struct {
 }
 
 func NewHandler(database *sql.DB, baseURL string) http.Handler {
-	application := &adapter{database: database, baseURL: strings.TrimRight(baseURL, "/")}
+	return NewSearchHandler(database, baseURL, nil)
+}
+func NewSearchHandler(database *sql.DB, baseURL string, e graph.Embedder) http.Handler {
+	application := &adapter{database: database, embedder: e, baseURL: strings.TrimRight(baseURL, "/")}
 	servers := newServers(application)
 	resourceURL := strings.TrimRight(baseURL, "/") + "/mcp"
 	stream := mcp.NewStreamableHTTPHandler(func(request *http.Request) *mcp.Server {
@@ -103,6 +108,9 @@ func newServer(application *adapter, contributor bool) *mcp.Server {
 	application.addReadTools(server)
 	application.addLearningTools(server)
 	if contributor {
+		addTool(server, "find_duplicate_units", "Find possible duplicate units",
+			"Review pairs of published units with matching titles or cosine similarity of at least 0.85. Uses existing embeddings only. Inspect both units with get_unit before proposing changes.",
+			readOnly("Find possible duplicate units"), application.findDuplicateUnits)
 		application.addProposalTools(server)
 	}
 	return server

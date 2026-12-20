@@ -10,6 +10,10 @@ import (
 )
 
 type Config struct {
+	EmbeddingEndpoint       string
+	EmbeddingModel          string
+	EmbeddingKey            string
+	EmbeddingRevision       string
 	Env                     string
 	Port                    string
 	StorageBackend          string
@@ -37,6 +41,10 @@ func LoadConfig() (Config, error) {
 	}
 
 	config := Config{
+		EmbeddingEndpoint:      os.Getenv("EMBEDDING_ENDPOINT"),
+		EmbeddingModel:         os.Getenv("EMBEDDING_MODEL"),
+		EmbeddingKey:           os.Getenv("EMBEDDING_API_KEY"),
+		EmbeddingRevision:      os.Getenv("EMBEDDING_REVISION"),
 		Env:                    env,
 		Port:                   getEnv("PORT", "8080"),
 		StorageBackend:         getEnv("STORAGE_BACKEND", "local"),

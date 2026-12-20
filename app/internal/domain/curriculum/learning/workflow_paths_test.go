@@ -124,3 +124,23 @@ func TestPrioritizedLearningPathUnitsPrefersLongestPendingChain(t *testing.T) {
 		t.Fatalf("remaining long branch should unlock the other branch's next step: %+v", steps)
 	}
 }
+
+func TestWeightedSharedPrerequisiteChoosesBestRouteAfterExtension(t *testing.T) {
+	graph := &curriculumgraph.CurriculumGraph{
+		Units:        []curriculumgraph.Unit{{ID: 1}, {ID: 2, Name: "Near"}, {ID: 3, Name: "Far"}, {ID: 4}},
+		Dependencies: []curriculumgraph.UnitDependency{{UnitID: 2, PrerequisiteID: 1}, {UnitID: 3, PrerequisiteID: 2}},
+	}
+	targets := map[int64]float64{2: 0.9, 3: 0.55, 4: 1}
+	result := CalculatePathPriorities(graph, targets, nil)
+	if got := result.ByUnit; got[1] != 1.8 || got[2] != 1.1 || got[3] != 0.55 || got[4] != 1 {
+		t.Fatal(got)
+	}
+	steps := result.Steps
+	if len(steps) != 2 || steps[0].ID != 1 || steps[0].TargetName != "Near" || steps[0].Priority != result.ByUnit[1] {
+		t.Fatal(steps)
+	}
+	progressed := CalculatePathPriorities(graph, targets, map[int64]bool{1: true})
+	if _, ok := progressed.ByUnit[1]; ok || progressed.Steps[0].ID != 2 || progressed.Steps[0].Priority != 1.1 {
+		t.Fatal(progressed)
+	}
+}

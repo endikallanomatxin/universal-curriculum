@@ -2,6 +2,8 @@ package main
 
 import (
 	"fmt"
+	"universal-curriculum/internal/domain/curriculum/graph"
+	"universal-curriculum/internal/infrastructure/embeddings"
 
 	"universal-curriculum/internal/infrastructure/config"
 	pgdatabase "universal-curriculum/internal/infrastructure/database"
@@ -16,6 +18,13 @@ func setup() (*server.Server, error) {
 	if err != nil {
 		return nil, err
 	}
+	var provider graph.Embedder
+	if cfg.EmbeddingEndpoint != "" || cfg.EmbeddingModel != "" {
+		provider, err = embeddings.New(cfg.EmbeddingEndpoint, cfg.EmbeddingModel, cfg.EmbeddingKey, cfg.EmbeddingRevision)
+		if err != nil {
+			return nil, err
+		}
+	}
 	database, err := pgdatabase.Open(cfg.PostgresConnString())
 	if err != nil {
 		return nil, err
@@ -29,5 +38,9 @@ func setup() (*server.Server, error) {
 		_ = database.Close()
 		return nil, fmt.Errorf("ensure bootstrap administrator: %w", err)
 	}
-	return server.New(server.Config{Env: cfg.Env, Port: cfg.Port, AppBaseURL: cfg.AppBaseURL, TrustRenderProxyHeaders: cfg.TrustRenderProxyHeaders}, database, templates, mailer.NewResendEmailSender(cfg.ResendAPIKey, cfg.EmailFrom)), nil
+	runtime := server.Config{
+		Embedder: provider, Env: cfg.Env, Port: cfg.Port,
+		AppBaseURL: cfg.AppBaseURL, TrustRenderProxyHeaders: cfg.TrustRenderProxyHeaders,
+	}
+	return server.New(runtime, database, templates, mailer.NewResendEmailSender(cfg.ResendAPIKey, cfg.EmailFrom)), nil
 }

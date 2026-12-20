@@ -15,6 +15,8 @@ import (
 	"time"
 
 	"universal-curriculum/internal/domain/curriculum"
+	"universal-curriculum/internal/domain/curriculum/graph"
+	"universal-curriculum/internal/domain/curriculum/learning"
 	"universal-curriculum/internal/platform/identity"
 
 	_ "github.com/lib/pq"
@@ -64,7 +66,7 @@ func TestMCPAgentWorkflowWithPostgreSQL(t *testing.T) {
 	searchResult := callIntegrationTool[searchUnitsOutput](t, learnerSession, "search_units", map[string]any{
 		"query": "build on the foundations",
 	})
-	if !searchResult.OK || searchResult.Data == nil || len(searchResult.Data.Units) != 1 || searchResult.Data.Units[0].ID != advanced.ID {
+	if !searchResult.OK || searchResult.Data == nil || len(searchResult.Data.Units) != 1 || searchResult.Data.Units[0].Match != "content" || searchResult.Data.Units[0].ID != advanced.ID {
 		t.Fatalf("content search result = %#v", searchResult)
 	}
 	publishedResource, err := learnerSession.ReadResource(context.Background(), &mcp.ReadResourceParams{URI: "curriculum://published"})
@@ -96,9 +98,10 @@ func TestMCPAgentWorkflowWithPostgreSQL(t *testing.T) {
 		t.Fatalf("unit resource detail = %#v", advancedDocument)
 	}
 	pathResult := callIntegrationTool[learningPath](t, learnerSession, "create_learning_path", map[string]any{
-		"name": "Agent path", "target_unit_ids": []int64{advanced.ID},
+		"name": "Agent path", "manual_targets": []any{map[string]any{"unit_id": advanced.ID, "weight": 0.7}},
+		"semantic_goals": []any{map[string]any{"description": "Learn foundations", "threshold": 0.5, "gain": 0.6}},
 	})
-	if !pathResult.OK || pathResult.Data == nil {
+	if !pathResult.OK || pathResult.Data == nil || len(pathResult.Data.Semantic) != 1 || len(pathResult.Data.TargetUnits) != 1 || pathResult.Data.TargetUnits[0].Weight != 0.7 {
 		t.Fatalf("create path result = %#v", pathResult)
 	}
 	recommendations := callIntegrationTool[recommendationsOutput](t, learnerSession, "get_recommendations", map[string]any{})
@@ -117,6 +120,43 @@ func TestMCPAgentWorkflowWithPostgreSQL(t *testing.T) {
 		t.Fatalf("recommendations after progress = %#v", recommendations)
 	}
 
+	// Update a mixed path to a semantic-only goal before the worker catches up.
+	updatedPath := callIntegrationTool[learningPath](t, learnerSession, "update_learning_path", map[string]any{
+		"learning_path_id": pathResult.Data.ID, "revision": pathResult.Data.Revision, "name": "Semantic path",
+		"semantic_goals": []any{map[string]any{"description": "Learn foundations", "threshold": 0.4, "saturation": 0.8, "gain": 0.6}},
+	})
+	if !updatedPath.OK || updatedPath.Data == nil || len(updatedPath.Data.TargetUnits) != 0 || len(updatedPath.Data.Manual) != 0 {
+		t.Fatal(updatedPath)
+	}
+	checkMatches := func(want int) {
+		t.Helper()
+		result := callIntegrationTool[learningPathsOutput](t, learnerSession, "get_learning_paths", map[string]any{})
+		if !result.OK || result.Data == nil || len(result.Data.LearningPaths) != 1 {
+			t.Fatal(result)
+		}
+		path := result.Data.LearningPaths[0]
+		if len(path.TargetUnits) != want || len(path.Semantic) != 1 || path.Semantic[0].SaturationLimit() != 0.8 || path.Revision != updatedPath.Data.Revision {
+			t.Fatal(path)
+		}
+		for _, u := range path.TargetUnits {
+			if u.Weight != 0.6 {
+				t.Fatal(u)
+			}
+		}
+	}
+	for _, provider := range []graph.Embedder{duplicateTestProvider{}, replacementProvider{}} {
+		if _, err := learning.IndexGoal(t.Context(), database, provider, 0); err != nil {
+			t.Fatal(err)
+		}
+		checkMatches(0)
+		for n := 1; n <= 2; n++ {
+			if _, err := graph.IndexUnit(t.Context(), database, provider, 0); err != nil {
+				t.Fatal(err)
+			}
+			checkMatches(n)
+		}
+	}
+
 	otherSession, closeOther := connectIntegrationMCP(t, database, otherLearner)
 	defer closeOther()
 	otherPaths := callIntegrationTool[learningPathsOutput](t, otherSession, "get_learning_paths", map[string]any{})
@@ -128,8 +168,8 @@ func TestMCPAgentWorkflowWithPostgreSQL(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, tool := range learnerTools.Tools {
-		if tool.Name == "create_proposal" {
-			t.Fatal("non-administrator discovered create_proposal")
+		if tool.Name == "create_proposal" || tool.Name == "find_duplicate_units" {
+			t.Fatalf("learner discovered contributor tool %s", tool.Name)
 		}
 	}
 
@@ -364,11 +404,16 @@ func registerMCPIntegrationUser(t *testing.T, database *sql.DB, name, email stri
 
 func connectIntegrationHTTPMCP(t *testing.T, database *sql.DB, user *identity.User) (*mcp.ClientSession, func()) {
 	t.Helper()
+	return connectIntegrationSearchMCP(t, database, user, nil)
+}
+
+func connectIntegrationSearchMCP(t *testing.T, database *sql.DB, user *identity.User, provider graph.Embedder) (*mcp.ClientSession, func()) {
+	t.Helper()
 	token, err := identity.CreateAPIToken(database, user.ID, "MCP integration")
 	if err != nil {
 		t.Fatal(err)
 	}
-	server := httptest.NewServer(NewHandler(database, "https://curriculum.example"))
+	server := httptest.NewServer(NewSearchHandler(database, "https://curriculum.example", provider))
 	httpClient := &http.Client{Transport: bearerTransport{token: token.Token, base: http.DefaultTransport}}
 	client := mcp.NewClient(&mcp.Implementation{Name: "integration-agent", Version: "1"}, nil)
 	session, err := client.Connect(context.Background(), &mcp.StreamableClientTransport{
@@ -422,4 +467,66 @@ func recognitionChangeCount(value proposal) int {
 		}
 	}
 	return count
+}
+
+type replacementProvider struct{}
+
+func (replacementProvider) Space() string { return "replacement" }
+func (replacementProvider) Embed(context.Context, string) ([]float64, error) {
+	return []float64{1, 0, 0}, nil
+}
+
+type duplicateTestProvider struct{}
+
+func (duplicateTestProvider) Space() string { return "duplicate-test" }
+func (duplicateTestProvider) Embed(context.Context, string) ([]float64, error) {
+	return []float64{1, 0}, nil
+}
+
+func TestFindDuplicateUnitsWithPostgreSQL(t *testing.T) {
+	db := openMCPIntegrationDatabase(t)
+	user := registerMCPIntegrationUser(t, db, "Contributor", "reviewer@example.com", false)
+	if _, err := db.Exec("UPDATE users SET is_contributor=TRUE WHERE id=$1", user.ID); err != nil {
+		t.Fatal(err)
+	}
+	proposal, err := curriculum.CreateCurriculumProposal(db, user.ID, "Published units", "Review possible duplicates.")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"Air quality", "Air Quality", "Atmospheric pollution"} {
+		if _, err := curriculum.CreateCurriculumUnit(db, user.ID, proposal.ID, name, "Learn about the atmosphere."); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := curriculum.SubmitCurriculumProposal(db, user.ID, proposal.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := curriculum.AcceptCurriculumProposal(db, proposal.ID); err != nil {
+		t.Fatal(err)
+	}
+	titles, closeTitles := connectIntegrationHTTPMCP(t, db, user)
+	defer closeTitles()
+	first := callIntegrationTool[duplicateUnitsOutput](t, titles, "find_duplicate_units", map[string]any{})
+	if !first.OK || first.Data == nil || first.Data.Indexed != 0 || first.Data.Total != 1 || len(first.Data.Pairs) != 1 || !first.Data.Pairs[0].SameTitle {
+		t.Fatal(first)
+	}
+	provider := duplicateTestProvider{}
+	for i := 0; i < 3; i++ {
+		if _, err := graph.IndexUnit(t.Context(), db, provider, 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	session, closeSession := connectIntegrationSearchMCP(t, db, user, provider)
+	defer closeSession()
+	for offset := 0; offset < 3; offset++ {
+		result := callIntegrationTool[duplicateUnitsOutput](t, session, "find_duplicate_units", map[string]any{"limit": 1, "offset": offset})
+		page := result.Data
+		if !result.OK || page == nil || page.Total != 3 || page.Indexed != 3 || page.Published != 3 || page.Offset != offset || page.HasMore != (offset < 2) || len(page.Pairs) != 1 {
+			t.Fatalf("page %d: %+v", offset, page)
+		}
+		pair := page.Pairs[0]
+		if pair.SameTitle != (offset == 0) || pair.Similarity != 1 || pair.First.ID == pair.Second.ID || pair.First.Name == "" || pair.Second.Name == "" {
+			t.Fatal(pair)
+		}
+	}
 }

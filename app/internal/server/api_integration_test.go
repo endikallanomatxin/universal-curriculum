@@ -151,7 +151,7 @@ func TestExperimentalAPIEndToEnd(t *testing.T) {
 		Units []map[string]any `json:"units"`
 	}
 	decodeAPIIntegrationResponse(t, searchResponse, &searchResult)
-	if len(searchResult.Units) != 1 || searchResult.Units[0]["id"] != float64(unit.ID) {
+	if len(searchResult.Units) != 1 || searchResult.Units[0]["match"] != "content" || searchResult.Units[0]["id"] != float64(unit.ID) {
 		t.Fatalf("content search summaries = %#v", searchResult.Units)
 	}
 	if _, present := searchResult.Units[0]["content"]; present {
@@ -165,6 +165,9 @@ func TestExperimentalAPIEndToEnd(t *testing.T) {
 		len(unitDetail.PrerequisiteIDs) != 1 || unitDetail.PrerequisiteIDs[0] != prerequisite.ID {
 		t.Fatalf("unit detail = %#v", unitDetail)
 	}
+	apiIntegrationRequest(t, application, token.Token, http.MethodPost, "/api/learning-paths", map[string]any{
+		"name": "Incomplete goal", "semantic_goals": []any{map[string]any{"description": "Learn API design", "threshold": 0}},
+	}, http.StatusBadRequest)
 	apiIntegrationRequest(t, application, token.Token, http.MethodPost, "/api/learning-paths", map[string]any{
 		"name": "API path", "target_unit_ids": []int64{unit.ID},
 	}, http.StatusCreated)

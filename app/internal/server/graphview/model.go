@@ -19,7 +19,8 @@ type CurriculumGraphBoundary struct {
 
 type CurriculumGraphNode struct {
 	curriculumgraph.Unit
-	Lane int
+	Lane     int
+	Priority float64
 }
 
 type CurriculumGraphEdge struct {

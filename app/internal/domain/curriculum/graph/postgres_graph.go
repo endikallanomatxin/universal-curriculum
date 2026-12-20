@@ -146,50 +146,6 @@ func GetUnitDependencies(q pgdatabase.QueryExecutor, unitID int64) ([]UnitDepend
 	return dependencies, nil
 }
 
-func SearchCurriculumUnits(
-	q pgdatabase.QueryExecutor, query string, limit, offset int,
-) ([]Unit, int, error) {
-	query = strings.TrimSpace(query)
-	rows, err := q.Query(`
-		SELECT id, name, count(*) OVER ()
-		FROM units
-		WHERE $1 = '' OR lower(name) LIKE '%' || lower($1) || '%'
-		              OR lower(content) LIKE '%' || lower($1) || '%'
-		ORDER BY lower(name), id
-		LIMIT $2 OFFSET $3
-	`, query, limit, offset)
-	if err != nil {
-		return nil, 0, fmt.Errorf("search curriculum units: %w", err)
-	}
-	defer rows.Close()
-	units := make([]Unit, 0)
-	var total int
-	for rows.Next() {
-		var unit Unit
-		if err := rows.Scan(&unit.ID, &unit.Name, &total); err != nil {
-			return nil, 0, fmt.Errorf("scan curriculum unit summary: %w", err)
-		}
-		units = append(units, unit)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, 0, fmt.Errorf("iterate curriculum unit summaries: %w", err)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, 0, fmt.Errorf("close curriculum unit summaries: %w", err)
-	}
-	if len(units) == 0 {
-		if err := q.QueryRow(`
-			SELECT count(*)
-			FROM units
-			WHERE $1 = '' OR lower(name) LIKE '%' || lower($1) || '%'
-			              OR lower(content) LIKE '%' || lower($1) || '%'
-		`, query).Scan(&total); err != nil {
-			return nil, 0, fmt.Errorf("count matching curriculum units: %w", err)
-		}
-	}
-	return units, total, nil
-}
-
 func SearchCurriculumUnitNames(
 	ctx context.Context, q pgdatabase.ContextualQueryExecutor, query string, limit int,
 ) ([]Unit, error) {

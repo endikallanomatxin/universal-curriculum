@@ -46,7 +46,7 @@ func (server *Server) administration(writer http.ResponseWriter, request *http.R
 }
 
 func (server *Server) loadAdministrationPage(request *http.Request) (administrationPageData, error) {
-	page, err := server.loadUserPageData(request, "administration", false)
+	page, err := server.loadUserPageData(request, "administration")
 	if err != nil {
 		return administrationPageData{}, err
 	}

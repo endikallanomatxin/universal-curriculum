@@ -1,0 +1,56 @@
+{{ define "duplicate-review-pane" -}}
+<section class="ui-pane" id="duplicate-review-panel" data-nested-panel data-panel-motion="horizontal"
+         data-layout-panel data-panel-modes="collapsed:0 breadcrumb mobile:20 content:32 wide:46"
+         data-panel-required-mode="mobile" data-panel-fill data-panel-breadcrumb="Possible duplicates"
+         aria-labelledby="duplicate-review-title">
+  <div class="ui-pane__inner nested-panel" data-pane-content-width="reading">
+    <header class="nested-panel__header">
+      <h1 id="duplicate-review-title">Possible duplicates</h1>
+      <a class="icon-button ui-pane__close" aria-label="Close duplicate review"
+         href="/curriculum-modification" hx-get="/curriculum-modification" hx-trigger="panel-close"
+         hx-target="#workspace" hx-select="#workspace" hx-swap="outerHTML transition:true"
+         hx-push-url="true" data-panel-navigation="close">
+        <span class="material-symbols-rounded" aria-hidden="true">close</span>
+      </a>
+    </header>
+    {{ if .Failed }}
+      <p class="form-error" role="alert">Could not compare published units. <a href="/curriculum-modification?duplicates=1">Try again</a></p>
+    {{ else }}
+      <p class="nested-panel__introduction">{{ .Published }} published units checked for matching titles{{ if .Indexed }}{{ if eq .Indexed .Published }} and similarity of 0.85 or higher.{{ else }}. Similarity checked for {{ .Indexed }} indexed units (0.85 or higher).{{ end }}{{ else }}. Semantic comparison is unavailable.{{ end }}</p>
+      {{ if .Pairs }}
+        <h2 class="duplicate-review-heading">Pairs to review <span>{{ .Total }}</span></h2>
+        <ul class="duplicate-review">
+          {{ range .Pairs }}
+            <li>
+              <div class="duplicate-review__units">
+                {{ template "duplicate-unit-link" .First }}
+                {{ template "duplicate-unit-link" .Second }}
+              </div>
+              <div class="duplicate-review__score">
+                {{ if .SameTitle }}Same title{{ else }}Similarity <strong>{{ printf "%.3f" .Similarity }}</strong>{{ end }}
+              </div>
+            </li>
+          {{ end }}
+        </ul>
+      {{ else if .Total }}
+        <p class="empty-message">The results have changed. <a href="/curriculum-modification?duplicates=1">Return to the first page</a></p>
+      {{ else }}
+        <p class="empty-message">No matching titles{{ if .Indexed }} or highly similar pairs{{ end }} found.</p>
+      {{ end }}
+      {{ if or .Previous .Next }}
+        <nav class="pane-list-actions" aria-label="Duplicate results">
+          {{ with .Previous }}<a class="pane-list-action" href="/curriculum-modification?duplicates={{ . }}">Previous pairs</a>{{ end }}
+          {{ with .Next }}<a class="pane-list-action" href="/curriculum-modification?duplicates={{ . }}">Next pairs</a>{{ end }}
+        </nav>
+      {{ end }}
+    {{ end }}
+  </div>
+</section>
+{{- end }}
+
+{{ define "duplicate-unit-link" -}}
+<a href="/learn?path=all&amp;unit={{ .ID }}&amp;content={{ .ID }}" target="_blank" rel="noopener">
+  <strong>{{ .Name }}</strong>
+  <span class="material-symbols-rounded" aria-hidden="true">open_in_new</span>
+</a>
+{{- end }}

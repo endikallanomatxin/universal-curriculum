@@ -63,6 +63,7 @@
   display: inline-flex;
   gap: var(--space-1);
   justify-content: center;
+  margin-inline-start: auto;
   margin-top: 0;
 }
 
@@ -685,4 +686,106 @@
 
 .proposal-decision__accepted {
   color: var(--color-proposal-created);
+}
+
+.duplicate-review-heading {
+  align-items: center;
+  display: flex;
+  gap: var(--space-2);
+}
+
+.duplicate-review-heading span {
+  background: color-mix(in srgb, var(--color-ink) 7%, transparent);
+  border-radius: 2rem;
+  font-size: 0.8rem;
+  padding: 0.2rem 0.55rem;
+}
+
+.duplicate-review {
+  container: duplicate-review / inline-size;
+  display: grid;
+  gap: var(--space-3);
+  list-style: none;
+  margin: var(--space-3) 0;
+  padding: 0;
+}
+
+.duplicate-review li {
+  align-items: center;
+  background: var(--color-surface);
+  border: 1px solid color-mix(in srgb, var(--color-ink) 12%, transparent);
+  border-radius: var(--radius-surface);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 7rem;
+}
+
+.duplicate-review__units {
+  padding: var(--space-1) var(--space-3);
+}
+
+.duplicate-review a {
+  align-items: center;
+  color: var(--color-ink-strong);
+  display: flex;
+  font-size: 0.9rem;
+  gap: var(--space-2);
+  justify-content: space-between;
+  min-height: 2.8rem;
+  overflow-wrap: anywhere;
+  padding: var(--space-2) 0;
+  text-decoration: none;
+}
+
+.duplicate-review a + a {
+  border-top: 1px solid color-mix(in srgb, var(--color-ink) 10%, transparent);
+}
+
+.duplicate-review a:hover strong {
+  text-decoration: underline;
+}
+
+.duplicate-review .material-symbols-rounded {
+  color: var(--color-muted);
+  font-size: 1rem;
+}
+
+.duplicate-review__score {
+  border-left: 1px solid color-mix(in srgb, var(--color-ink) 12%, transparent);
+  color: var(--color-muted);
+  font-size: 0.76rem;
+  text-align: center;
+}
+
+.duplicate-review__score strong {
+  color: var(--color-ink-strong);
+  display: block;
+  font-size: 1.15rem;
+  font-variant-numeric: tabular-nums;
+}
+
+@container duplicate-review (width < 28rem) {
+  .duplicate-review__units {
+    padding-block: 0;
+  }
+
+  .duplicate-review a {
+    min-height: 2.5rem;
+  }
+
+  .duplicate-review li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .duplicate-review__score {
+    align-items: center;
+    border-left: 0;
+    display: flex;
+    gap: var(--space-2);
+    grid-row: 1;
+    padding: var(--space-3) var(--space-3) 0;
+  }
+
+  .duplicate-review__score strong {
+    font-size: 0.85rem;
+  }
 }

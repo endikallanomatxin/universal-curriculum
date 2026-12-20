@@ -11,6 +11,9 @@ import (
 )
 
 type apiLearningPath struct {
+	Manual   []learning.WeightedTarget `json:"manual_targets,omitempty"`
+	Semantic []learning.SemanticGoal   `json:"semantic_goals,omitempty"`
+
 	ID            int64            `json:"id"`
 	Name          string           `json:"name"`
 	TargetUnits   []apiUnitSummary `json:"target_units"`
@@ -24,8 +27,42 @@ type apiLearningPath struct {
 
 type apiLearningPathInput struct {
 	Name          string  `json:"name"`
-	TargetUnitIDs []int64 `json:"target_unit_ids"`
+	TargetUnitIDs []int64 `json:"target_unit_ids,omitempty"`
 	Revision      *int64  `json:"revision,omitempty"`
+	Manual        []struct {
+		UnitID int64    `json:"unit_id"`
+		Weight *float64 `json:"weight"`
+	} `json:"manual_targets,omitempty"`
+	Semantic []struct {
+		Description string   `json:"description"`
+		Threshold   *float64 `json:"threshold"`
+		Saturation  *float64 `json:"saturation,omitempty"`
+		Gain        *float64 `json:"gain"`
+	} `json:"semantic_goals,omitempty"`
+}
+
+// Zero is meaningful for each numeric control. Reject missing fields before
+// constructing a replacement definition.
+func (input apiLearningPathInput) goals() (learning.Goals, error) {
+	var result learning.Goals
+	if input.TargetUnitIDs != nil || len(input.Manual)+len(input.Semantic) == 0 {
+		if err := validateAPIIDs(input.TargetUnitIDs, "target_unit_ids"); err != nil {
+			return result, err
+		}
+	}
+	for _, manual := range input.Manual {
+		if manual.Weight == nil {
+			return result, errors.New("manual targets require a weight")
+		}
+		result.Manual = append(result.Manual, learning.WeightedTarget{UnitID: manual.UnitID, Weight: *manual.Weight})
+	}
+	for _, semantic := range input.Semantic {
+		if semantic.Threshold == nil || semantic.Gain == nil {
+			return result, errors.New("semantic goals require threshold and gain")
+		}
+		result.Semantic = append(result.Semantic, learning.SemanticGoal{Description: semantic.Description, Threshold: *semantic.Threshold, Saturation: semantic.Saturation, Gain: *semantic.Gain})
+	}
+	return result, nil
 }
 
 type apiProgress struct {
@@ -77,12 +114,13 @@ func (server *Server) apiCreateLearningPath(writer http.ResponseWriter, request 
 		writeAPIError(writer, http.StatusBadRequest, "invalid_json", err.Error(), nil)
 		return
 	}
-	if err := validateAPIIDs(input.TargetUnitIDs, "target_unit_ids"); err != nil {
+	goals, err := input.goals()
+	if err != nil {
 		writeAPIError(writer, http.StatusBadRequest, "validation_failed", err.Error(), nil)
 		return
 	}
 	user := apiUser(request)
-	path, err := learning.CreateLearningPath(server.Database, user.ID, input.Name, input.TargetUnitIDs)
+	path, err := learning.CreatePathWithGoals(server.Database, user.ID, input.Name, input.TargetUnitIDs, goals)
 	if err != nil {
 		server.writeAPILearningPathError(writer, err)
 		return
@@ -132,7 +170,8 @@ func (server *Server) apiUpdateLearningPath(writer http.ResponseWriter, request 
 		writeAPIError(writer, http.StatusBadRequest, "invalid_json", err.Error(), nil)
 		return
 	}
-	if err := validateAPIIDs(input.TargetUnitIDs, "target_unit_ids"); err != nil {
+	goals, err := input.goals()
+	if err != nil {
 		writeAPIError(writer, http.StatusBadRequest, "validation_failed", err.Error(), nil)
 		return
 	}
@@ -145,7 +184,7 @@ func (server *Server) apiUpdateLearningPath(writer http.ResponseWriter, request 
 		}
 		revisions = append(revisions, *input.Revision)
 	}
-	if err := learning.UpdateLearningPath(server.Database, user.ID, pathID, input.Name, input.TargetUnitIDs, revisions...); err != nil {
+	if err := learning.UpdatePathWithGoals(server.Database, user.ID, pathID, input.Name, input.TargetUnitIDs, goals, revisions...); err != nil {
 		server.writeAPILearningPathError(writer, err)
 		return
 	}
@@ -272,13 +311,13 @@ func (server *Server) apiSetProgress(writer http.ResponseWriter, request *http.R
 }
 
 func newAPILearningPath(path learning.LearningPath) apiLearningPath {
-	resource := apiLearningPath{
+	resource := apiLearningPath{Manual: path.Manual, Semantic: path.Semantic,
 		ID: path.ID, Name: path.Name, TargetUnits: make([]apiUnitSummary, 0, len(path.Units)),
 		CreatedAt: path.CreatedAt, UpdatedAt: path.UpdatedAt,
 		Revision: path.Revision, Collaborative: path.Collaborative, CanEdit: path.CanEdit, Following: path.Following,
 	}
 	for _, unit := range path.Units {
-		resource.TargetUnits = append(resource.TargetUnits, apiUnitSummary{
+		resource.TargetUnits = append(resource.TargetUnits, apiUnitSummary{Weight: path.TargetWeight(unit.ID),
 			ID: unit.ID, Name: unit.Name, Retired: unit.Retired,
 		})
 	}
@@ -327,6 +366,10 @@ func sortAPIProgress(progress []apiProgress) {
 }
 
 func (server *Server) writeAPILearningPathError(writer http.ResponseWriter, err error) {
+	if errors.Is(err, learning.ErrInvalidGoals) {
+		writeAPIError(writer, http.StatusBadRequest, "validation_failed", err.Error(), nil)
+		return
+	}
 	switch curriculum.ClassifyDomainError(err) {
 	case curriculum.DomainErrorLearningPathConflict:
 		writeAPIError(writer, http.StatusConflict, "learning_path_conflict", "Reload the path and supply its current revision before saving.", nil)

@@ -21,9 +21,12 @@ type toolOutput[T any] struct {
 }
 
 type unitSummary struct {
-	ID      int64  `json:"id"`
-	Name    string `json:"name"`
-	Retired bool   `json:"retired"`
+	Weight     float64  `json:"weight,omitempty"`
+	Match      string   `json:"match,omitempty"`
+	Similarity *float64 `json:"similarity,omitempty"`
+	ID         int64    `json:"id"`
+	Name       string   `json:"name"`
+	Retired    bool     `json:"retired"`
 }
 
 type unit struct {
@@ -91,6 +94,9 @@ func unitRepresentation(model curriculumgraph.Unit, dependencies []curriculumgra
 }
 
 type learningPath struct {
+	Manual   []learning.WeightedTarget `json:"manual_targets,omitempty"`
+	Semantic []learning.SemanticGoal   `json:"semantic_goals,omitempty"`
+
 	ID            int64         `json:"id"`
 	Name          string        `json:"name"`
 	TargetUnits   []unitSummary `json:"target_units"`
@@ -165,7 +171,7 @@ type rebaseConflict struct {
 }
 
 func newUnitSummary(model curriculumgraph.Unit) unitSummary {
-	return unitSummary{ID: model.ID, Name: model.Name, Retired: model.Retired}
+	return unitSummary{Match: model.Match, Similarity: model.Similarity, ID: model.ID, Name: model.Name, Retired: model.Retired}
 }
 
 func curriculumRepresentation(graph *curriculumgraph.CurriculumGraph, proposalID *int64) curriculumDetail {
@@ -200,13 +206,15 @@ func curriculumRepresentation(graph *curriculumgraph.CurriculumGraph, proposalID
 }
 
 func newLearningPath(model learning.LearningPath) learningPath {
-	result := learningPath{
+	result := learningPath{Manual: model.Manual, Semantic: model.Semantic,
 		ID: model.ID, Name: model.Name, TargetUnits: make([]unitSummary, 0, len(model.Units)),
 		CreatedAt: model.CreatedAt.UTC().Format(time.RFC3339), UpdatedAt: model.UpdatedAt.UTC().Format(time.RFC3339),
 		Revision: model.Revision, Collaborative: model.Collaborative, CanEdit: model.CanEdit, Following: model.Following,
 	}
 	for _, target := range model.Units {
-		result.TargetUnits = append(result.TargetUnits, newUnitSummary(target))
+		item := newUnitSummary(target)
+		item.Weight = model.TargetWeight(target.ID)
+		result.TargetUnits = append(result.TargetUnits, item)
 	}
 	return result
 }

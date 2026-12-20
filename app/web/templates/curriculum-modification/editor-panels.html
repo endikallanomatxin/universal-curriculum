@@ -38,6 +38,9 @@
             {{ if .ActiveProposal }}<input type="hidden" name="proposal_id" value="{{ .ActiveProposal.ID }}">{{ end }}
             <label for="unit-name">Name</label>
             <input id="unit-name" name="name" required maxlength="200" autocomplete="off">
+            <button type="button" class="secondary-button" data-related-units>Check for duplicates and related units</button>
+            <p class="editor-form__hint">Searches the published curriculum using the title. The configured embedding service may process this search.</p>
+            <div data-related-results role="status"></div>
             <label for="unit-content">Content</label>
             <p class="editor-form__hint">Markdown with $…$ or $$…$$ for LaTeX. Embed isolated HTML, CSS and JavaScript with a standard <code>&lt;iframe srcdoc="…"&gt;</code>.</p>
             <textarea id="unit-content" name="content" required rows="10" data-autoresize placeholder="Write the first textual explanation for this unit."></textarea>

@@ -11,16 +11,17 @@ import (
 type emptyInput struct{}
 
 type searchUnitsInput struct {
-	Query  string `json:"query,omitempty" jsonschema:"Case-insensitive text to find in unit names or content; omit to browse."`
+	Query  string `json:"query,omitempty" jsonschema:"Search published text and optionally semantic neighbors via the configured embedding service. Omit to browse."`
 	Limit  int    `json:"limit,omitempty" jsonschema:"Maximum results from 1 to 100; defaults to 25."`
 	Offset int    `json:"offset,omitempty" jsonschema:"Zero-based result offset."`
 }
 
 type searchUnitsOutput struct {
-	Units   []unitSummary `json:"units"`
-	Total   int           `json:"total"`
-	Offset  int           `json:"offset"`
-	HasMore bool          `json:"has_more"`
+	Semantic bool          `json:"semantic_search"`
+	Units    []unitSummary `json:"units"`
+	Total    int           `json:"total"`
+	Offset   int           `json:"offset"`
+	HasMore  bool          `json:"has_more"`
 }
 
 type getUnitInput struct {
@@ -75,22 +76,22 @@ func (application *adapter) getCurriculum(
 }
 
 func (application *adapter) searchUnits(
-	_ context.Context, _ *mcp.CallToolRequest, input searchUnitsInput,
+	ctx context.Context, _ *mcp.CallToolRequest, input searchUnitsInput,
 ) (*mcp.CallToolResult, toolOutput[searchUnitsOutput], error) {
 	if input.Limit == 0 {
 		input.Limit = 25
 	}
-	models, total, err := curriculumgraph.SearchCurriculumUnits(application.database, input.Query, input.Limit, input.Offset)
+	result, err := curriculumgraph.SearchPublished(ctx, application.database, application.embedder, input.Query, input.Limit, input.Offset)
 	if err != nil {
 		return internalFailure[searchUnitsOutput]("search units", err)
 	}
-	items := make([]unitSummary, 0, len(models))
-	for _, model := range models {
+	items := make([]unitSummary, 0, len(result.Units))
+	for _, model := range result.Units {
 		items = append(items, newUnitSummary(model))
 	}
 	return ok(searchUnitsOutput{
-		Units: items, Total: total, Offset: input.Offset,
-		HasMore: input.Offset+len(items) < total,
+		Semantic: result.Semantic, Units: items, Total: result.Total, Offset: input.Offset,
+		HasMore: input.Offset+len(items) < result.Total,
 	})
 }
 
@@ -109,4 +110,50 @@ func (application *adapter) getUnit(
 		return internalFailure[unit]("get unit relationships", err)
 	}
 	return ok(unitRepresentation(*model, dependencies))
+}
+
+type duplicateUnitsInput struct {
+	Limit  int `json:"limit,omitempty" jsonschema:"Maximum pairs from 1 to 100; defaults to 25."`
+	Offset int `json:"offset,omitempty" jsonschema:"Zero-based pair offset."`
+}
+
+type duplicateUnitPair struct {
+	First      unitSummary `json:"first"`
+	Second     unitSummary `json:"second"`
+	SameTitle  bool        `json:"same_title"`
+	Similarity float64     `json:"similarity,omitempty" jsonschema:"Cosine similarity for pairs meeting the semantic threshold."`
+}
+
+type duplicateUnitsOutput struct {
+	Pairs     []duplicateUnitPair `json:"pairs"`
+	Published int                 `json:"published_units"`
+	Indexed   int                 `json:"indexed_units"`
+	Total     int                 `json:"total"`
+	Offset    int                 `json:"offset"`
+	HasMore   bool                `json:"has_more"`
+}
+
+func (application *adapter) findDuplicateUnits(ctx context.Context, request *mcp.CallToolRequest, input duplicateUnitsInput) (*mcp.CallToolResult, toolOutput[duplicateUnitsOutput], error) {
+	if result, output, err, user := requireContributor[duplicateUnitsOutput](request); user == nil {
+		return result, output, err
+	}
+	if input.Limit == 0 {
+		input.Limit = 25
+	}
+	review, err := curriculumgraph.PublishedDuplicates(ctx, application.database, application.embedder, input.Limit, input.Offset)
+	if err != nil {
+		return internalFailure[duplicateUnitsOutput]("find duplicate units", err)
+	}
+	out := duplicateUnitsOutput{
+		Pairs:     make([]duplicateUnitPair, 0, len(review.Pairs)),
+		Published: review.Published, Indexed: review.Indexed, Total: review.Total,
+		Offset: input.Offset, HasMore: input.Offset+len(review.Pairs) < review.Total,
+	}
+	for _, pair := range review.Pairs {
+		out.Pairs = append(out.Pairs, duplicateUnitPair{
+			First: newUnitSummary(pair.First), Second: newUnitSummary(pair.Second),
+			SameTitle: pair.SameTitle, Similarity: pair.Similarity,
+		})
+	}
+	return ok(out)
 }
