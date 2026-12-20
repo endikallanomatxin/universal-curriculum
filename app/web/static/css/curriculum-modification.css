@@ -63,6 +63,7 @@
   display: inline-flex;
   gap: var(--space-1);
   justify-content: center;
+  margin-inline-start: auto;
   margin-top: 0;
 }
 
