@@ -172,6 +172,20 @@
   margin-top: var(--space-3);
 }
 
+.curriculum-graph__priority {
+  align-self: center;
+  color: var(--color-muted);
+  font-size: 0.625rem;
+  font-variant-numeric: tabular-nums;
+  grid-area: 1 / 1;
+  justify-self: start;
+  text-align: right;
+  box-sizing: content-box;
+  padding-right: 0.5rem;
+  width: 2rem;
+  z-index: 4;
+}
+
 .curriculum-graph__anchor {
   align-self: center;
   background: currentColor;
@@ -365,6 +379,7 @@
   height: 25%;
   width: 25%;
   left: 50%;
+  opacity: var(--target-weight, 1);
   position: absolute;
   top: 50%;
   transform: translate(-50%, -50%);

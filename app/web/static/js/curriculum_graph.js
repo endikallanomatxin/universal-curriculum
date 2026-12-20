@@ -21,7 +21,7 @@
     return path + ` L ${last.x} ${last.y}`;
   }
 
-  function flowPaths(points, edges, width, gutter, dense) {
+  function flowPaths(points, edges, width, gutter, dense, leftInset = 0) {
     const rows = [...points.values()];
     const paths = new Map();
     const links = edges.filter(edge => points.has(edge.prerequisiteID) && points.has(edge.dependentID)).map(edge => {
@@ -133,7 +133,7 @@
         }
         const spacing = Math.max(8, width / (edges.length > 160 ? 8 : dense ? 40 : 24));
         const margin = Math.min(width / 4, gutter || 7);
-        for (let x = margin; x <= width - margin; x += spacing) {
+        for (let x = leftInset + margin; x <= width - margin; x += spacing) {
           if (step < 0 && span === 1 && Math.abs(x - (a.x + b.x) / 2) < 14) continue;
           const first = { x, y: a.y + step * inset };
           const last = { x, y: b.y - step * inset };
@@ -243,7 +243,8 @@
       const usableWidth = Math.max(0, root.clientWidth - rowPadding);
       // Reserve readable text first; exceptionally narrow panels share the
       // available width instead of imposing a minimum wider than the panel.
-      const fixedGraphWidth = 16 + anchorWidth + 2 * preferredBoundaryGutter;
+      const priorityWidth = root.querySelector(".curriculum-graph__priority")?.offsetWidth || 0;
+      const fixedGraphWidth = priorityWidth + 16 + anchorWidth + 2 * preferredBoundaryGutter;
       const labelWidth = Math.max(7 * rem, Math.min(9 * rem, usableWidth - 128));
       const extraWidth = Math.min(256, (nodeLaneCount - 1) * 64 + 56);
       const available = Math.max(0, usableWidth - labelWidth - fixedGraphWidth);
@@ -285,7 +286,7 @@
           nodePoints.set(unitID, point);
         });
         if (nodePoints.size !== nodes.size || !layoutBox.height) return;
-        const routes = flowPaths(nodePoints, edges, graphWidth, preferredBoundaryGutter, dense);
+        const routes = flowPaths(nodePoints, edges, graphWidth, preferredBoundaryGutter, dense, priorityWidth);
         const paths = document.createDocumentFragment();
         edges.forEach(function (edge) {
           if (!routes.has(edge)) return;
@@ -337,7 +338,7 @@
           const isPrerequisite = boundary.direction === "prerequisites";
           const nodeEdgeX = point.x + (isPrerequisite ? -point.width / 2 : point.width / 2);
           const outerX = isPrerequisite
-            ? 4
+            ? priorityWidth + 4
             : graphWidth - 4;
           const y = point.y;
           const startX = isPrerequisite ? outerX : nodeEdgeX;

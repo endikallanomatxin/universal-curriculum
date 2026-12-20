@@ -652,3 +652,26 @@ func TestDenseLayoutSeparatesIndependentChains(t *testing.T) {
 		}
 	}
 }
+
+func TestLayoutPrefersHigherPriorityUnitsWithinDependencyConstraints(t *testing.T) {
+	graph := &curriculumgraph.CurriculumGraph{Units: []curriculumgraph.Unit{{ID: 1, Name: "A"}, {ID: 2, Name: "B"}, {ID: 3, Name: "C"}}}
+	hints := CurriculumGraphLayoutHints{Priorities: map[int64]float64{1: .2, 2: .9, 3: .9}, Order: map[int64]int{1: 0, 3: 1, 2: 2}}
+	check := func(want []int64) {
+		t.Helper()
+		layout, err := BuildCurriculumGraphLayoutWithHints(graph, hints)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []int64
+		for _, n := range layout.Nodes {
+			got = append(got, n.ID)
+		}
+		if !slices.Equal(got, want) {
+			t.Fatalf("order = %v, want %v", got, want)
+		}
+	}
+	check([]int64{3, 2, 1})
+	hints.Order = nil
+	graph.Dependencies = []curriculumgraph.UnitDependency{{PrerequisiteID: 3, UnitID: 1}, {PrerequisiteID: 3, UnitID: 2}}
+	check([]int64{3, 2, 1})
+}

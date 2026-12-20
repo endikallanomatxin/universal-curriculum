@@ -8,13 +8,13 @@ import (
 	curriculumgraph "universal-curriculum/internal/domain/curriculum/graph"
 )
 
-// PathStep measures the longest unfinished chain from an available unit to a target.
+// PathStep measures the highest-scoring unfinished chain from an available unit to a target.
 type PathStep struct {
 	curriculumgraph.Unit
-	TargetName       string
-	Remaining        int
-	Weight, Priority float64
-	unlocks          int
+	TargetName string
+	Remaining  int
+	Priority   float64
+	unlocks    int
 }
 
 func (step PathStep) Reason() string {
@@ -76,9 +76,16 @@ func (routes routeTargets) offer(length int, target int64, weights map[int64]flo
 	}
 }
 
-// WeightedPathSteps processes all goals together. Only the unfinished frontier
-// needs route storage. Completed units stop the propagation of pending chains.
-func WeightedPathSteps(path *curriculumgraph.CurriculumGraph, weights map[int64]float64, completed map[int64]bool) ([]PathStep, int) {
+type PathPriorities struct {
+	ByUnit  map[int64]float64
+	Steps   []PathStep
+	Pending int
+}
+
+// CalculatePathPriorities scores all pending units and ranks available steps
+// in the same upstream pass. Completed units stop pending chains.
+func CalculatePathPriorities(path *curriculumgraph.CurriculumGraph, weights map[int64]float64, completed map[int64]bool) PathPriorities {
+	priorities := make(map[int64]float64, len(path.Units))
 	index := curriculumgraph.IndexCurriculumGraph(path)
 	missing := make(map[int64]int)
 	for _, edge := range path.Dependencies {
@@ -106,7 +113,6 @@ func WeightedPathSteps(path *curriculumgraph.CurriculumGraph, weights map[int64]
 		step := PathStep{}
 		for length, target := range routes {
 			w := weights[target]
-			step.Weight = max(step.Weight, w)
 			score := w * float64(length)
 			if score > step.Priority || score == step.Priority && target < best {
 				best = target
@@ -114,6 +120,7 @@ func WeightedPathSteps(path *curriculumgraph.CurriculumGraph, weights map[int64]
 				step.Remaining = length
 			}
 		}
+		priorities[id] = step.Priority
 		if missing[id] == 0 {
 			step.Unit = *index.Unit(id)
 			if target := index.Unit(best); target != nil {
@@ -155,24 +162,12 @@ func WeightedPathSteps(path *curriculumgraph.CurriculumGraph, weights map[int64]
 		}
 		return left.ID < right.ID
 	})
-	return steps, pending
+	return PathPriorities{ByUnit: priorities, Steps: steps, Pending: pending}
 }
 
-// EffectiveWeights includes every prerequisite in the full path, even when
-// the view displays only a neighborhood or a learner has completed a unit.
-func EffectiveWeights(path *curriculumgraph.CurriculumGraph, targets map[int64]float64) map[int64]float64 {
-	effective := map[int64]float64{}
-	if len(targets) == 0 {
-		return effective
-	}
-	index := curriculumgraph.IndexCurriculumGraph(path)
-	upstream(path, index, func(id int64) {
-		effective[id] = max(effective[id], targets[id])
-		for _, pre := range index.Prerequisites(id) {
-			effective[pre] = max(effective[pre], effective[id])
-		}
-	})
-	return effective
+func WeightedPathSteps(path *curriculumgraph.CurriculumGraph, weights map[int64]float64, completed map[int64]bool) ([]PathStep, int) {
+	result := CalculatePathPriorities(path, weights, completed)
+	return result.Steps, result.Pending
 }
 
 func (path LearningPath) NextSteps(graph *curriculumgraph.CurriculumGraph, completed map[int64]bool) ([]PathStep, int) {

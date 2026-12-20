@@ -67,8 +67,7 @@ up to twelve available units, with explicit available/pending counts in the view
 count omitted prerequisites and dependents, including completed prerequisites. Search still covers the entire path; selecting a unit
 exposes its neighborhood when the student wants context.
 
-For display, propagate the maximum target weight to all prerequisites.
-Rank available units by the greatest product of target weight and unfinished
+Score pending units by the greatest product of target weight and unfinished
 chain length, including both endpoints. Routes ending at distinct weights
 can change order as the path grows. Process all targets together in reverse topological order. Keep
 only the heaviest target per pending length. After a unit is processed, pass
@@ -77,8 +76,11 @@ its route table. A lower-scoring route with equal or lower weight cannot
 overtake the winner as the same number of steps is added to both. On a tie,
 prefer the candidate that immediately unlocks more pending units, then sort
 by name and ID. Apply the order before selecting the twelve visible units and
-reuse it for home, REST and MCP recommendations. In the frontier, priority
-is reflected by row order. Full-curriculum exploration keeps its neutral order.
+reuse it for home, REST and MCP recommendations. Display the same priorities
+computed before filtering the graph. Completed nodes have no priority.
+For connected views, seed the topological order by priority and prefer
+earlier high-priority nodes when crossings,
+movement and edge span tie. Full-curriculum exploration keeps its neutral order.
 
 `view=targets` shows published targets only, including completed targets.
 Search and unit navigation stay within those targets. Boundary arrows preserve

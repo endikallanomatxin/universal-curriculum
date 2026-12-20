@@ -55,13 +55,16 @@
     </svg>
     <ol class="curriculum-graph__list">
       {{ range .Nodes }}
-        <li class="curriculum-graph__item {{ if .IsTarget }}is-path-target{{ end }} {{ with .ProposalState }}is-proposal-{{ . }}{{ end }} {{ if .IsProposedIsolated }}is-proposed-isolated{{ end }}"
+        <li class="curriculum-graph__item {{ if .TargetWeight }}is-path-target{{ end }} {{ with .ProposalState }}is-proposal-{{ . }}{{ end }} {{ if .IsProposedIsolated }}is-proposed-isolated{{ end }}"
             data-curriculum-node
             {{ if not $large }}data-panel-transition-item{{ end }}
             data-unit-id="{{ .ID }}"
             data-node-lane="{{ .Lane }}"
-            style="--curriculum-node-lane:{{ .Lane }};{{ if not $large }} view-transition-name:curriculum-unit-{{ .ID }};{{ end }}">
+            style="--curriculum-node-lane:{{ .Lane }};{{ with .TargetWeight }} --target-weight:{{ . }};{{ end }}{{ if not $large }} view-transition-name:curriculum-unit-{{ .ID }};{{ end }}">
           {{ template "curriculum-graph-anchor" . }}
+          {{ with .Priority }}
+            <small class="curriculum-graph__priority" title="Priority: {{ printf "%.5g" . }}">{{ if lt . 0.01 }}&lt;0.01{{ else if lt . 1.0 }}{{ printf "%.2f" . }}{{ else if lt . 1000.0 }}{{ printf "%.3g" . }}{{ else }}{{ printf "%.0f" . }}{{ end }}</small>
+          {{ end }}
           <a class="curriculum-graph__row"
              href="{{ .NavigateURL }}"
              hx-get="{{ .NavigateURL }}"
@@ -71,7 +74,7 @@
              hx-push-url="true"
              data-panel-close-query-link="content"
              {{ if .IsCurrent }}aria-current="page"{{ end }}>
-            <span class="curriculum-graph__name">{{ .Name }}{{ with .Weight }} <small title="Effective goal weight">· {{ printf "%.3g" . }}</small>{{ end }}</span>
+            <span class="curriculum-graph__name">{{ .Name }}</span>
           </a>
           <a class="curriculum-graph__content"
              href="{{ .ContentURL }}"

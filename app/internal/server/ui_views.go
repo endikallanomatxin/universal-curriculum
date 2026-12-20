@@ -9,7 +9,6 @@ import (
 )
 
 type curriculumGraphNodeView struct {
-	Weight float64
 	graphview.CurriculumGraphNode
 	NavigateURL        string
 	ContentURL         string
@@ -17,7 +16,7 @@ type curriculumGraphNodeView struct {
 	IsProposedIsolated bool
 	IsOOB              bool
 	IsCurrent          bool
-	IsTarget           bool
+	TargetWeight       float64
 	IsCompleted        bool
 	IsRecognized       bool
 	HasProgress        bool
@@ -89,7 +88,7 @@ func newCurriculumGraphView(
 	description string,
 	layout *graphview.CurriculumGraphLayout,
 	focusedUnit *curriculumgraph.Unit,
-	targetUnitIDs map[int64]bool,
+	targetWeights map[int64]float64,
 	completionStatuses map[int64]learning.UnitCompletionStatus,
 	hasProgress bool,
 	navigateURL func(int64) string,
@@ -111,7 +110,7 @@ func newCurriculumGraphView(
 			NavigateURL:         navigateURL(node.ID),
 			ContentURL:          contentURL(node.ID),
 			IsCurrent:           node.ID == currentID,
-			IsTarget:            targetUnitIDs[node.ID],
+			TargetWeight:        targetWeights[node.ID],
 			IsCompleted:         completion.Completed(),
 			IsRecognized:        completion.Recognized && !completion.Direct,
 			HasProgress:         hasProgress,

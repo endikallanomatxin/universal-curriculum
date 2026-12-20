@@ -18,6 +18,7 @@ similarity 0.55 contributes 0.4. At or above 0.7 it contributes 0.8. At or
 below 0.4 it contributes zero. Each unit keeps its strongest match.
 Indexing runs in the background, so new matches can appear later.
 
-Prerequisites inherit the highest weight of the targets they support. To
-rank next steps, the platform multiplies each target's weight by the number
-of pending units on the route to it. The highest score wins.
+The graph shows priority for each pending unit. Multiply the target weight
+by the number of pending units along the route, including both ends.
+The highest score wins. For a target weighted 0.8, a chain of three
+pending units shows 2.4, 1.6 and 0.8 in study order.

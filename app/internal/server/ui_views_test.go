@@ -25,7 +25,7 @@ func TestCurriculumGraphViewPreparesConsumerSpecificNodes(t *testing.T) {
 		"Description",
 		layout,
 		focused,
-		map[int64]bool{1: true},
+		map[int64]float64{1: 0.6},
 		map[int64]learning.UnitCompletionStatus{2: {Direct: true}},
 		true,
 		func(id int64) string { return "/units/" + strconv.FormatInt(id, 10) },
@@ -35,7 +35,7 @@ func TestCurriculumGraphViewPreparesConsumerSpecificNodes(t *testing.T) {
 	if len(view.Nodes) != 2 {
 		t.Fatalf("node count = %d, want 2", len(view.Nodes))
 	}
-	if !view.Nodes[0].IsTarget || view.Nodes[0].IsCurrent {
+	if view.Nodes[0].TargetWeight != 0.6 || view.Nodes[0].IsCurrent {
 		t.Fatalf("unexpected first node state: %#v", view.Nodes[0])
 	}
 	if !view.Nodes[1].IsCurrent || !view.Nodes[1].IsCompleted || !view.Nodes[1].HasProgress ||

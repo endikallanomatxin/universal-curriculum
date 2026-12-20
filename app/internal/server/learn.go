@@ -230,7 +230,10 @@ func (server *Server) learn(writer http.ResponseWriter, request *http.Request) {
 	} else if data.SelectedPath != nil {
 		weights = data.SelectedPath.Weights
 	}
-	effective := learning.EffectiveWeights(visibleGraph, weights)
+	var priorities learning.PathPriorities
+	if len(weights) > 0 {
+		priorities = learning.CalculatePathPriorities(visibleGraph, weights, data.CompletedUnitIDs)
+	}
 	view := request.URL.Query().Get("view")
 	data.FullPath = view == "full"
 	data.TargetsOnly = view == "targets" && !data.ExploreAll
@@ -296,7 +299,7 @@ func (server *Server) learn(writer http.ResponseWriter, request *http.Request) {
 	layoutHints := curriculumLayoutHints(request)
 	if focusID == nil && !data.FullPath && !data.TargetsOnly {
 		data.Frontier = true
-		frontier := graphview.LearningFrontier(visibleGraph, data.CompletedUnitIDs, weights)
+		frontier := graphview.LearningFrontier(visibleGraph, data.CompletedUnitIDs, priorities)
 		visibleGraph, boundaries = frontier.Graph, frontier.Boundaries
 		data.AvailableCount, data.ShownAvailableCount, data.PendingCount = frontier.Available, frontier.Shown, frontier.Pending
 		if len(data.TargetUnitIDs) > 0 {
@@ -307,6 +310,7 @@ func (server *Server) learn(writer http.ResponseWriter, request *http.Request) {
 		}
 	}
 	layoutHints.AnchorID = focusID
+	layoutHints.Priorities = priorities.ByUnit
 	data.Graph, err = graphview.BuildCurriculumGraphLayoutWithHints(visibleGraph, layoutHints)
 	if err != nil {
 		log.Printf("lay out learn curriculum: %v", err)
@@ -357,16 +361,13 @@ func (server *Server) learn(writer http.ResponseWriter, request *http.Request) {
 		"Arrows go from each prerequisite to the units that depend on it. Hover or focus a unit to highlight its path.",
 		data.Graph,
 		data.FocusedUnit,
-		data.TargetUnitIDs,
+		weights,
 		data.CompletionStatuses,
 		authenticated,
 		navigateURL,
 		contentURL,
 	)
 
-	for i, node := range data.GraphView.Nodes {
-		data.GraphView.Nodes[i].Weight = effective[node.ID]
-	}
 	data.GraphSearch = newUnitNavigationSearchView(
 		"learn-graph-search-results",
 		"Find a unit in this graph",

@@ -12,19 +12,18 @@ type Frontier struct {
 }
 
 // LearningFrontier bounds the initial presentation without requiring a sequence.
-func LearningFrontier(graph *curriculumgraph.CurriculumGraph, completed map[int64]bool, goals map[int64]float64) Frontier {
+func LearningFrontier(graph *curriculumgraph.CurriculumGraph, completed map[int64]bool, priorities learning.PathPriorities) Frontier {
 	var available []curriculumgraph.Unit
 	var frontier Frontier
-	if len(goals) == 0 {
+	if priorities.ByUnit == nil {
 		targets := make([]int64, 0, len(graph.Units))
 		for _, unit := range graph.Units {
 			targets = append(targets, unit.ID)
 		}
 		available, frontier.Pending = learning.AvailableLearningPathUnits(graph, targets, completed)
 	} else {
-		steps, pending := learning.WeightedPathSteps(graph, goals, completed)
-		frontier.Pending = pending
-		for _, step := range steps {
+		frontier.Pending = priorities.Pending
+		for _, step := range priorities.Steps {
 			available = append(available, step.Unit)
 		}
 	}
