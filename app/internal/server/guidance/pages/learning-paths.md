@@ -10,10 +10,12 @@ The configured embedding provider processes descriptions and search terms.
 Only editors can read descriptions. A shared copy keeps today's published
 targets and weights. Following a path keeps its future matches too.
 
-Use **Preview target weights** to inspect indexed units. Raise the threshold
-to narrow a goal. Gain controls the maximum weight. With a threshold of 0.5
-and a gain of 0.8, a similarity of 0.75 contributes 0.4. Similarities at or
-below the threshold contribute zero. Each unit keeps its strongest match.
+Open **Matching units** under a semantic goal to see its individual weights.
+**Target units** combines all your goals automatically. Raise the threshold
+to narrow a goal. Set saturation to the similarity that earns the full weight.
+For example, with a threshold of 0.4, saturation of 0.7 and weight of 0.8,
+similarity 0.55 contributes 0.4. At or above 0.7 it contributes 0.8. At or
+below 0.4 it contributes zero. Each unit keeps its strongest match.
 Indexing runs in the background, so new matches can appear later.
 
 Prerequisites inherit the highest weight of the targets they support. To

@@ -51,50 +51,65 @@
                 <label for="learning-path-name">Name</label>
                 <input id="learning-path-name" name="name" value="{{ with .EditingPath }}{{ .Name }}{{ end }}" required maxlength="200">
               </div>
-              <section class="editor-form__field" aria-labelledby="semantic-heading">
-                <h2 class="editor-form__label" id="semantic-heading">Semantic goals</h2>
-                <p class="editor-form__hint">Descriptions are sent to the configured embedding service. Matches refresh after indexing. Higher thresholds narrow the selection. Gain sets the maximum weight.</p>
-                {{ if not .EmbeddingsEnabled }}<p class="editor-form__hint">Indexing is offline. New descriptions will wait for a provider.</p>{{ end }}
-                <div data-goals>{{ with .EditingPath }}{{ range .Semantic }}{{ template "semantic-goal" . }}{{ end }}{{ end }}</div>
-                <template data-goal-template>{{ template "semantic-goal" false }}</template>
-                <button type="button" class="secondary-button" data-add-goal>Add semantic goal</button>
-                {{ if .EmbeddingsEnabled }}
-                  <button type="button" class="secondary-button" data-preview-goals>Preview target weights</button>
-                  <div data-goal-preview role="status"></div>
-                {{ end }}
-                {{ with .EditingPath }}{{ if .Semantic }}
-                <details><summary>Last resolved targets ({{ len .Units }})</summary>
-                  <ul>{{ range .Units }}<li>{{ .Name }} · {{ printf "%.4g" (index $.EditingPath.Weights .ID) }}</li>{{ end }}</ul>
-                </details>
-                {{ end }}{{ end }}
-              </section>
-              <div class="learning-path-form__targets">
-                <section class="selection-editor learning-path-targets" aria-labelledby="learning-path-targets-title">
+              <section class="learning-path-form__goals" aria-labelledby="learning-path-goals-title">
+                <h2 id="learning-path-goals-title">Learning goals</h2>
+                <section class="editor-form__field" aria-labelledby="semantic-heading">
                   <div class="section-heading">
-                    <div><h2 class="editor-form__label" id="learning-path-targets-title">Manual targets</h2></div>
-                    <span data-unit-picker-count>0 selected</span>
+                    <h3 id="semantic-heading">Semantic goals</h3>
+                    <button type="button" class="button button--solid" data-add-goal><span class="material-symbols-rounded" aria-hidden="true">add</span>Add goal</button>
                   </div>
-                  <div class="selection-list" data-unit-picker-current data-unit-picker-remove-style="text"></div>
+                  <p class="editor-form__hint">Describe what you want to learn. The embedding service uses your description to find matching units.</p>
+                  {{ if not .EmbeddingsEnabled }}<p class="editor-form__hint">Indexing is offline. New descriptions will wait for a provider.</p>{{ end }}
+                  <div data-goals>{{ with .EditingPath }}{{ range .Semantic }}{{ template "semantic-goal" . }}{{ end }}{{ end }}</div>
+                  <template data-goal-template>{{ template "semantic-goal" false }}</template>
                 </section>
-                <div class="editor-form__field">
-                  <label for="learning-path-unit-search">Add target unit</label>
-                  <div class="unit-search search-control">
-                    <span class="material-symbols-rounded unit-search__icon search-control__icon" aria-hidden="true">search</span>
-                    <input id="learning-path-unit-search" type="search" placeholder="Search units" autocomplete="off" {{ if .EmbeddingsEnabled }}data-hybrid-search title="Search terms are sent to the configured embedding service"{{ end }} data-unit-picker-input aria-controls="learning-path-unit-results" aria-expanded="false">
-                    <div class="unit-search__results search-control__results" id="learning-path-unit-results" data-unit-picker-results hidden>
-                      {{ with .EditingPath }}{{ range .Units }}{{ if .Retired }}
-                        <button type="button" data-unit-picker-option data-unit-retired="true" data-unit-id="{{ .ID }}" data-unit-name="{{ .Name }} (retired)">{{ .Name }} (retired)</button>
-                      {{ end }}{{ end }}{{ end }}
-                      {{ range .AllUnits }}
-                        <button type="button" data-unit-picker-option data-unit-id="{{ .ID }}" data-unit-name="{{ .Name }}">
-                          <strong>{{ .Name }}</strong>
-                        </button>
-                      {{ end }}
-                      <p class="unit-search__empty" data-unit-picker-empty hidden>No matching units.</p>
+                <section class="learning-path-targets" aria-labelledby="learning-path-targets-title" data-inline-editing>
+                  <div class="section-heading">
+                    <h3 id="learning-path-targets-title">Manual targets</h3>
+                    <button type="button" class="button button--solid" data-inline-editor-trigger="manual-target-search"
+                            aria-controls="manual-target-search" aria-expanded="false">
+                      <span class="manual-target-add"><span class="material-symbols-rounded" aria-hidden="true">add</span>Add unit</span>
+                      <span class="manual-target-cancel"><span class="material-symbols-rounded" aria-hidden="true">close</span>Cancel</span>
+                    </button>
+                  </div>
+                  <p class="editor-form__hint">Choose specific units to include and set their weights.</p>
+                  <div id="manual-target-search" data-inline-editor hidden>
+                    <label class="visually-hidden" for="learning-path-unit-search">Search for a unit to add</label>
+                    <div class="unit-search search-control">
+                      <span class="material-symbols-rounded unit-search__icon search-control__icon" aria-hidden="true">search</span>
+                      <input id="learning-path-unit-search" type="search" placeholder="Select a unit to add it" autocomplete="off" {{ if .EmbeddingsEnabled }}data-hybrid-search title="Search terms are sent to the configured embedding service"{{ end }} data-unit-picker-input aria-controls="learning-path-unit-results" aria-expanded="false">
+                      <div class="unit-search__results search-control__results" id="learning-path-unit-results" data-unit-picker-results hidden>
+                        {{ with .EditingPath }}{{ range .Units }}{{ if .Retired }}
+                          <button type="button" data-unit-picker-option data-unit-retired="true" data-unit-id="{{ .ID }}" data-unit-name="{{ .Name }} (retired)">{{ .Name }} (retired)</button>
+                        {{ end }}{{ end }}{{ end }}
+                        {{ range .AllUnits }}
+                          <button type="button" data-unit-picker-option data-unit-id="{{ .ID }}" data-unit-name="{{ .Name }}">
+                            <strong>{{ .Name }}</strong>
+                          </button>
+                        {{ end }}
+                        <p class="unit-search__empty" data-unit-picker-empty hidden>No matching units.</p>
+                      </div>
                     </div>
                   </div>
-                </div>
-              </div>
+                  <template data-unit-picker-icon><span class="material-symbols-rounded" aria-hidden="true">target</span></template>
+                  <template data-weight-control>
+                    <div class="goal-control">
+                      <label>Weight <input type="number" min="0" max="1" step="any" required></label>
+                      <input type="range" min="0" max="1" step="0.001" data-goal-slider="weight">
+                    </div>
+                  </template>
+                  <div class="selection-list" data-unit-picker-current data-unit-picker-remove-style="icon"></div>
+                </section>
+                <section class="learning-path-results" aria-labelledby="target-units-title" data-goal-preview data-embeddings-enabled="{{ .EmbeddingsEnabled }}">
+                  <div class="section-heading">
+                    <h3 id="target-units-title">Target units</h3>
+                    <span data-target-count aria-live="polite"></span>
+                  </div>
+                  <p class="editor-form__hint" data-target-status></p>
+                  <ol class="target-weights"></ol>
+                  <script type="application/json" data-goal-scores>{{ .GoalScores }}</script>
+                </section>
+              </section>
             </form>
             {{ if .EditingPath }}
               <noscript><button class="button button--solid" type="submit" form="learning-path-form">Save changes</button></noscript>
@@ -150,15 +165,32 @@
 
 {{ define "semantic-goal" -}}
 <fieldset class="semantic-goal">
-  <legend>Goal</legend>
-  <label>Description
-    <textarea name="description" rows="2" required maxlength="2000">{{ with . }}{{ .Description }}{{ end }}</textarea>
-  </label>
-  <div>
-    <label>Threshold <input type="number" min="0" max="0.9999999999999999" step="any" name="threshold" required value="{{ with . }}{{ .Threshold }}{{ else }}0.5{{ end }}"></label>
-    <label>Gain <input type="number" min="0" max="1" step="any" name="gain" required value="{{ with . }}{{ .Gain }}{{ else }}1{{ end }}"></label>
+  <legend class="visually-hidden">Semantic goal</legend>
+  <div class="semantic-goal__header">
+    <span class="material-symbols-rounded" aria-hidden="true">search</span>
+    <span class="semantic-goal__title">Goal</span>
+    <button type="button" class="icon-button" aria-label="Remove semantic goal" title="Remove semantic goal" data-remove-goal><span class="material-symbols-rounded" aria-hidden="true">close</span></button>
   </div>
-  <input type="range" min="0" max="0.999" step="0.001" aria-label="Adjust threshold" data-threshold-slider value="{{ with . }}{{ .Threshold }}{{ else }}0.5{{ end }}">
-  <button type="button" class="button button--text button--compact button--destructive" data-remove-goal>Remove goal</button>
+  <textarea name="description" aria-label="Goal description" placeholder="What would you like to learn?" rows="2" required maxlength="2000">{{ with . }}{{ .Description }}{{ end }}</textarea>
+  <div class="semantic-goal__controls">
+    <div class="goal-interval">
+      <label>Threshold <input type="number" min="0" max="0.9999999999999999" step="any" name="threshold" required value="{{ with . }}{{ .Threshold }}{{ else }}0.4{{ end }}"></label>
+      <label>Saturation <input type="number" min="0" max="1" step="any" name="saturation" required value="{{ with . }}{{ .SaturationLimit }}{{ else }}0.7{{ end }}"></label>
+      <div class="goal-interval__track">
+        <input type="range" min="0" max="1" step="0.001" aria-label="Adjust threshold" data-goal-slider="threshold" value="{{ with . }}{{ .Threshold }}{{ else }}0.4{{ end }}">
+        <input type="range" min="0" max="1" step="0.001" aria-label="Adjust saturation" data-goal-slider="saturation" value="{{ with . }}{{ .SaturationLimit }}{{ else }}0.7{{ end }}">
+      </div>
+      <p class="editor-form__hint">Weight rises from zero at the threshold to full weight at saturation.</p>
+    </div>
+    <div class="goal-control">
+      <label>Weight <input type="number" min="0" max="1" step="any" name="gain" required value="{{ with . }}{{ .Gain }}{{ else }}1{{ end }}"></label>
+      <input type="range" min="0" max="1" step="0.001" aria-label="Adjust semantic weight" data-goal-slider="gain" value="{{ with . }}{{ .Gain }}{{ else }}1{{ end }}">
+    </div>
+  </div>
+  <details class="goal-matches">
+    <summary>Matching units <span data-match-count></span></summary>
+    <p class="editor-form__hint" data-match-status></p>
+    <ol class="target-weights"></ol>
+  </details>
 </fieldset>
 {{- end }}

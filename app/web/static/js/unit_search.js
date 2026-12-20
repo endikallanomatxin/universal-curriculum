@@ -180,6 +180,8 @@
     const results = picker.querySelector("[data-unit-picker-results]");
     const current = picker.querySelector("[data-unit-picker-current]");
     const count = picker.querySelector("[data-unit-picker-count]");
+    const unitIcon = picker.querySelector("[data-unit-picker-icon]");
+    const trigger = picker.querySelector("[data-inline-editor-trigger]");
     let selectedIDs = new Set();
     let selectedNames = new Map();
     const weights = new Map((picker.dataset.unitPickerWeights || "").split(",").map(pair => pair.split(":")));
@@ -191,6 +193,25 @@
         !selectedIDs.has(option.dataset.unitId) && !excludedIDs.has(option.dataset.unitId);
     });
 
+    function finishSelection() {
+      input.value = "";
+      if (trigger) {
+        if (trigger.getAttribute("aria-expanded") === "true") trigger.click();
+        trigger.focus({ preventScroll: true });
+      } else {
+        input.focus();
+      }
+    }
+
+    if (trigger) {
+      input.addEventListener("keydown", event => {
+        if (event.key === "Escape" && !event.isComposing) finishSelection();
+      });
+      trigger.addEventListener("click", () => {
+        if (trigger.getAttribute("aria-expanded") === "false") input.value = "";
+      });
+    }
+
     function renderSelection() {
       current.replaceChildren();
       selectedIDs.forEach(function (id) {
@@ -200,10 +221,19 @@
         row.className = "selection-list__row";
         title.textContent = selectedNames.get(id) || "Selected unit";
         remove.type = "button";
-        remove.className = current.dataset.unitPickerRemoveStyle === "text"
-          ? "button button--text button--compact button--destructive"
-          : "secondary-button";
-        remove.textContent = "Remove";
+        if (current.dataset.unitPickerRemoveStyle === "icon") {
+          remove.className = "icon-button";
+          remove.title = "Remove " + title.textContent;
+          remove.setAttribute("aria-label", remove.title);
+          const icon = document.createElement("span");
+          icon.className = "material-symbols-rounded";
+          icon.setAttribute("aria-hidden", "true");
+          icon.textContent = "close";
+          remove.append(icon);
+        } else {
+          remove.className = "secondary-button";
+          remove.textContent = "Remove";
+        }
         remove.addEventListener("click", function () {
           if (selectedIDs.size === 1 && picker.dataset.unitPickerRequiredMessage) {
             input.setCustomValidity(picker.dataset.unitPickerRequiredMessage);
@@ -220,22 +250,21 @@
           selectedIDs.delete(id);
           selectedNames.delete(id);
           renderSelection();
-          input.focus();
+          finishSelection();
           notifyChange();
         });
+        if (unitIcon) row.append(unitIcon.content.cloneNode(true));
         row.append(title);
         if (picker.hasAttribute("data-unit-picker-weights")) {
-          const weight = document.createElement("input");
-          weight.type = "number";
-          weight.min = "0";
-          weight.max = "1";
-          weight.step = "any";
+          const control = picker.querySelector("[data-weight-control]").content.firstElementChild.cloneNode(true);
+          const weight = control.querySelector('input[type="number"]');
+          const slider = control.querySelector("[data-goal-slider]");
           weight.name = "weight_" + id;
-          weight.required = true;
+          slider.setAttribute("aria-label", "Adjust weight for " + title.textContent);
           weight.setAttribute("aria-label", "Weight for " + title.textContent);
-          weight.value = weights.get(id) ?? "1";
+          slider.value = weight.value = weights.get(id) ?? "1";
           weight.addEventListener("input", () => weights.set(id, weight.value));
-          row.append(weight);
+          row.append(control);
         }
         row.append(remove);
         if (picker.dataset.unitPickerInputName) {
@@ -284,8 +313,7 @@
       selectedIDs.add(option.dataset.unitId);
       selectedNames.set(option.dataset.unitId, option.dataset.unitName);
       renderSelection();
-      input.value = "";
-      input.focus();
+      finishSelection();
       notifyChange();
     });
     const form = picker.closest("form");
@@ -303,6 +331,7 @@
       selectedIDs: (picker.dataset.unitPickerSelectedIds || "").split(",").filter(Boolean),
       excludedIDs: []
     });
+    picker.dispatchEvent(new CustomEvent("unit-picker:ready", { bubbles: true }));
   }
 
   function initializeAll(root) {
