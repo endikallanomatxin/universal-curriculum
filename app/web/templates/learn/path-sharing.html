@@ -29,9 +29,12 @@
           <span role="status" data-copy-value-status></span>
         </div>
       {{ else if $owner }}
-        <form action="/learn/paths/{{ $path.ID }}/sharing/enable-link" method="post">
+        <form class="learning-path-sharing__create-link" action="/learn/paths/{{ $path.ID }}/sharing/enable-link" method="post">
           <input type="hidden" name="csrf_token" value="{{ .CSRFToken }}">
-          <button type="submit" class="button">Create read-only link</button>
+          <button type="submit" class="button button--solid">
+            <span class="material-symbols-rounded" aria-hidden="true">link</span>
+            Create read-only link
+          </button>
         </form>
       {{ end }}
     </section>
@@ -73,7 +76,7 @@
             </div>
           {{ end }}
         {{ end }}
-        <form class="learning-path-sharing__create-invite" action="/learn/paths/{{ $path.ID }}/sharing/invite" method="post">
+        <form class="learning-path-sharing__create-link" action="/learn/paths/{{ $path.ID }}/sharing/invite" method="post">
           <input type="hidden" name="csrf_token" value="{{ .CSRFToken }}">
           <button type="submit" class="button button--solid">
             <span class="material-symbols-rounded" aria-hidden="true">add</span>

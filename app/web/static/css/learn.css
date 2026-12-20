@@ -341,8 +341,8 @@ a.learning-path-card {
 .learning-path-sharing {
   border-top: 1px solid color-mix(in srgb, var(--color-ink) 12%, transparent);
   grid-template-columns: minmax(0, 1fr);
-  margin-top: var(--space-5);
-  padding-top: var(--space-5);
+  margin-top: var(--space-6);
+  padding-top: var(--space-6);
 }
 
 .learning-path-sharing :is(.editor-form, .editor-form__field) {
@@ -377,7 +377,7 @@ a.learning-path-card {
   white-space: nowrap;
 }
 
-.learning-path-sharing__create-invite {
+.learning-path-sharing__create-link {
   justify-self: end;
 }
 
