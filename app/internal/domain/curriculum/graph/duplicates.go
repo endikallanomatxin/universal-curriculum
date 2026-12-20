@@ -33,12 +33,16 @@ func PublishedDuplicates(ctx context.Context, db *sql.DB, provider Embedder, lim
  WITH titles AS MATERIALIZED (
    SELECT id,name,lower(regexp_replace(name,'[[:space:]]+',' ','g')) AS title FROM units
  ), indexed AS MATERIALIZED (
-   SELECT id,embedding FROM published_embeddings WHERE space=$1
+   -- Materialize inline float32 vectors once instead of fetching TOAST
+   -- values for every pair in the self-join.
+   SELECT id,embedding::real[]::public.vector AS embedding FROM published_embeddings WHERE space=$1
  ), candidates AS (
    SELECT a.id AS first_id,b.id AS second_id,true AS same_title,0::float8 AS similarity
    FROM titles a JOIN titles b ON a.id<b.id AND a.title=b.title
    UNION ALL
-   SELECT a.id,b.id,false,embedding_similarity(a.embedding,b.embedding)
+   -- Inline the dimension guard and cosine operator in this quadratic scan.
+   SELECT a.id,b.id,false,CASE WHEN public.vector_dims(a.embedding)=public.vector_dims(b.embedding)
+     THEN 1-(a.embedding OPERATOR(public.<=>) b.embedding) END
    FROM indexed a JOIN indexed b ON a.id<b.id
  ), pairs AS (
    SELECT first_id,second_id,bool_or(same_title) AS same_title,max(similarity) AS similarity
