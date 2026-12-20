@@ -80,6 +80,7 @@ Parameterized reads and actions are tools. The current conceptual groups are:
 - learning: `get_learning_paths`, `create_learning_path`,
   `update_learning_path`, `delete_learning_path`, `get_progress`,
   `set_progress`, `get_recommendations`;
+- contributor review: `find_duplicate_units` for possible duplicates across published units;
 - contributor proposals: list, inspect, create, update and delete proposals; create, update
   and delete proposal units; converge a dependency; ensure a recognition;
   delete a proposal change; inspect and resolve rebase state; submit; and accept
@@ -213,3 +214,17 @@ For `search_units`, `semantic_search` indicates whether the query was compared
 with any indexed units. Each result for a nonempty query has a `match`
 of `title`, `content` or `semantic`. A similarity score can accompany any of
 these when an embedding is available.
+
+## Global duplicate review
+
+Contributors can call `find_duplicate_units` with `{}` or with
+`{"limit": 25, "offset": 0}`. The limit ranges from 1 to 100 and defaults
+to 25. Each pair has `first` and `second` unit summaries, `same_title`, and
+`similarity` when the semantic threshold is met. Matching titles come first.
+Use `get_unit` on both IDs to assess whether the units cover the same concept.
+
+The response includes `published_units`, `indexed_units`, `total` pairs,
+`offset` and `has_more`. With no enabled provider, title comparison still
+works and `indexed_units` is zero. The tool shares the web
+[duplicate review](embeddings.md#global-duplicate-review) and never sends
+unit content to an embedding service.

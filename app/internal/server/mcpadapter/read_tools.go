@@ -111,3 +111,49 @@ func (application *adapter) getUnit(
 	}
 	return ok(unitRepresentation(*model, dependencies))
 }
+
+type duplicateUnitsInput struct {
+	Limit  int `json:"limit,omitempty" jsonschema:"Maximum pairs from 1 to 100; defaults to 25."`
+	Offset int `json:"offset,omitempty" jsonschema:"Zero-based pair offset."`
+}
+
+type duplicateUnitPair struct {
+	First      unitSummary `json:"first"`
+	Second     unitSummary `json:"second"`
+	SameTitle  bool        `json:"same_title"`
+	Similarity float64     `json:"similarity,omitempty" jsonschema:"Cosine similarity for pairs meeting the semantic threshold."`
+}
+
+type duplicateUnitsOutput struct {
+	Pairs     []duplicateUnitPair `json:"pairs"`
+	Published int                 `json:"published_units"`
+	Indexed   int                 `json:"indexed_units"`
+	Total     int                 `json:"total"`
+	Offset    int                 `json:"offset"`
+	HasMore   bool                `json:"has_more"`
+}
+
+func (application *adapter) findDuplicateUnits(ctx context.Context, request *mcp.CallToolRequest, input duplicateUnitsInput) (*mcp.CallToolResult, toolOutput[duplicateUnitsOutput], error) {
+	if result, output, err, user := requireContributor[duplicateUnitsOutput](request); user == nil {
+		return result, output, err
+	}
+	if input.Limit == 0 {
+		input.Limit = 25
+	}
+	review, err := curriculumgraph.PublishedDuplicates(ctx, application.database, application.embedder, input.Limit, input.Offset)
+	if err != nil {
+		return internalFailure[duplicateUnitsOutput]("find duplicate units", err)
+	}
+	out := duplicateUnitsOutput{
+		Pairs:     make([]duplicateUnitPair, 0, len(review.Pairs)),
+		Published: review.Published, Indexed: review.Indexed, Total: review.Total,
+		Offset: input.Offset, HasMore: input.Offset+len(review.Pairs) < review.Total,
+	}
+	for _, pair := range review.Pairs {
+		out.Pairs = append(out.Pairs, duplicateUnitPair{
+			First: newUnitSummary(pair.First), Second: newUnitSummary(pair.Second),
+			SameTitle: pair.SameTitle, Similarity: pair.Similarity,
+		})
+	}
+	return ok(out)
+}

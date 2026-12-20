@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"universal-curriculum/internal/domain/curriculum"
+	"universal-curriculum/internal/domain/curriculum/graph"
 	"universal-curriculum/internal/platform/identity"
 
 	_ "github.com/lib/pq"
@@ -129,8 +130,8 @@ func TestMCPAgentWorkflowWithPostgreSQL(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, tool := range learnerTools.Tools {
-		if tool.Name == "create_proposal" {
-			t.Fatal("non-administrator discovered create_proposal")
+		if tool.Name == "create_proposal" || tool.Name == "find_duplicate_units" {
+			t.Fatalf("learner discovered contributor tool %s", tool.Name)
 		}
 	}
 
@@ -365,11 +366,16 @@ func registerMCPIntegrationUser(t *testing.T, database *sql.DB, name, email stri
 
 func connectIntegrationHTTPMCP(t *testing.T, database *sql.DB, user *identity.User) (*mcp.ClientSession, func()) {
 	t.Helper()
+	return connectIntegrationSearchMCP(t, database, user, nil)
+}
+
+func connectIntegrationSearchMCP(t *testing.T, database *sql.DB, user *identity.User, provider graph.Embedder) (*mcp.ClientSession, func()) {
+	t.Helper()
 	token, err := identity.CreateAPIToken(database, user.ID, "MCP integration")
 	if err != nil {
 		t.Fatal(err)
 	}
-	server := httptest.NewServer(NewHandler(database, "https://curriculum.example"))
+	server := httptest.NewServer(NewSearchHandler(database, "https://curriculum.example", provider))
 	httpClient := &http.Client{Transport: bearerTransport{token: token.Token, base: http.DefaultTransport}}
 	client := mcp.NewClient(&mcp.Implementation{Name: "integration-agent", Version: "1"}, nil)
 	session, err := client.Connect(context.Background(), &mcp.StreamableClientTransport{
@@ -423,4 +429,59 @@ func recognitionChangeCount(value proposal) int {
 		}
 	}
 	return count
+}
+
+type duplicateTestProvider struct{}
+
+func (duplicateTestProvider) Space() string { return "duplicate-test" }
+func (duplicateTestProvider) Embed(context.Context, string) ([]float64, error) {
+	return []float64{1, 0}, nil
+}
+
+func TestFindDuplicateUnitsWithPostgreSQL(t *testing.T) {
+	db := openMCPIntegrationDatabase(t)
+	user := registerMCPIntegrationUser(t, db, "Contributor", "reviewer@example.com", false)
+	if _, err := db.Exec("UPDATE users SET is_contributor=TRUE WHERE id=$1", user.ID); err != nil {
+		t.Fatal(err)
+	}
+	proposal, err := curriculum.CreateCurriculumProposal(db, user.ID, "Published units", "Review possible duplicates.")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"Air quality", "Air Quality", "Atmospheric pollution"} {
+		if _, err := curriculum.CreateCurriculumUnit(db, user.ID, proposal.ID, name, "Learn about the atmosphere."); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := curriculum.SubmitCurriculumProposal(db, user.ID, proposal.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := curriculum.AcceptCurriculumProposal(db, proposal.ID); err != nil {
+		t.Fatal(err)
+	}
+	titles, closeTitles := connectIntegrationHTTPMCP(t, db, user)
+	defer closeTitles()
+	first := callIntegrationTool[duplicateUnitsOutput](t, titles, "find_duplicate_units", map[string]any{})
+	if !first.OK || first.Data == nil || first.Data.Indexed != 0 || first.Data.Total != 1 || len(first.Data.Pairs) != 1 || !first.Data.Pairs[0].SameTitle {
+		t.Fatal(first)
+	}
+	provider := duplicateTestProvider{}
+	for i := 0; i < 3; i++ {
+		if _, err := graph.IndexUnit(t.Context(), db, provider, 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	session, closeSession := connectIntegrationSearchMCP(t, db, user, provider)
+	defer closeSession()
+	for offset := 0; offset < 3; offset++ {
+		result := callIntegrationTool[duplicateUnitsOutput](t, session, "find_duplicate_units", map[string]any{"limit": 1, "offset": offset})
+		page := result.Data
+		if !result.OK || page == nil || page.Total != 3 || page.Indexed != 3 || page.Published != 3 || page.Offset != offset || page.HasMore != (offset < 2) || len(page.Pairs) != 1 {
+			t.Fatalf("page %d: %+v", offset, page)
+		}
+		pair := page.Pairs[0]
+		if pair.SameTitle != (offset == 0) || pair.Similarity != 1 || pair.First.ID == pair.Second.ID || pair.First.Name == "" || pair.Second.Name == "" {
+			t.Fatal(pair)
+		}
+	}
 }

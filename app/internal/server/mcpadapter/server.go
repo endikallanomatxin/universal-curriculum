@@ -108,6 +108,9 @@ func newServer(application *adapter, contributor bool) *mcp.Server {
 	application.addReadTools(server)
 	application.addLearningTools(server)
 	if contributor {
+		addTool(server, "find_duplicate_units", "Find possible duplicate units",
+			"Review pairs of published units with matching titles or cosine similarity of at least 0.85. Uses existing embeddings only. Inspect both units with get_unit before proposing changes.",
+			readOnly("Find possible duplicate units"), application.findDuplicateUnits)
 		application.addProposalTools(server)
 	}
 	return server
