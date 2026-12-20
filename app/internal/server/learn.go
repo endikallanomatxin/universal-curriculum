@@ -15,6 +15,7 @@ import (
 )
 
 type learnPageData struct {
+	GoalScores        map[string]map[int64]float64
 	EmbeddingsEnabled bool
 	userPageData
 	Graph                *graphview.CurriculumGraphLayout
@@ -121,6 +122,15 @@ func (server *Server) learn(writer http.ResponseWriter, request *http.Request) {
 			if data.EditingPath == nil {
 				http.Error(writer, "Learning path not found", http.StatusNotFound)
 				return
+			}
+			if data.EditingPath.CanEdit && len(data.EditingPath.Semantic) > 0 {
+				writer.Header().Set("Cache-Control", "private, no-store")
+				data.GoalScores, err = learning.EditorSimilarities(request.Context(), server.Database, userID, pathID)
+				if err != nil {
+					log.Printf("load target matches: %v", err)
+					http.Error(writer, "Unable to load target matches", http.StatusInternalServerError)
+					return
+				}
 			}
 			if data.EditingPath.UserID != userID {
 				for _, unit := range data.EditingPath.Units {
@@ -625,7 +635,7 @@ func parsePathGoals(form url.Values) (learning.Goals, error) {
 		goals.Manual = append(goals.Manual, learning.WeightedTarget{UnitID: id, Weight: weight})
 	}
 	texts := form["description"]
-	if len(texts) != len(form["threshold"]) || len(texts) != len(form["gain"]) {
+	if form.Has("saturation") && len(texts) != len(form["saturation"]) || len(texts) != len(form["threshold"]) || len(texts) != len(form["gain"]) {
 		return goals, learning.ErrInvalidGoals
 	}
 	for i, text := range texts {
@@ -634,14 +644,22 @@ func parsePathGoals(form url.Values) (learning.Goals, error) {
 		if err != nil || gainErr != nil {
 			return goals, learning.ErrInvalidGoals
 		}
-		goals.Semantic = append(goals.Semantic, learning.SemanticGoal{Description: text, Threshold: threshold, Gain: gain})
+		goal := learning.SemanticGoal{Description: text, Threshold: threshold, Gain: gain}
+		if form.Has("saturation") {
+			limit, err := strconv.ParseFloat(form["saturation"][i], 64)
+			if err != nil {
+				return goals, learning.ErrInvalidGoals
+			}
+			goal.Saturation = &limit
+		}
+		goals.Semantic = append(goals.Semantic, goal)
 	}
 	return goals, nil
 }
 
 func learningPathError(err error) string {
 	if errors.Is(err, learning.ErrInvalidGoals) {
-		return "Check the weights, thresholds and goal descriptions. Each description must be unique."
+		return "Use unique descriptions and weights from 0 to 1. Saturation must be greater than threshold and at most 1."
 	}
 
 	if errors.Is(err, learning.ErrLearningPathConflict) {

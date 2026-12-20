@@ -302,13 +302,20 @@ func TestSemanticGoalPreviewAndSharing(t *testing.T) {
 	form.Set("threshold", "1")
 	post("/learn/paths", http.StatusBadRequest)
 	form.Set("threshold", "0.5")
+	form.Set("saturation", "0.5")
+	post("/learn/paths", http.StatusBadRequest)
+	form.Set("saturation", "0.7")
 	post("/learn/paths", http.StatusSeeOther)
 	if _, err := learning.IndexGoal(t.Context(), db, provider, 0); err != nil {
 		t.Fatal(err)
 	}
 	paths, err := learning.ListLearningPaths(db, owner.ID)
-	if err != nil || len(paths) != 1 || len(paths[0].Semantic) != 1 || math.Abs(paths[0].Weights[unit.ID]-0.3) > 1e-6 {
+	if err != nil || len(paths) != 1 || len(paths[0].Semantic) != 1 || paths[0].Semantic[0].SaturationLimit() != 0.7 || paths[0].Weights[unit.ID] != 0.5 {
 		t.Fatal(paths, err)
+	}
+	indexed, err := learning.EditorSimilarities(t.Context(), db, owner.ID, paths[0].ID)
+	if err != nil || math.Abs(indexed["my private description"][unit.ID]-scores[unit.ID]) > 1e-6 {
+		t.Fatalf("indexed editor scores differ from preview: %v, %v", indexed, err)
 	}
 	if err = learning.SetLearningPathLink(db, owner.ID, paths[0].ID, true); err != nil {
 		t.Fatal(err)
@@ -316,6 +323,10 @@ func TestSemanticGoalPreviewAndSharing(t *testing.T) {
 	settings, err := learning.GetPathSharing(db, owner.ID, paths[0].ID)
 	if err != nil {
 		t.Fatal(err)
+	}
+	hidden, err := learning.EditorSimilarities(t.Context(), db, owner.ID+1, paths[0].ID)
+	if err != nil || len(hidden) != 0 {
+		t.Fatalf("shared path exposed private goal scores: %v, %v", hidden, err)
 	}
 	shared, err := learning.GetSharedLearningPath(db, settings.Token)
 	if err != nil || shared == nil || len(shared.Semantic) != 0 || shared.Weights[unit.ID] != paths[0].Weights[unit.ID] {
