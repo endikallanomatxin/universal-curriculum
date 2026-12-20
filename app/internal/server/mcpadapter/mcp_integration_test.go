@@ -16,6 +16,7 @@ import (
 
 	"universal-curriculum/internal/domain/curriculum"
 	"universal-curriculum/internal/domain/curriculum/graph"
+	"universal-curriculum/internal/domain/curriculum/learning"
 	"universal-curriculum/internal/platform/identity"
 
 	_ "github.com/lib/pq"
@@ -117,6 +118,43 @@ func TestMCPAgentWorkflowWithPostgreSQL(t *testing.T) {
 	recommendations = callIntegrationTool[recommendationsOutput](t, learnerSession, "get_recommendations", map[string]any{})
 	if len(recommendations.Data.Recommendations[0].Units) != 1 || recommendations.Data.Recommendations[0].Units[0].ID != advanced.ID {
 		t.Fatalf("recommendations after progress = %#v", recommendations)
+	}
+
+	// Update a mixed path to a semantic-only goal before the worker catches up.
+	updatedPath := callIntegrationTool[learningPath](t, learnerSession, "update_learning_path", map[string]any{
+		"learning_path_id": pathResult.Data.ID, "revision": pathResult.Data.Revision, "name": "Semantic path",
+		"semantic_goals": []any{map[string]any{"description": "Learn foundations", "threshold": 0.4, "saturation": 0.8, "gain": 0.6}},
+	})
+	if !updatedPath.OK || updatedPath.Data == nil || len(updatedPath.Data.TargetUnits) != 0 || len(updatedPath.Data.Manual) != 0 {
+		t.Fatal(updatedPath)
+	}
+	checkMatches := func(want int) {
+		t.Helper()
+		result := callIntegrationTool[learningPathsOutput](t, learnerSession, "get_learning_paths", map[string]any{})
+		if !result.OK || result.Data == nil || len(result.Data.LearningPaths) != 1 {
+			t.Fatal(result)
+		}
+		path := result.Data.LearningPaths[0]
+		if len(path.TargetUnits) != want || len(path.Semantic) != 1 || path.Semantic[0].SaturationLimit() != 0.8 || path.Revision != updatedPath.Data.Revision {
+			t.Fatal(path)
+		}
+		for _, u := range path.TargetUnits {
+			if u.Weight != 0.6 {
+				t.Fatal(u)
+			}
+		}
+	}
+	for _, provider := range []graph.Embedder{duplicateTestProvider{}, replacementProvider{}} {
+		if _, err := learning.IndexGoal(t.Context(), database, provider, 0); err != nil {
+			t.Fatal(err)
+		}
+		checkMatches(0)
+		for n := 1; n <= 2; n++ {
+			if _, err := graph.IndexUnit(t.Context(), database, provider, 0); err != nil {
+				t.Fatal(err)
+			}
+			checkMatches(n)
+		}
 	}
 
 	otherSession, closeOther := connectIntegrationMCP(t, database, otherLearner)
@@ -429,6 +467,13 @@ func recognitionChangeCount(value proposal) int {
 		}
 	}
 	return count
+}
+
+type replacementProvider struct{}
+
+func (replacementProvider) Space() string { return "replacement" }
+func (replacementProvider) Embed(context.Context, string) ([]float64, error) {
+	return []float64{1, 0, 0}, nil
 }
 
 type duplicateTestProvider struct{}
