@@ -36,3 +36,12 @@ The local storage backend is currently ephemeral in production because no
 feature stores assets yet. The persistent disk configuration can be enabled for
 0.3.0, or the backend can be replaced with remote object storage, without
 changing file-consuming workflows.
+
+## Semantic search and learning goals
+
+The pre-deploy migration enables pgvector in the public schema. The web
+service starts with text search and manual targets when no provider is
+configured. Before enabling indexing, review the data sent to the provider,
+configure a request budget and rate limit public search. See
+[embedding operations](implementation/embeddings.md) for provider variables,
+model changes and the extension verification query.
