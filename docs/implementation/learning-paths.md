@@ -3,7 +3,10 @@
 Authenticated users can maintain several personal learning paths. A path stores
 a name, weighted manual unit IDs and optional semantic descriptions.
 Each semantic goal selects indexed published units in its vector space with
-cosine similarity s above threshold t. Its contribution is gain × (s−t)/(1−t).
+cosine similarity s above threshold t. For saturation a and weight g, its contribution is
+g × min(1, (s−t)/(a−t)). Require 0 ≤ t < a ≤ 1. Omitted saturation defaults
+to 1, preserving existing paths. REST and MCP retain the field name gain
+for the goal weight.
 Take the maximum across goals and manual assignments. Omitted legacy weights
 default to one. Zero contributions never select units. Thresholds must be
 below one. A semantic goal can survive periods with no current matches.

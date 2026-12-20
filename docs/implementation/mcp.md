@@ -202,7 +202,9 @@ proposal changes, validation conflicts, retry-safe actions and publication.
 
 Learning path writes replace the complete definition. Supply target_unit_ids
 for unit weights of one, manual_targets with unit_id and weight, or
-semantic_goals with description, threshold and gain. Combine disjoint manual
+semantic_goals with description, threshold, optional saturation and gain.
+Saturation defaults to 1 and must exceed the threshold. Gain is the full
+weight assigned at or above saturation. Combine disjoint manual
 IDs with any goals. Read manual_targets and semantic_goals before editing.
 The resolved target_units include weight and may change after background
 indexing. Keep planning and natural-language decomposition in the MCP client.

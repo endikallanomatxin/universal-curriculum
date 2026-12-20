@@ -10,12 +10,21 @@ import (
 	"github.com/lib/pq"
 )
 
-var ErrInvalidGoals = errors.New("use unique published targets, weights and gains in [0,1], thresholds in [0,1) and distinct descriptions of 1–2000 characters")
+var ErrInvalidGoals = errors.New("use unique published targets, weights and gains in [0,1], 0 <= threshold < saturation <= 1 and distinct descriptions of 1–2000 characters")
 
 type SemanticGoal struct {
-	Description string  `json:"description"`
-	Threshold   float64 `json:"threshold"`
-	Gain        float64 `json:"gain"`
+	Description string   `json:"description"`
+	Threshold   float64  `json:"threshold"`
+	Saturation  *float64 `json:"saturation,omitempty"`
+	Gain        float64  `json:"gain"`
+}
+
+// Omitted saturation preserves the original scale for existing clients.
+func (g SemanticGoal) SaturationLimit() float64 {
+	if g.Saturation == nil {
+		return 1
+	}
+	return *g.Saturation
 }
 
 type WeightedTarget struct {
@@ -47,7 +56,7 @@ func (g Goals) validate(ids []int64) ([]int64, map[int64]float64, error) {
 	seen := map[string]bool{}
 	for i, goal := range g.Semantic {
 		d := strings.TrimSpace(goal.Description)
-		if d == "" || len([]rune(d)) > 2000 || seen[d] || !(goal.Threshold >= 0 && goal.Threshold < 1 && goal.Gain >= 0 && goal.Gain <= 1) {
+		if d == "" || len([]rune(d)) > 2000 || seen[d] || !(goal.Threshold >= 0 && goal.Threshold < goal.SaturationLimit() && goal.SaturationLimit() <= 1 && goal.Gain >= 0 && goal.Gain <= 1) {
 			return nil, nil, ErrInvalidGoals
 		}
 		seen[d] = true
@@ -80,7 +89,7 @@ func loadGoals(q pgdatabase.QueryExecutor, paths []LearningPath) error {
 	if len(ids) == 0 {
 		return nil
 	}
-	rows, err := q.Query("SELECT path_id,description,threshold,gain FROM learning_path_goals WHERE path_id=ANY($1) ORDER BY id", pq.Array(ids))
+	rows, err := q.Query("SELECT path_id,description,threshold,gain,saturation FROM learning_path_goals WHERE path_id=ANY($1) ORDER BY id", pq.Array(ids))
 	if err != nil {
 		return fmt.Errorf("load semantic goals: %w", err)
 	}
@@ -88,7 +97,7 @@ func loadGoals(q pgdatabase.QueryExecutor, paths []LearningPath) error {
 	for rows.Next() {
 		var id int64
 		var g SemanticGoal
-		if err := rows.Scan(&id, &g.Description, &g.Threshold, &g.Gain); err != nil {
+		if err := rows.Scan(&id, &g.Description, &g.Threshold, &g.Gain, &g.Saturation); err != nil {
 			return err
 		}
 		p := byID[id]
@@ -109,8 +118,8 @@ func replaceGoals(q pgdatabase.QueryExecutor, id int64, ids []int64, weights map
 	names := []string{}
 	for _, g := range goals {
 		names = append(names, g.Description)
-		if _, err := q.Exec(`INSERT INTO learning_path_goals(path_id,description,threshold,gain) VALUES ($1,$2,$3,$4)
- ON CONFLICT(path_id,description) DO UPDATE SET threshold=excluded.threshold,gain=excluded.gain`, id, g.Description, g.Threshold, g.Gain); err != nil {
+		if _, err := q.Exec(`INSERT INTO learning_path_goals(path_id,description,threshold,gain,saturation) VALUES ($1,$2,$3,$4,$5)
+ ON CONFLICT(path_id,description) DO UPDATE SET threshold=excluded.threshold,gain=excluded.gain,saturation=excluded.saturation`, id, g.Description, g.Threshold, g.Gain, g.SaturationLimit()); err != nil {
 			return fmt.Errorf("save semantic goal: %w", err)
 		}
 	}

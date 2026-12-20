@@ -800,7 +800,8 @@ components:
       properties:
         description: {type: string, minLength: 1, maxLength: 2000}
         threshold: {type: number, minimum: 0, exclusiveMaximum: 1}
-        gain: {type: number, minimum: 0, maximum: 1}
+        saturation: {type: number, exclusiveMinimum: 0, maximum: 1, default: 1, description: Similarity at which the full weight applies. Must exceed threshold.}
+        gain: {type: number, minimum: 0, maximum: 1, description: Full goal weight.}
     LearningPathInput:
       type: object
       additionalProperties: false

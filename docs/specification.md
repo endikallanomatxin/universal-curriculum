@@ -152,8 +152,10 @@ Anyone can, without an account:
 Students choose manual targets and can describe semantic goals. A manual
 target defaults to weight 1. Zero removes its contribution. A semantic goal
 selects current published units with cosine similarity above its threshold
-and linearly scales the interval from threshold to 1 into 0 to gain. Thresholds
-range from 0 inclusive to 1 exclusive. Gains and weights range from 0 to 1.
+and increases their contribution linearly from zero at the threshold to the
+goal weight at saturation. Stronger matches keep that weight. Each goal has
+0 ≤ threshold < saturation ≤ 1 and a weight between 0 and 1. The weight
+of an existing match is independent of other units in the curriculum.
 The greatest contribution wins. Semantic matches refresh as indexing progresses.
 Only editors can read goal descriptions. Copies freeze current published
 matches and weights as independent manual targets.

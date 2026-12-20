@@ -437,7 +437,18 @@ func TestLiveSemanticTargets(t *testing.T) {
 		t.Fatal(indexed, err)
 	}
 	check(0.3)
-	goals := learning.Goals{Semantic: []learning.SemanticGoal{{Description: "Example", Threshold: *hits[0].Similarity, Gain: 1}}}
+	limit := 0.9
+	goals := learning.Goals{Manual: []learning.WeightedTarget{{UnitID: id, Weight: 0.1}}, Semantic: []learning.SemanticGoal{{Description: "Example", Threshold: 0.5, Saturation: &limit, Gain: 0.5}}}
+	if err = learning.UpdatePathWithGoals(db, user, p.ID, "Live", nil, goals); err != nil {
+		t.Fatal(err)
+	}
+	check(0.375)
+	limit = *hits[0].Similarity
+	if err = learning.UpdatePathWithGoals(db, user, p.ID, "Live", nil, goals); err != nil {
+		t.Fatal(err)
+	}
+	check(0.5)
+	goals = learning.Goals{Semantic: []learning.SemanticGoal{{Description: "Example", Threshold: *hits[0].Similarity, Gain: 1}}}
 	if err = learning.UpdatePathWithGoals(db, user, p.ID, "Live", nil, goals); err != nil {
 		t.Fatal(err)
 	}

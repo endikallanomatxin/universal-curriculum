@@ -36,6 +36,7 @@ type apiLearningPathInput struct {
 	Semantic []struct {
 		Description string   `json:"description"`
 		Threshold   *float64 `json:"threshold"`
+		Saturation  *float64 `json:"saturation,omitempty"`
 		Gain        *float64 `json:"gain"`
 	} `json:"semantic_goals,omitempty"`
 }
@@ -59,7 +60,7 @@ func (input apiLearningPathInput) goals() (learning.Goals, error) {
 		if semantic.Threshold == nil || semantic.Gain == nil {
 			return result, errors.New("semantic goals require threshold and gain")
 		}
-		result.Semantic = append(result.Semantic, learning.SemanticGoal{Description: semantic.Description, Threshold: *semantic.Threshold, Gain: *semantic.Gain})
+		result.Semantic = append(result.Semantic, learning.SemanticGoal{Description: semantic.Description, Threshold: *semantic.Threshold, Saturation: semantic.Saturation, Gain: *semantic.Gain})
 	}
 	return result, nil
 }
