@@ -151,7 +151,7 @@ func TestExperimentalAPIEndToEnd(t *testing.T) {
 		Units []map[string]any `json:"units"`
 	}
 	decodeAPIIntegrationResponse(t, searchResponse, &searchResult)
-	if len(searchResult.Units) != 1 || searchResult.Units[0]["id"] != float64(unit.ID) {
+	if len(searchResult.Units) != 1 || searchResult.Units[0]["match"] != "content" || searchResult.Units[0]["id"] != float64(unit.ID) {
 		t.Fatalf("content search summaries = %#v", searchResult.Units)
 	}
 	if _, present := searchResult.Units[0]["content"]; present {

@@ -3,6 +3,7 @@ package graph
 import "time"
 
 type Unit struct {
+	Match      string
 	Similarity *float64
 	ID         int64
 	Name       string

@@ -147,6 +147,11 @@ Anyone can, without an account:
 - read notes and use educational resources;
 - view a manageable local region instead of the entire graph at once.
 
+Search prioritizes title matches, followed by content matches and then
+units related by meaning. Semantic search is optional. Text search remains
+available when the embedding service is unavailable. Graph navigation and
+target selection limit results to the units available in each view.
+
 ### 5.2 Guidance
 
 Students choose manual targets and can describe semantic goals. A manual

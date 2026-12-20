@@ -11,6 +11,7 @@ import (
 
 type apiUnitSummary struct {
 	Weight     float64  `json:"weight,omitempty"`
+	Match      string   `json:"match,omitempty"`
 	Similarity *float64 `json:"similarity,omitempty"`
 	ID         int64    `json:"id"`
 	Name       string   `json:"name"`
@@ -65,20 +66,21 @@ func (server *Server) apiListUnits(writer http.ResponseWriter, request *http.Req
 		writeAPIError(writer, http.StatusBadRequest, "invalid_query", "query must not exceed 200 characters", nil)
 		return
 	}
-	units, total, err := curriculumgraph.SearchPublished(request.Context(), server.Database, server.Config.Embedder, query, limit, offset)
+	result, err := curriculumgraph.SearchPublished(request.Context(), server.Database, server.Config.Embedder, query, limit, offset)
 	if err != nil {
 		log.Printf("API list units: %v", err)
 		writeAPIInternalError(writer)
 		return
 	}
-	pageUnits := make([]apiUnitSummary, 0, len(units))
-	for _, unit := range units {
-		pageUnits = append(pageUnits, apiUnitSummary{ID: unit.ID, Name: unit.Name, Retired: unit.Retired, Similarity: unit.Similarity})
+	pageUnits := make([]apiUnitSummary, 0, len(result.Units))
+	for _, unit := range result.Units {
+		pageUnits = append(pageUnits, apiUnitSummary{ID: unit.ID, Name: unit.Name, Retired: unit.Retired, Match: unit.Match, Similarity: unit.Similarity})
 	}
 	writeAPIJSON(writer, http.StatusOK, struct {
-		Units []apiUnitSummary `json:"units"`
-		Page  apiPage          `json:"page"`
-	}{pageUnits, apiPageFor(limit, offset, len(pageUnits), total)})
+		Semantic bool             `json:"semantic_search"`
+		Units    []apiUnitSummary `json:"units"`
+		Page     apiPage          `json:"page"`
+	}{result.Semantic, pageUnits, apiPageFor(limit, offset, len(pageUnits), result.Total)})
 }
 
 func (server *Server) apiGetUnit(writer http.ResponseWriter, request *http.Request) {

@@ -209,3 +209,7 @@ IDs with any goals. Read manual_targets and semantic_goals before editing.
 The resolved target_units include weight and may change after background
 indexing. Keep planning and natural-language decomposition in the MCP client.
 Search terms and goal descriptions may be sent to a configured embedding service.
+For `search_units`, `semantic_search` indicates whether the query was compared
+with any indexed units. Each result for a nonempty query has a `match`
+of `title`, `content` or `semantic`. A similarity score can accompany any of
+these when an embedding is available.

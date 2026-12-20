@@ -64,7 +64,7 @@ func TestMCPAgentWorkflowWithPostgreSQL(t *testing.T) {
 	searchResult := callIntegrationTool[searchUnitsOutput](t, learnerSession, "search_units", map[string]any{
 		"query": "build on the foundations",
 	})
-	if !searchResult.OK || searchResult.Data == nil || len(searchResult.Data.Units) != 1 || searchResult.Data.Units[0].ID != advanced.ID {
+	if !searchResult.OK || searchResult.Data == nil || len(searchResult.Data.Units) != 1 || searchResult.Data.Units[0].Match != "content" || searchResult.Data.Units[0].ID != advanced.ID {
 		t.Fatalf("content search result = %#v", searchResult)
 	}
 	publishedResource, err := learnerSession.ReadResource(context.Background(), &mcp.ReadResourceParams{URI: "curriculum://published"})

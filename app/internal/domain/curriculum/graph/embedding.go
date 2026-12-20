@@ -61,54 +61,73 @@ func IndexUnit(ctx context.Context, db *sql.DB, e Embedder, after int64) (int64,
 	return id, err
 }
 
-// SearchPublished combines text and cosine matches. Preserve lexical search
-// when the optional service is offline, busy or too slow.
-func SearchPublished(ctx context.Context, db *sql.DB, e Embedder, query string, limit, offset int) ([]Unit, int, error) {
+type PublishedSearch struct {
+	Units []Unit
+	Total int
+	// Semantic is true only when the query was compared with indexed units.
+	Semantic bool
+}
+
+// SearchPublished uses the same literal text matching and ordering even when
+// the optional provider is offline, busy or still indexing the curriculum.
+func SearchPublished(ctx context.Context, db *sql.DB, e Embedder, query string, limit, offset int) (PublishedSearch, error) {
 	query = strings.TrimSpace(query)
-	if e == nil || query == "" || len([]rune(query)) > 200 {
-		return SearchCurriculumUnits(db, query, limit, offset)
-	}
-	timeout, cancel := context.WithTimeout(ctx, 4*time.Second)
-	defer cancel()
-	vector, err := NormalizeText(timeout, e, query)
-	if err != nil {
+	var vector []float64
+	var space *string
+	if e != nil && query != "" && len([]rune(query)) <= 200 {
+		timeout, cancel := context.WithTimeout(ctx, 4*time.Second)
+		v, err := NormalizeText(timeout, e, query)
+		cancel()
 		if ctx.Err() != nil {
-			return nil, 0, ctx.Err()
+			return PublishedSearch{}, ctx.Err()
 		}
-		return SearchCurriculumUnits(db, query, limit, offset)
+		if err == nil {
+			name := e.Space()
+			space = &name
+			vector = v
+		}
 	}
 	rows, err := db.QueryContext(ctx, `
  WITH scored AS MATERIALIZED (
  SELECT u.id,u.name,lower(u.name)=lower($1) AS exact,
- strpos(lower(u.name),lower($1))>0 AS title,
+ strpos(lower(u.name),lower($1)) AS position,
  strpos(lower(u.content),lower($1))>0 AS body,
  embedding_similarity(e.embedding,$2::double precision[]::public.vector) AS similarity
  FROM units u LEFT JOIN published_embeddings e ON e.id=u.id AND e.space=$3
+ ), summary AS (
+ SELECT max(similarity) AS best FROM scored
  ), hits AS (
- SELECT * FROM scored WHERE title OR body OR similarity>0.5
+ SELECT scored.*, CASE WHEN $1='' THEN '' WHEN position>0 THEN 'title'
+                 WHEN body THEN 'content' ELSE 'semantic' END AS match_kind
+ FROM scored CROSS JOIN summary
+ -- Keep strong matches. For weaker queries only admit the leading cluster.
+ WHERE position>0 OR body OR similarity>0.5
+    OR (similarity>0.44 AND similarity>=best-0.05)
  ), page AS (
- SELECT * FROM hits ORDER BY exact DESC,title DESC,similarity DESC NULLS LAST,lower(name),id LIMIT $4 OFFSET $5
+ SELECT *,row_number() OVER (ORDER BY exact DESC,(position=1) DESC,(position>0) DESC,
+ (match_kind='content') DESC,similarity DESC NULLS LAST,lower(name),id) AS rank
+ FROM hits ORDER BY rank LIMIT $4 OFFSET $5
  )
- SELECT id,name,similarity,n FROM (SELECT count(*) n FROM hits) total LEFT JOIN page ON true
- ORDER BY exact DESC,title DESC,similarity DESC NULLS LAST,lower(name),id`, query, pq.Array(vector), e.Space(), limit, offset)
+ SELECT id,name,match_kind,similarity,n,best IS NOT NULL
+ FROM (SELECT count(*) n FROM hits) total CROSS JOIN summary
+ LEFT JOIN page ON true ORDER BY rank`, query, pq.Array(vector), space, limit, offset)
 	if err != nil {
-		return nil, 0, fmt.Errorf("rank published units: %w", err)
+		return PublishedSearch{}, fmt.Errorf("rank published units: %w", err)
 	}
 	defer rows.Close()
-	var units []Unit
-	var total int
+	var result PublishedSearch
 	for rows.Next() {
 		var id sql.NullInt64
-		var name sql.NullString
+		var name, match sql.NullString
 		var similarity *float64
-		if err := rows.Scan(&id, &name, &similarity, &total); err != nil {
-			return nil, 0, err
+		if err := rows.Scan(&id, &name, &match, &similarity, &result.Total, &result.Semantic); err != nil {
+			return PublishedSearch{}, err
 		}
 		if id.Valid {
-			units = append(units, Unit{ID: id.Int64, Name: name.String, Similarity: similarity})
+			result.Units = append(result.Units, Unit{ID: id.Int64, Name: name.String, Match: match.String, Similarity: similarity})
 		}
 	}
-	return units, total, rows.Err()
+	return result, rows.Err()
 }
 
 // GoalSimilarities returns all indexed candidates without the search cutoff

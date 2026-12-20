@@ -30,6 +30,22 @@ without a data export. During a rebuild matches can temporarily disappear.
 Different spaces or dimensions never match. Recalibrate thresholds against
 representative queries after a change.
 
+## Published search
+
+Web search, REST and MCP use the same published search. Literal matches
+rank by exact title, title prefix, title substring and then content.
+Cosine similarity breaks ties before name and ID. Include additional
+semantic hits above 0.5. To recover weaker queries, also include scores
+above 0.44 within 0.05 of the best indexed score for that query. These
+values were calibrated with embeddinggemma on English and Spanish queries.
+They do not change semantic goal selection.
+
+The web filters local titles immediately, ignoring accents. With embeddings
+enabled it requests up to 100 published results after 400 ms of inactivity
+for 3–200 characters, keeping only options available in the current view.
+A failed embedding request still returns literal matches. If the HTTP
+request itself fails, local title filtering continues.
+
 ## PostgreSQL and pgvector
 
 PostgreSQL must have the pgvector extension available even with no provider

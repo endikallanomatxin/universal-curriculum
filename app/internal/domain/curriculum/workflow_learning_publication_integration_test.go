@@ -422,9 +422,9 @@ func TestLiveSemanticTargets(t *testing.T) {
 		t.Fatal(err)
 	}
 	check(0.3)
-	hits, total, err := curriculumgraph.SearchPublished(t.Context(), db, e, "Example", 10, 0)
-	if err != nil || total != 1 || len(hits) != 1 || hits[0].Similarity == nil || math.Abs(*hits[0].Similarity-0.8) > 1e-6 {
-		t.Fatalf("hybrid hits %+v total %d error %v", hits, total, err)
+	result, err := curriculumgraph.SearchPublished(t.Context(), db, e, "Example", 10, 0)
+	if err != nil || !result.Semantic || result.Total != 1 || len(result.Units) != 1 || result.Units[0].Match != "semantic" || result.Units[0].Similarity == nil || math.Abs(*result.Units[0].Similarity-0.8) > 1e-6 {
+		t.Fatalf("hybrid hits %+v error %v", result, err)
 	}
 	if indexed, err := curriculumgraph.IndexUnit(t.Context(), db, e, 0); err != nil || indexed != 0 {
 		t.Fatalf("unchanged unit reindexed: %d %v", indexed, err)
@@ -443,12 +443,12 @@ func TestLiveSemanticTargets(t *testing.T) {
 		t.Fatal(err)
 	}
 	check(0.375)
-	limit = *hits[0].Similarity
+	limit = *result.Units[0].Similarity
 	if err = learning.UpdatePathWithGoals(db, user, p.ID, "Live", nil, goals); err != nil {
 		t.Fatal(err)
 	}
 	check(0.5)
-	goals = learning.Goals{Semantic: []learning.SemanticGoal{{Description: "Example", Threshold: *hits[0].Similarity, Gain: 1}}}
+	goals = learning.Goals{Semantic: []learning.SemanticGoal{{Description: "Example", Threshold: *result.Units[0].Similarity, Gain: 1}}}
 	if err = learning.UpdatePathWithGoals(db, user, p.ID, "Live", nil, goals); err != nil {
 		t.Fatal(err)
 	}
@@ -469,4 +469,83 @@ func (e testEmbedder) Embed(_ context.Context, text string) ([]float64, error) {
 		return []float64{2, 0}, nil
 	}
 	return []float64{4, 3}, nil
+}
+
+type searchEmbedder struct{ testEmbedder }
+
+func (searchEmbedder) Embed(_ context.Context, text string) ([]float64, error) {
+	// Query vectors point along the first axis so its coordinate is the cosine.
+	switch text {
+	case "offline":
+		return nil, errors.New("provider unavailable")
+	case "Foundations\nLearn the foundations.":
+		return []float64{0.49, math.Sqrt(1 - 0.49*0.49)}, nil
+	case "Air\nLearn about air.":
+		return []float64{0.42, math.Sqrt(1 - 0.42*0.42)}, nil
+	default:
+		return []float64{1, 0}, nil
+	}
+}
+
+func TestPublishedSearchOrderingAndFallback(t *testing.T) {
+	db := testutil.OpenPostgresDatabase(t, "hybrid_search")
+	author, _ := publishIntegrationUnit(t, db)
+	proposal, err := CreateCurriculumProposal(db, author, "More units", "Compare title, text and semantic matches.")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"Air", "Air sensors", "Clean air", "Atmosphere"} {
+		if _, err := CreateCurriculumUnit(db, author, proposal.ID, name, "Learn about air."); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := submitAndAcceptCurriculumProposal(db, author, proposal.ID); err != nil {
+		t.Fatal(err)
+	}
+	e := searchEmbedder{testEmbedder("local")}
+	if _, err := curriculumgraph.IndexUnit(t.Context(), db, e, 0); err != nil {
+		t.Fatal(err)
+	}
+	search := func(provider curriculumgraph.Embedder, query string, offset int) curriculumgraph.PublishedSearch {
+		t.Helper()
+		r, err := curriculumgraph.SearchPublished(t.Context(), db, provider, query, 3, offset)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	for _, provider := range []curriculumgraph.Embedder{nil, e} {
+		r := search(provider, "air", 0)
+		if len(r.Units) != 3 || r.Units[0].Name != "Air" || r.Units[1].Name != "Air sensors" || r.Units[2].Name != "Clean air" {
+			t.Fatal(r)
+		}
+	}
+	if r := search(e, "air", 3); r.Total != 5 || len(r.Units) != 2 || r.Units[0].Match != "content" || r.Units[1].Match != "semantic" {
+		t.Fatal(r)
+	}
+	if r := search(nil, "air", 3); r.Semantic || r.Total != 4 || len(r.Units) != 1 || r.Units[0].Match != "content" {
+		t.Fatal(r)
+	}
+	if r := search(nil, "%", 0); r.Total != 0 {
+		t.Fatal(r)
+	}
+	if r := search(e, "air", 6); !r.Semantic || r.Total != 5 || len(r.Units) != 0 {
+		t.Fatal(r)
+	}
+
+	if r := search(e, "offline", 0); r.Semantic || r.Total != 0 {
+		t.Fatal(r)
+	}
+	if _, err := curriculumgraph.IndexUnit(t.Context(), db, e, 0); err != nil {
+		t.Fatal(err)
+	}
+	if r := search(e, "related", 0); r.Total != 1 || len(r.Units) != 1 || r.Units[0].Name != "Foundations" {
+		t.Fatal(r)
+	}
+	if _, err := curriculumgraph.IndexUnit(t.Context(), db, e, 0); err != nil {
+		t.Fatal(err)
+	}
+	if r := search(e, "related", 0); r.Total != 1 || len(r.Units) != 1 || r.Units[0].Name != "Air sensors" {
+		t.Fatal(r)
+	}
 }

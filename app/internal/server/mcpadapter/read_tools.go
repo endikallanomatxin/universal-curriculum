@@ -17,10 +17,11 @@ type searchUnitsInput struct {
 }
 
 type searchUnitsOutput struct {
-	Units   []unitSummary `json:"units"`
-	Total   int           `json:"total"`
-	Offset  int           `json:"offset"`
-	HasMore bool          `json:"has_more"`
+	Semantic bool          `json:"semantic_search"`
+	Units    []unitSummary `json:"units"`
+	Total    int           `json:"total"`
+	Offset   int           `json:"offset"`
+	HasMore  bool          `json:"has_more"`
 }
 
 type getUnitInput struct {
@@ -80,17 +81,17 @@ func (application *adapter) searchUnits(
 	if input.Limit == 0 {
 		input.Limit = 25
 	}
-	models, total, err := curriculumgraph.SearchPublished(ctx, application.database, application.embedder, input.Query, input.Limit, input.Offset)
+	result, err := curriculumgraph.SearchPublished(ctx, application.database, application.embedder, input.Query, input.Limit, input.Offset)
 	if err != nil {
 		return internalFailure[searchUnitsOutput]("search units", err)
 	}
-	items := make([]unitSummary, 0, len(models))
-	for _, model := range models {
+	items := make([]unitSummary, 0, len(result.Units))
+	for _, model := range result.Units {
 		items = append(items, newUnitSummary(model))
 	}
 	return ok(searchUnitsOutput{
-		Units: items, Total: total, Offset: input.Offset,
-		HasMore: input.Offset+len(items) < total,
+		Semantic: result.Semantic, Units: items, Total: result.Total, Offset: input.Offset,
+		HasMore: input.Offset+len(items) < result.Total,
 	})
 }
 
