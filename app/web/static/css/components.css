@@ -395,6 +395,23 @@
   background: color-mix(in srgb, var(--color-surface) 65%, transparent);
 }
 
+.search-control__reason,
+.search-control__results [role="status"] {
+  color: var(--color-muted);
+  font-size: 0.72rem;
+  line-height: 1.4;
+}
+
+.search-control__reason {
+  background: color-mix(in srgb, var(--color-ink) 4%, transparent);
+  font-weight: 600;
+  padding: 0.5rem 0.8rem;
+}
+
+.search-control__results [role="status"] {
+  margin: 0;
+}
+
 .search-control__results [aria-selected="true"] {
   background: color-mix(in srgb, var(--color-ink) 10%, var(--color-surface));
   box-shadow: inset 3px 0 var(--color-ink-strong);

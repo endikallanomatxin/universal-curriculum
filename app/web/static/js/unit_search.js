@@ -9,7 +9,7 @@
     const params = new URLSearchParams({ query, limit: "100" });
     const response = await fetch("/api/units?" + params, { signal, credentials: "omit" });
     if (!response.ok) throw new Error("Search unavailable");
-    return (await response.json()).units;
+    return response.json();
   }
 
   document.addEventListener("click", async function (event) {
@@ -22,7 +22,7 @@
     results.textContent = "Searching…";
     button.disabled = true;
     try {
-      const units = await publishedMatches(query);
+      const { units } = await publishedMatches(query);
       results.textContent = units.length ? "Review possible duplicates or prerequisites" : "No published matches.";
       for (const unit of units.slice(0, 8)) {
         const link = document.createElement("a");
@@ -44,7 +44,9 @@
     let options;
     let matches = [];
     let active = -1;
-    let ranks = new Map();
+    const hybrid = input.hasAttribute("data-hybrid-search");
+    const hits = new Map();
+    let message = "";
     let timer, pending;
     input.setAttribute("role", "combobox");
     input.setAttribute("aria-autocomplete", "list");
@@ -73,9 +75,13 @@
     }
 
     function filter() {
-      if (!input.value.trim()) ranks.clear();
-      highlight(-1);
       const query = normalized(input.value.trim());
+      if (!query) {
+        hits.clear();
+        message = "";
+      }
+      const selected = matches[active];
+      highlight(-1);
       matches = [];
       if (!options) {
         options = Array.from(results.querySelectorAll("[data-unit-name]"), function (option, index) {
@@ -86,41 +92,83 @@
           return { option: option, name: normalized(option.dataset.unitName) };
         });
       }
-      options.forEach(function ({ option, name }) {
-        const hidden = !available(option) || (!name.includes(query) && !ranks.has(option.dataset.unitId));
-        if (option.hidden !== hidden) option.hidden = hidden;
-        if (!hidden) matches.push(option);
-      });
-      if (input.hasAttribute("data-hybrid-search")) {
-        const rank = option => ranks.get(option.dataset.unitId) ?? Infinity;
-        matches.sort((a, b) => rank(a) - rank(b));
-        for (const option of matches) results.append(option);
-      }
       const empty = results.querySelector("[data-unit-picker-empty], [data-graph-search-empty]");
-      if (empty) empty.hidden = matches.length > 0;
-      results.scrollTop = 0;
+      const order = new Map();
+      for (const { option, name } of options) {
+        const hit = hits.get(option.dataset.unitId);
+        const title = name.includes(query);
+        const hidden = !available(option) || (!title && !hit);
+        if (option.hidden !== hidden) option.hidden = hidden;
+        if (hidden) continue;
+        matches.push(option);
+        if (!hybrid) continue;
+
+        // Local title matches stay ahead of remote results even when accents differ.
+        let group = 0;
+        if (query && name !== query) {
+          if (name.startsWith(query)) group = 1;
+          else if (title) group = 2;
+          else group = hit.match === "content" ? 3 : 4;
+        }
+        order.set(option, { group, rank: hit?.rank ?? Infinity });
+      }
+      if (hybrid) {
+        matches.sort((a, b) => order.get(a).group - order.get(b).group || order.get(a).rank - order.get(b).rank);
+        results.querySelectorAll(".search-control__reason").forEach(header => header.remove());
+        const labels = { 3: "In content", 4: "Related by meaning" };
+        let previous;
+        for (const option of matches) {
+          const label = labels[order.get(option).group];
+          if (label && label !== previous) {
+            const header = document.createElement("div");
+            header.className = "search-control__reason";
+            header.setAttribute("aria-hidden", "true");
+            header.textContent = label;
+            results.append(header);
+          }
+          if (label) option.setAttribute("aria-label", option.dataset.unitName + ", " + label);
+          else option.removeAttribute("aria-label");
+          results.append(option);
+          previous = label;
+        }
+        if (empty) {
+          empty.setAttribute("role", "status");
+          empty.textContent = message || "No matching units.";
+        }
+      }
+      if (empty) empty.hidden = matches.length > 0 && !message;
       results.hidden = false;
       input.setAttribute("aria-expanded", "true");
+      if (selected && matches.includes(selected)) highlight(matches.indexOf(selected));
+      else results.scrollTop = 0;
     }
 
     input.addEventListener("focus", filter);
     input.addEventListener("input", function () {
-      ranks.clear();
-      filter();
-      if (!input.hasAttribute("data-hybrid-search")) return;
+      highlight(-1);
+      hits.clear();
       clearTimeout(timer);
       pending?.abort();
       const query = input.value.trim();
-      if (query.length < 3 || query.length > 200) return;
+      const length = Array.from(query).length;
+      const search = hybrid && length >= 3 && length <= 200;
+      message = search ? "Searching content and related units…" : "";
+      filter();
+      if (!search) return;
       pending = new AbortController();
       const signal = pending.signal;
       timer = setTimeout(async () => {
+        if (!input.isConnected || input.value.trim() !== query) return;
         try {
-          const units = await publishedMatches(query, signal);
+          const result = await publishedMatches(query, signal);
           if (signal.aborted || input.value.trim() !== query) return;
-          ranks = new Map(units.map((unit, i) => [String(unit.id), i]));
-          if (!results.hidden && active < 0) filter();
-        } catch { /* Local matches remain available. */ }
+          result.units.forEach((unit, rank) => hits.set(String(unit.id), { rank, match: unit.match }));
+          message = result.semantic_search ? "" : "Text search only. Semantic search is unavailable.";
+        } catch {
+          if (signal.aborted || input.value.trim() !== query) return;
+          message = "Search unavailable. Matching titles only.";
+        }
+        if (!results.hidden) filter();
       }, 400);
     });
     input.addEventListener("click", function () {
