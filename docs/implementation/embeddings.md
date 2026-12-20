@@ -49,14 +49,18 @@ request itself fails, local title filtering continues.
 ## PostgreSQL and pgvector
 
 PostgreSQL must have the pgvector extension available even with no provider
-configured. Migration 12 installs vector in public unless already present.
+configured. Migration 10 installs vector in public unless already present.
 On managed databases, have the database owner enable it in public first
 if the migration role lacks extension privileges. Development Compose
 uses the PostgreSQL 18 image with pgvector installed.
 
-The migration converts existing arrays to variable-dimension vector columns.
-Rollback restores arrays and retains the shared extension. Vector elements
-use single precision, so scores near a threshold can shift slightly.
+On Render, the existing Blueprint runs `/usr/local/bin/migrate up` before
+deploying the web service. That command enables pgvector with
+`CREATE EXTENSION vector WITH SCHEMA public` on Render Postgres.
+Check the extension after deployment with
+`SELECT extversion, extnamespace::regnamespace FROM pg_extension WHERE extname = 'vector';`
+The migration gives legacy manual targets weight one and creates vector
+columns directly. Rollback retains the shared extension.
 
 Search, previews and saved goals use pgvector cosine distance. Exact scans
 preserve every match above the threshold, including when many units qualify.
