@@ -25,7 +25,7 @@
 {{ define "home-link-attributes" }}hx-get="/" hx-target="#app-shell" hx-select="#app-shell" hx-swap="outerHTML transition:true" hx-push-url="true"{{ end }}
 
 {{ define "primary-navigation" -}}
-<aside class="primary-navigation {{ if and .Home .Recommendations }}primary-navigation--with-recommendations{{ end }}"
+<aside class="primary-navigation"
        data-layout-panel
        data-panel-modes="mobile:0 icons:3.5 sidebar:13"
        data-panel-required-mode="icons">
@@ -41,31 +41,6 @@
     {{ if .User }}
       <div class="navigation-introduction">
         <p>Welcome, <strong>{{ .User.DisplayName }}</strong>.</p>
-        {{ if and .Home .Recommendations }}
-          <section class="home-recommendations" aria-labelledby="home-recommendations-title">
-            <h2 id="home-recommendations-title">Continue learning</h2>
-            <div class="home-recommendations__paths">
-              {{ range .Recommendations }}
-                <article class="home-recommendation">
-                  <a class="home-recommendation__path" href="{{ .URL }}" {{ template "shell-link-attributes-without-view-transition" .URL }} data-panel-navigation="workspace">
-                    <strong>{{ .Name }}</strong>
-                    <span>{{ .PendingCount }} {{ if eq .PendingCount 1 }}unit{{ else }}units{{ end }} remaining</span>
-                  </a>
-                  <ul>
-                    {{ range .NextUnits }}
-                      <li>
-                        <a href="{{ .URL }}" {{ template "shell-link-attributes-without-view-transition" .URL }} data-panel-navigation="workspace">
-                          <span class="home-recommendation__indicator" aria-hidden="true"></span>
-                          <span>{{ .Name }}</span>
-                        </a>
-                      </li>
-                    {{ end }}
-                  </ul>
-                </article>
-              {{ end }}
-            </div>
-          </section>
-        {{ end }}
       </div>
     {{ end }}
 

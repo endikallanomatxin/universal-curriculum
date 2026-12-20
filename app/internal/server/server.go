@@ -190,34 +190,18 @@ func (server *Server) health(writer http.ResponseWriter, request *http.Request) 
 }
 
 type userPageData struct {
-	User            *identity.User
-	CSRFToken       string
-	CurrentSection  string
-	Home            bool
-	Recommendations []homeLearningPathRecommendation
-	Release         string
+	User           *identity.User
+	CSRFToken      string
+	CurrentSection string
+	Release        string
 }
 
 func (server *Server) index(writer http.ResponseWriter, request *http.Request) {
-	data, err := server.loadUserPageData(request, "home", true)
-	if err != nil {
-		log.Printf("load home user: %v", err)
-		http.Error(writer, "Unable to load home", http.StatusInternalServerError)
-		return
-	}
-	if data.User != nil {
-		data.Recommendations, err = server.homeLearningRecommendations(data.User.ID)
-		if err != nil {
-			log.Printf("load home recommendations: %v", err)
-			http.Error(writer, "Unable to load recommendations", http.StatusInternalServerError)
-			return
-		}
-	}
-	server.render(writer, "index.html", data)
+	server.renderUserPage(writer, request, "index.html", "home")
 }
 
-func (server *Server) renderUserPage(writer http.ResponseWriter, request *http.Request, name, currentSection string, home bool) {
-	data, err := server.loadUserPageData(request, currentSection, home)
+func (server *Server) renderUserPage(writer http.ResponseWriter, request *http.Request, name, currentSection string) {
+	data, err := server.loadUserPageData(request, currentSection)
 	if err != nil {
 		http.Error(writer, "Load user", http.StatusInternalServerError)
 		return
@@ -225,8 +209,8 @@ func (server *Server) renderUserPage(writer http.ResponseWriter, request *http.R
 	server.render(writer, name, data)
 }
 
-func (server *Server) loadUserPageData(request *http.Request, currentSection string, home bool) (userPageData, error) {
-	data := userPageData{CurrentSection: currentSection, Home: home, Release: appinfo.Release}
+func (server *Server) loadUserPageData(request *http.Request, currentSection string) (userPageData, error) {
+	data := userPageData{CurrentSection: currentSection, Release: appinfo.Release}
 	if userID, ok := SessionUserID(request); ok {
 		user, err := identity.GetUserByID(server.Database, userID)
 		if err != nil {

@@ -76,7 +76,7 @@ its route table. A lower-scoring route with equal or lower weight cannot
 overtake the winner as the same number of steps is added to both. On a tie,
 prefer the candidate that immediately unlocks more pending units, then sort
 by name and ID. Apply the order before selecting the twelve visible units and
-reuse it for home, REST and MCP recommendations. Display the same priorities
+reuse it for the path frontier, REST and MCP recommendations. Display the same priorities
 computed before filtering the graph. Completed nodes have no priority.
 For connected views, seed the topological order by priority and prefer
 earlier high-priority nodes when crossings,

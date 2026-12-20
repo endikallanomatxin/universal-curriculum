@@ -63,7 +63,7 @@ func (server *Server) learningPathInvitation(writer http.ResponseWriter, request
 		writeLearningPathSharingError(writer, err)
 		return
 	}
-	page, err := server.loadUserPageData(request, "learn", false)
+	page, err := server.loadUserPageData(request, "learn")
 	if err != nil {
 		writeLearningPathSharingError(writer, err)
 		return

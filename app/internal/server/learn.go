@@ -68,7 +68,7 @@ func (server *Server) learn(writer http.ResponseWriter, request *http.Request) {
 		writer.Header().Set("Cache-Control", "private, no-store")
 		writer.Header().Set("X-Robots-Tag", "noindex")
 	}
-	page, err := server.loadUserPageData(request, "learn", false)
+	page, err := server.loadUserPageData(request, "learn")
 	if err != nil {
 		log.Printf("load learn user: %v", err)
 		http.Error(writer, "Unable to load user", http.StatusInternalServerError)

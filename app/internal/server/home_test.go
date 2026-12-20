@@ -6,8 +6,6 @@ import (
 	"os"
 	"strings"
 	"testing"
-	curriculumgraph "universal-curriculum/internal/domain/curriculum/graph"
-	learning "universal-curriculum/internal/domain/curriculum/learning"
 	"universal-curriculum/internal/server/views"
 )
 
@@ -187,35 +185,5 @@ func TestOldManifestURLRedirectsToCase(t *testing.T) {
 	}
 	if location := response.Header().Get("Location"); location != "/about/case" {
 		t.Fatalf("Location = %q, want /about/case", location)
-	}
-}
-
-func TestHomeLearningRecommendationsListAvailableUnitsForIncompletePaths(t *testing.T) {
-	graph := &curriculumgraph.CurriculumGraph{
-		Units: []curriculumgraph.Unit{
-			{ID: 1, Name: "Foundations"},
-			{ID: 2, Name: "Algebra"},
-			{ID: 3, Name: "Completed target"},
-		},
-		Dependencies: []curriculumgraph.UnitDependency{{UnitID: 2, PrerequisiteID: 1}},
-	}
-	paths := []learning.LearningPath{
-		{ID: 7, Name: "Mathematics", Units: []curriculumgraph.Unit{{ID: 2}}},
-		{ID: 8, Name: "Finished", Units: []curriculumgraph.Unit{{ID: 3}}},
-	}
-
-	recommendations := newHomeLearningRecommendations(paths, graph, map[int64]bool{3: true})
-
-	if len(recommendations) != 1 {
-		t.Fatalf("recommendations = %#v, want one incomplete path", recommendations)
-	}
-	recommendation := recommendations[0]
-	if recommendation.ID != 7 || recommendation.PendingCount != 2 ||
-		recommendation.URL != "/learn?path=7" || len(recommendation.NextUnits) != 1 {
-		t.Fatalf("unexpected path recommendation: %#v", recommendation)
-	}
-	next := recommendation.NextUnits[0]
-	if next.ID != 1 || next.URL != "/learn?path=7&unit=1&content=1" {
-		t.Fatalf("unexpected next unit: %#v", next)
 	}
 }
