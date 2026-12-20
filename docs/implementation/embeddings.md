@@ -61,3 +61,15 @@ use single precision, so scores near a threshold can shift slightly.
 Search, previews and saved goals use pgvector cosine distance. Exact scans
 preserve every match above the threshold, including when many units qualify.
 There is no approximate nearest-neighbor index or fixed model dimension.
+
+## Global duplicate review
+
+Contributors can open Check for duplicates in Curriculum modification.
+The review compares published titles ignoring case and repeated whitespace.
+It also reports cosine similarity of at least 0.85 between current vectors
+in the configured space. It makes no provider requests. Draft units are
+excluded. Matching titles appear first and a pair is shown only once.
+
+The exact pairwise scan runs on demand with a ten-second timeout. Paging
+limits the response to 25 pairs but repeats the scan. Revisit this approach
+as the number of indexed units grows, since comparison work is quadratic.

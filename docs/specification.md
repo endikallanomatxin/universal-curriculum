@@ -308,6 +308,10 @@ create a proposal. Active proposals they authored or coauthored come next,
 with other submissions available in a disclosure. Recent decisions on their
 contributions include change counts by type. The publication history follows.
 
+Contributors can check the published curriculum for possible duplicate
+units without opening a draft. The review lists pairs with matching
+titles or high semantic similarity and leaves publication unchanged.
+
 Contributors can enable automatic refresh from the proposal list to follow
 their latest draft or submission as they work, including through MCP.
 Opening a proposal or unit manually limits following to that view. New
