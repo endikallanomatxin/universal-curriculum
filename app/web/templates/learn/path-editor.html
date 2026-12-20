@@ -22,11 +22,12 @@
             {{ if and .EditingPath (not .EditingPath.CanEdit) }}
               <section class="editor-form" aria-labelledby="followed-path-targets">
                 <p>{{ .EditingPath.Name }}</p>
+                {{ template "read-only-semantic-goals" .EditingPath }}
                 <h2 class="editor-form__label" id="followed-path-targets">Target units</h2>
                 <ul class="selection-list">
                   {{ range .EditingPath.Units }}<li>{{ .Name }}{{ if .Retired }} (retired){{ end }}</li>{{ end }}
                 </ul>
-                {{ if .RetiredSharedTargets }}<p>Copies include only published targets.</p>{{ end }}
+                {{ if .RetiredSharedTargets }}<p>Copies omit retired manual targets.</p>{{ end }}
               </section>
             {{ else }}
             <form class="editor-form editor-form--panel learning-path-form"

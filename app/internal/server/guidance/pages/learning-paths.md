@@ -7,8 +7,10 @@ The prerequisite graph expands those targets into the knowledge required to reac
 Set a manual unit's weight between 0 and 1. One gives it full importance.
 Zero removes its contribution. You can also describe a goal in your own words.
 The configured embedding provider processes descriptions and search terms.
-Only editors can read descriptions. A shared copy keeps today's published
-targets and weights. Following a path keeps its future matches too.
+Anyone with read access can see goal descriptions and settings. Following
+a path keeps you up to date with edits to the original. Copying gives you
+your own semantic goals and published manual targets. Both paths keep
+matching new units as the curriculum changes.
 
 Open **Matching units** under a semantic goal to see its individual weights.
 **Target units** combines all your goals automatically. Raise the threshold

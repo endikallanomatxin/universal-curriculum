@@ -14,7 +14,7 @@
   <section id="learning-path-sharing" class="editor-form learning-path-sharing" aria-labelledby="learning-path-sharing-title">
     <h2 id="learning-path-sharing-title">Share learning path</h2>
     <section class="editor-form" aria-label="Read-only link">
-      <p>Anyone with the link can view, follow, or copy this path.{{ if $owner }} Revoking the link keeps existing followers.{{ end }}</p>
+      <p>Anyone with the link can read and copy your goals, including semantic descriptions, or follow this path.{{ if $owner }} Revoking the link keeps existing followers.{{ end }}</p>
       {{ if .PathSharing.URL }}
         <div class="editor-form__field" data-copy-value-group>
           <div class="learning-path-sharing__link-actions">
@@ -148,4 +148,18 @@
     </article>
   </section>
 {{ end }}
+{{- end }}
+
+{{ define "read-only-semantic-goals" -}}
+  {{ with .Semantic }}
+    <details class="shared-goals">
+      <summary class="pane-list-action">Semantic goals ({{ len . }})</summary>
+      {{ range . }}
+        <div>
+          <strong>{{ .Description }}</strong>
+          <p>Threshold {{ .Threshold }} · Saturation {{ .SaturationLimit }} · Weight {{ .Gain }}</p>
+        </div>
+      {{ end }}
+    </details>
+  {{ end }}
 {{- end }}

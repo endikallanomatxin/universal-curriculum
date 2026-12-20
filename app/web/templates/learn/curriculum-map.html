@@ -20,10 +20,13 @@
                  aria-label="Close learning path"><span class="material-symbols-rounded" aria-hidden="true">close</span></a>
             </header>
 
+            {{ if and .SelectedPath (or .ShareToken .SelectedPath.Following) }}
+              {{ template "read-only-semantic-goals" .SelectedPath }}
+            {{ end }}
             {{ if .ShareToken }}
               <section class="editor-form learning-path-reader" aria-label="Shared learning path">
-                {{ if and .ShareToken .CanCopyPath }}<p>Follow this path to keep up with changes, or make your own copy to edit its targets.</p>{{ end }}
-                {{ if .RetiredSharedTargets }}<p>{{ .RetiredSharedTargets }} retired {{ if eq .RetiredSharedTargets 1 }}target is{{ else }}targets are{{ end }} unavailable. Copies include only published targets.</p>{{ end }}
+                {{ if and .ShareToken .CanCopyPath }}<p>Follow to receive changes or copy the goals to edit them independently.</p>{{ end }}
+                {{ if .RetiredSharedTargets }}<p>{{ .RetiredSharedTargets }} retired {{ if eq .RetiredSharedTargets 1 }}target is{{ else }}targets are{{ end }} unavailable. Copies omit retired manual targets.</p>{{ end }}
                 {{ if .CanCopyPath }}
                   <div class="learning-path-reader-actions">
                       {{ if .SelectedPath.Following }}
@@ -42,7 +45,7 @@
                           <a class="button button--solid" href="/auth/login?next={{ .OverviewURL }}">Log in to follow</a>
                         {{ end }}
                       {{ end }}
-                    {{ if gt (len .SelectedPath.Units) .RetiredSharedTargets }}
+                    {{ if or .SelectedPath.Semantic (gt (len .SelectedPath.Units) .RetiredSharedTargets) }}
                       {{ if .User }}
                         <form action="/learn/paths/copy" method="post">
                           <input type="hidden" name="csrf_token" value="{{ .CSRFToken }}">

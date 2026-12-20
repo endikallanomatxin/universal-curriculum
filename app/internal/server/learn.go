@@ -133,6 +133,7 @@ func (server *Server) learn(writer http.ResponseWriter, request *http.Request) {
 				}
 			}
 			if data.EditingPath.UserID != userID {
+				data.CanCopyPath = len(data.EditingPath.Semantic) > 0
 				for _, unit := range data.EditingPath.Units {
 					if unit.Retired {
 						data.RetiredSharedTargets++

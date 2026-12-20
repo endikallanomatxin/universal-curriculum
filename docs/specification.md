@@ -162,9 +162,12 @@ goal weight at saturation. Stronger matches keep that weight. Each goal has
 0 ≤ threshold < saturation ≤ 1 and a weight between 0 and 1. The weight
 of an existing match is independent of other units in the curriculum.
 The greatest contribution wins. Semantic matches refresh as indexing progresses.
-Only editors can read goal descriptions. Copies freeze current published
-matches and weights as independent manual targets.
- The platform:
+Anyone who can read a path can inspect its semantic goals and settings.
+Copies preserve published manual targets with their assigned weights and
+all semantic definitions, including goals with no current matches. Each copy
+resolves its own matches independently of future edits to the source.
+
+The platform:
 
 1. finds every required dependency;
 2. excludes units the student has already completed from the suggested path;
@@ -185,7 +188,7 @@ their paths into one graph of targets and required prerequisites. They can
 also inspect just the targets.
 
 A learning path is private until its owner shares it. A read-only link lets
-anyone with the link consult the path's current name and targets. Signed-in
+anyone with the link consult the path's current name, goals and targets. Signed-in
 viewers can save an independent copy or follow the original in their learning
 path list. Learners can unfollow at any time. Revoking the link invalidates the URL.
 Existing followers keep access until they unfollow or the owner removes them.

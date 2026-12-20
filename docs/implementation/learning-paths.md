@@ -12,8 +12,11 @@ default to one. Zero contributions never select units. Thresholds must be
 below one. A semantic goal can survive periods with no current matches.
 See [embedding operations](embeddings.md) for indexing and provider changes.
 
-Only editors read descriptions. Following preserves live matches. Copying
-freezes the current published target weights without copying descriptions.
+Readers can inspect descriptions and parameters. Only editors can request
+raw similarity scores. Following preserves live matches and source edits.
+Copying creates independent goal rows under the source lock, retaining any
+indexed vectors and all settings, including goals still awaiting indexing.
+Only published manual assignments are copied at their own weights.
 A model or curriculum change can change matches without changing the editable
 definition or revision.
 
@@ -99,7 +102,7 @@ Paths start private. Owners can create and revoke a read-only link. The
 database stores an opaque token so the owner can retrieve the same link until
 it is revoked. Share responses suppress caching, indexing and referrer
 information. The shared viewer uses the current name and targets and the
-viewer's own progress. A signed-in viewer can copy the published targets into
+viewer's own progress. A signed-in viewer can copy the goals into
 a private path. Retired targets are identified before copying and are omitted.
 
 An owner can create multiple single-use invitation links to edit one path.
@@ -107,7 +110,7 @@ Each expires after seven days and can be copied or cancelled while pending.
 The first signed-in account that confirms redeems the invitation and gains
 membership in the same transaction. The confirmation page does not grant
 access by itself. Existing members and the owner cannot consume an invitation.
-Collaborators can copy the published targets into a private path without a
+Collaborators can copy the goals into a private path without a
 read-only link or leave collaboration and continue following the path. Owners can remove access or delete the path.
 
 Edits acquire the shared projection lock before locking the path. Membership
@@ -120,7 +123,7 @@ Sharing controls are available in Learn.
 
 Following a read-only link stores a membership in the follower's path list.
 Combined paths include these targets. Following grants read access and
-permission to copy published targets, while editing checks owner or collaborator
+permission to copy goals, while editing checks owner or collaborator
 access. Following and revocation serialize on the path row. Revocation
 invalidates the URL and preserves existing follower records. Owners manage
 followers and collaborators separately. Removing a collaborator clears both

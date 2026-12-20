@@ -355,14 +355,28 @@ func CopyLearningPath(database *sql.DB, userID, sourceID int64, token string) (*
 	if err := InsertLearningPath(tx, path); err != nil {
 		return nil, err
 	}
-	result, err := tx.Exec(`
-		INSERT INTO learning_path_units (path_id, unit_id,weight)
-		SELECT $1, selected.unit_id,selected.weight FROM learning_targets selected
-		JOIN units unit ON unit.id = selected.unit_id
-		WHERE selected.path_id = $2
-	`, path.ID, sourceID)
-	if err := requirePathMutation(result, err, ErrSharedPathNoTargets); err != nil {
-		return nil, err
+	// Copy definitions under the source lock. Resolved matches remain dynamic.
+	var copied bool
+	err = tx.QueryRow(`
+		WITH manual AS (
+			INSERT INTO learning_path_units (path_id, unit_id, weight)
+			SELECT $1, selected.unit_id, selected.weight FROM learning_path_units selected
+			JOIN units unit ON unit.id = selected.unit_id
+			WHERE selected.path_id = $2
+			RETURNING 1
+		), semantic AS (
+			INSERT INTO learning_path_goals (path_id, description, threshold, saturation, gain, space, embedding)
+			SELECT $1, description, threshold, saturation, gain, space, embedding
+			FROM learning_path_goals WHERE path_id = $2 ORDER BY id
+			RETURNING 1
+		)
+		SELECT EXISTS (SELECT FROM manual) OR EXISTS (SELECT FROM semantic)
+	`, path.ID, sourceID).Scan(&copied)
+	if err != nil {
+		return nil, fmt.Errorf("copy learning path goals: %w", err)
+	}
+	if !copied {
+		return nil, ErrSharedPathNoTargets
 	}
 	if err := tx.Commit(); err != nil {
 		return nil, fmt.Errorf("commit shared learning path copy: %w", err)

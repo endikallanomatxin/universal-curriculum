@@ -738,3 +738,27 @@ a.learning-path-card {
   height: 100%;
   border-radius: inherit;
 }
+
+.shared-goals {
+  margin-bottom: var(--space-3);
+  overflow-wrap: anywhere;
+}
+
+.shared-goals summary::before {
+  content: "▸";
+}
+
+.shared-goals[open] summary::before {
+  transform: rotate(90deg);
+}
+
+.shared-goals > div {
+  border-top: 1px solid color-mix(in srgb, var(--color-ink) 12%, transparent);
+  padding: var(--space-2) 0;
+}
+
+.shared-goals p {
+  color: var(--color-muted);
+  font-size: 0.8rem;
+  margin: var(--space-1) 0 0;
+}

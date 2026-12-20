@@ -75,16 +75,14 @@ func (path *LearningPath) addTarget(id int64, weight, manual float64) {
 	}
 }
 
-// Hydrate only editable definitions. Public links and followers see resolved targets.
+// Callers have already established read access to these paths.
 func loadGoals(q pgdatabase.QueryExecutor, paths []LearningPath) error {
 	ids := []int64{}
 	byID := map[int64]*LearningPath{}
 	for i := range paths {
 		p := &paths[i]
-		if p.CanEdit {
-			ids = append(ids, p.ID)
-			byID[p.ID] = p
-		}
+		ids = append(ids, p.ID)
+		byID[p.ID] = p
 	}
 	if len(ids) == 0 {
 		return nil

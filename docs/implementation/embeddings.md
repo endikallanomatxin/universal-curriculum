@@ -18,7 +18,7 @@ services. Both response formats accept single text inputs. Other protocols
 can implement graph.Embedder in infrastructure.
 
 Enabling a service sends published titles and content, search queries and
-private semantic descriptions to it. Review consent, retention and billing
+semantic goal descriptions to it. Review consent, retention and billing
 before enabling or switching. Keep the public search endpoint behind a rate
 limit and set a provider budget. The worker retries individual failures.
 Oversized documents may need a model with a longer context.
