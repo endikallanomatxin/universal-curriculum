@@ -149,6 +149,17 @@ Anyone can, without an account:
 - read notes and use educational resources;
 - view a manageable local region instead of the entire graph at once.
 
+Learn hides direct arrows by default when another path connects the same
+units. Selecting a unit opens its local graph. In Graph settings, learners
+can set a total limit including the selected unit, open the full graph, or
+show redundant arrows. The local view favors nearby units and higher path
+priorities. By default, it also explores units sharing prerequisites or
+dependents, favoring multiple specific connections over a single common one.
+Turning off Explore shared connections limits exploration to ancestors and
+descendants of the selected unit.
+These settings affect only the view. Progress, priorities and curriculum
+editing use all declared dependencies.
+
 Search prioritizes title matches, followed by content matches and then
 units related by meaning. Semantic search is optional. Text search remains
 available when the embedding service is unavailable. Graph navigation and

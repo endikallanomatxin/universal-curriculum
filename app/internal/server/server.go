@@ -28,6 +28,7 @@ type Server struct {
 	Handler      http.Handler
 	OAuthClients OAuthClientMetadataResolver
 
+	publication            publishedGraphCache
 	accountAPITokenFlashMu sync.Mutex
 	accountAPITokenFlashes map[int64]accountAPITokenFlash
 }

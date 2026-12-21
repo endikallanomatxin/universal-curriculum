@@ -101,6 +101,22 @@ boundary arrows. Incoming boundaries connect to the left of a node and outgoing
 boundaries connect to its right; their labels report how many adjacent units
 are omitted.
 
+## Published graph cache
+
+Each server retains one immutable published graph and its adjacency index for
+Learn and the REST curriculum overview. On a hit, check the current proposal
+ID in PostgreSQL. On a miss, one reader reloads both graph and identity from
+the same statement. Swap the whole entry atomically, allowing in-flight readers
+to finish on the older snapshot. Fail the read if the database check fails.
+
+Compute and index the transitive reduction once on first use per publication.
+Every learning path includes all ancestors of its targets, so any alternate
+route ending in a path unit lies entirely within that path. Filter the path's
+edges against the reduced index. Targets-only views can omit intermediate
+units and must reduce their own visible graph. Keep progress, permissions,
+path membership, priorities and layout local to each request. Transactional
+validation continues to read the locked database projection.
+
 ## Search and neighbourhood scope
 
 Learn and Curriculum Modification expose a client-filtered unit search above
@@ -110,10 +126,24 @@ content.
 Search within a personal path is limited to units in that path; curriculum
 editing searches the proposal's resulting curriculum.
 
-The current focused neighbourhood includes one prerequisite level and two
-dependent levels, with at most four neighbors selected at each traversal step.
-Immediate co-prerequisites of direct dependents are included when there are no
-more than three. Boundary arrows expose omitted relationships without loading
+Learn grows the local graph from the focused unit using a priority queue.
+Only visible units expose candidates, keeping the view connected. Each unit
+counts once, including the focus. With shared connections disabled, branches
+continue in their original direction. Otherwise, each turn multiplies route
+strength by `0.675 / sqrt(k - 1)`, where `k` counts the connectors in the
+outgoing direction at that turn, including the unit just visited. This gives
+less weight to a shared foundation with many dependents. Divide the cumulative
+turn factor by `1 + 0.5 * (distance - 1)`.
+
+Each distinct visible neighbor contributes once. Multiply the strongest
+route strength by `1 + (total - strongest) / total` to reward corroborating
+connections without doubling the score. Only the strongest route continues
+when the candidate is selected. Rank by path priority times this relevance,
+then relevance alone, shorter distance and discovery order. Unweighted views
+therefore use structural relevance. Displayed priorities stay unchanged.
+
+Proposal views keep their change-first ordering and separate per-level limits.
+Boundary arrows expose omitted relationships without loading
 the missing nodes.
 
 An unfocused full-curriculum view uses the same bounded learning frontier as

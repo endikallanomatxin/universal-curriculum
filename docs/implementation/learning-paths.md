@@ -66,7 +66,7 @@ current user’s progress; visitors without a session start with no recorded
 completions. The
 canonical `AvailableLearningPathUnits` rule supplies pending units whose
 prerequisites are complete, including recognized mastery. Presentation shows
-up to twelve available units, with explicit available/pending counts in the view header. Blocked context units stay hidden, while boundary arrows
+up to twelve available units, with a count when the list is truncated. Blocked context units stay hidden, while boundary arrows
 count omitted prerequisites and dependents, including completed prerequisites. Search still covers the entire path; selecting a unit
 exposes its neighborhood when the student wants context.
 
@@ -85,12 +85,23 @@ For connected views, seed the topological order by priority and prefer
 earlier high-priority nodes when crossings,
 movement and edge span tie. Full-curriculum exploration keeps its neutral order.
 
+Outside next steps, Learn applies transitive reduction before neighborhood selection and layout.
+For targets only, reduce the induced target graph so a hidden intermediate
+unit cannot erase a direct link between targets. The `dependencies=all` query
+parameter disables reduction throughout graph navigation.
+
 `view=targets` shows published targets only, including completed targets.
 Search and unit navigation stay within those targets. Boundary arrows preserve
 context about adjacent units that are hidden.
 
-`view=full` exposes the complete path; focused navigation keeps the existing
-bounded neighborhood. The overview link returns to next steps. Completed paths
+Selecting a unit from next steps or search opens its bounded neighborhood.
+After reduction, the local view explores shared connections by default.
+The `shared=off` option restricts traversal to a single direction per branch.
+The `limit` parameter caps the whole neighborhood at 1–30 units (default 16).
+All branches compete by distance-adjusted path priority as described in
+[graph navigation](graph-navigation.md). Graph settings also offer the complete path (`view=full`).
+Back to next steps clears focus and keeps the graph preferences.
+Completed paths
 show a completion state while retaining full-path access. Progress mutations
 emit `learning-progress-changed` after their HTMX swap; the explorer reloads its
 current view so frontier, counts and recognition-dependent state stay current.

@@ -491,8 +491,15 @@
   document.addEventListener("htmx:load", function (event) {
     initializeCurriculumGraphs(event.detail.elt || document);
   });
+  document.addEventListener("input", function (event) {
+    if (event.target.matches(".learn-graph-range input")) {
+      event.target.closest("label").querySelector("output").value = event.target.value;
+    }
+  });
+
   document.addEventListener("htmx:configRequest", function (event) {
     const trigger = event.detail.elt;
+    if (trigger?.closest?.("#learn-graph-settings")) return;
     const explorer = trigger && trigger.closest && trigger.closest("#curriculum-explorer");
     const graph = explorer && explorer.querySelector("[data-curriculum-graph]");
     if (!graph || graph.classList.contains("curriculum-graph--large")) return;

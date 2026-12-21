@@ -153,11 +153,15 @@ func validateLearningPathUnits(tx *sql.Tx, unitIDs []int64) error {
 }
 
 func CurriculumPathSubgraph(graph *curriculumgraph.CurriculumGraph, targetIDs []int64) *curriculumgraph.CurriculumGraph {
+	return CurriculumPathFromIndex(curriculumgraph.IndexCurriculumGraph(graph), targetIDs)
+}
+
+func CurriculumPathFromIndex(index *curriculumgraph.CurriculumGraphIndex, targetIDs []int64) *curriculumgraph.CurriculumGraph {
+	graph := index.Snapshot()
 	subgraph := &curriculumgraph.CurriculumGraph{}
 	if graph == nil {
 		return subgraph
 	}
-	index := curriculumgraph.IndexCurriculumGraph(graph)
 	included := make(map[int64]bool)
 	pending := append([]int64(nil), targetIDs...)
 	for len(pending) > 0 {
@@ -190,10 +194,11 @@ func AvailableLearningPathUnits(
 	targetIDs []int64,
 	completedUnitIDs map[int64]bool,
 ) ([]curriculumgraph.Unit, int) {
-	return availableUnits(CurriculumPathSubgraph(graph, targetIDs), completedUnitIDs)
+	return AvailableUnits(CurriculumPathSubgraph(graph, targetIDs), completedUnitIDs)
 }
 
-func availableUnits(path *curriculumgraph.CurriculumGraph, completedUnitIDs map[int64]bool) ([]curriculumgraph.Unit, int) {
+// AvailableUnits evaluates a graph already restricted to the intended path.
+func AvailableUnits(path *curriculumgraph.CurriculumGraph, completedUnitIDs map[int64]bool) ([]curriculumgraph.Unit, int) {
 	pendingCount := 0
 	blocked := make(map[int64]bool)
 	for _, dependency := range path.Dependencies {

@@ -37,18 +37,18 @@ func (server *Server) apiGetCurriculum(writer http.ResponseWriter, request *http
 		writeAPIError(writer, http.StatusBadRequest, "invalid_query", err.Error(), nil)
 		return
 	}
-	graph, proposalID, err := curriculumgraph.GetCurriculumSnapshot(server.Database)
+	publication, err := server.publishedGraph()
 	if err != nil {
 		log.Printf("API get curriculum: %v", err)
 		writeAPIInternalError(writer)
 		return
 	}
-	units, dependencies := apiCurriculumOverviewResources(graph)
+	units, dependencies := apiCurriculumOverviewResources(publication.full.Snapshot())
 	writeAPIJSON(writer, http.StatusOK, struct {
 		ProposalID   *int64           `json:"proposal_id"`
 		Units        []apiUnitSummary `json:"units"`
 		Dependencies []apiDependency  `json:"dependencies"`
-	}{proposalID, units, dependencies})
+	}{publication.proposalID, units, dependencies})
 }
 
 func (server *Server) apiListUnits(writer http.ResponseWriter, request *http.Request) {
