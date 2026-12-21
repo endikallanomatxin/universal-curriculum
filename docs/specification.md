@@ -75,7 +75,9 @@ The curriculum is a directed acyclic graph:
 - **units** are nodes;
 - **dependencies** are directed edges.
 
-A dependency `A → B` means that A should be mastered before studying B.
+A dependency `A → B` means that B directly requires mastery of A at B's level
+of abstraction. The content and learning objectives of B determine this
+requirement. Preserve the edge even when another path connects A to B.
 
 The published graph must satisfy these rules:
 

@@ -11,9 +11,29 @@ required knowledge is reusable, make it an explicit unit and dependency rather
 than hiding its teaching inside the dependent unit.
 
 When several branches require the same concept, point them to one shared
-prerequisite instead of embedding parallel explanations. Keep dependencies
-minimal but truthful: omit edges made redundant by transitive prerequisites,
-but never omit a required concept simply to make the graph look smaller.
+prerequisite instead of embedding parallel explanations.
+
+## Direct conceptual prerequisites
+
+Read the unit and its proposed prerequisites. Which concepts must the learner
+reason about to follow the explanation or meet the learning objectives?
+Declare those concepts directly at the unit’s level of abstraction. Omit
+knowledge needed only to understand an intermediate unit and elementary
+operations used incidentally.
+
+For example, a lesson that derives attention scores from dot products and
+explains how softmax turns them into weights requires both concepts directly.
+Multiplying real numbers is incidental at this level.
+
+Preserve a direct prerequisite even when another path already supplies it.
+If B requires A and C requires B, ask whether C itself relies on A. If it
+does, keep A → C even if B currently covers A. A later revision of B could
+otherwise silently remove C’s prerequisite.
+
+Never omit or remove a dependency solely because it is transitively redundant.
+For each proposed removal, explain why the unit no longer needs that concept
+directly, citing the content or learning objectives. Transitive reduction
+belongs in visualization and navigation, not in curriculum edits.
 
 See [Curriculum units](curriculum://documentation/curriculum-units) for unit
 boundaries and [Writing content](curriculum://documentation/writing-content)
