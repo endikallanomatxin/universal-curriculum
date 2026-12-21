@@ -296,31 +296,121 @@ a.learning-path-card {
   grid-row: 1;
 }
 
-.learn-navigation:not(:has(> button)) > .graph-search {
+.learn-navigation:not(:has(> button)) > .graph-search,
+.learn-navigation__tools > .graph-search {
   grid-row: 2;
   margin-left: 0;
   max-width: none;
   width: 100%;
 }
 
-.learn-navigation__summary {
+.learn-navigation__toolbar {
   align-items: center;
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-2) var(--space-3);
-  width: 100%;
+  gap: var(--space-2);
 }
 
-.learn-navigation__text {
-  flex: 1 1 14rem;
+.learn-navigation__tools {
+  flex: 1 1 15rem;
+  min-width: 0;
+  align-items: center;
+  display: flex;
+  gap: var(--space-2);
+}
+
+.learn-navigation__tools > .graph-search {
+  flex: 1 1 auto;
   min-width: 0;
 }
 
-.learn-navigation__actions {
+#learn-graph-settings {
+  background: var(--color-surface);
+  border: 1px solid color-mix(in srgb, var(--color-ink) 14%, transparent);
+  border-radius: var(--radius-surface);
+  box-shadow: 0 6px 24px rgb(0 0 0 / 10%);
+  color: var(--color-ink-strong);
+  padding: var(--space-3);
+  width: min(21rem, 90vw);
+}
+
+@supports (position-area: bottom) {
+  #learn-graph-settings {
+    inset: auto;
+    margin: var(--space-1) 0;
+    position-area: bottom span-left;
+    position-try-fallbacks: flip-block;
+  }
+}
+
+#learn-graph-settings:popover-open {
+  display: grid;
+  gap: var(--space-3);
+  font-size: 0.875rem;
+}
+
+.learn-graph-option,
+.learn-full-graph {
+  cursor: pointer;
   display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  margin-left: auto;
+  font-size: 0.82rem;
+  font-weight: 600;
+  gap: var(--space-2);
+}
+
+.learn-graph-option small {
+  color: var(--color-muted);
+  display: block;
+  font-size: 0.78rem;
+  font-weight: 400;
+  margin-top: var(--space-1);
+}
+
+.learn-graph-option input {
+  accent-color: var(--color-ink-strong);
+  cursor: pointer;
+  flex: none;
+  height: 1rem;
+  margin: 0.1rem 0 0;
+  width: 1rem;
+}
+
+.learn-full-graph {
+  align-items: center;
+  text-decoration: none;
+  border-top: 1px solid color-mix(in srgb, var(--color-ink) 12%, transparent);
+  padding-top: var(--space-3);
+}
+
+#learn-graph-settings form,
+.learn-graph-range {
+  display: grid;
+  gap: var(--space-2);
+  font-size: 0.82rem;
+}
+
+.learn-graph-range {
+  grid-template-columns: 1fr auto;
+  gap: var(--space-1);
+}
+
+.learn-graph-range output {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.learn-graph-range input {
+  grid-column: 1 / -1;
+  accent-color: var(--color-ink);
+  margin: 0;
+  cursor: pointer;
+  width: 100%;
+}
+
+.learn-graph-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
 }
 
 .learn-view .curriculum-graph__row {

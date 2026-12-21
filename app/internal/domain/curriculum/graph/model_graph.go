@@ -62,6 +62,7 @@ func (graph *CurriculumGraph) Clone() *CurriculumGraph {
 // CurriculumGraphIndex is a read-only index over one graph snapshot. Build a
 // new index after mutating the graph's unit or dependency slices.
 type CurriculumGraphIndex struct {
+	snapshot      *CurriculumGraph
 	units         map[int64]*Unit
 	prerequisites map[int64][]int64
 	dependents    map[int64][]int64
@@ -70,6 +71,7 @@ type CurriculumGraphIndex struct {
 
 func IndexCurriculumGraph(graph *CurriculumGraph) *CurriculumGraphIndex {
 	index := &CurriculumGraphIndex{
+		snapshot:      graph,
 		units:         make(map[int64]*Unit),
 		prerequisites: make(map[int64][]int64),
 		dependents:    make(map[int64][]int64),
@@ -88,6 +90,11 @@ func IndexCurriculumGraph(graph *CurriculumGraph) *CurriculumGraphIndex {
 		index.dependencies[[2]int64{dependency.UnitID, dependency.PrerequisiteID}] = true
 	}
 	return index
+}
+
+// Snapshot returns the read-only graph whose adjacency lists this index owns.
+func (index *CurriculumGraphIndex) Snapshot() *CurriculumGraph {
+	return index.snapshot
 }
 
 func (index *CurriculumGraphIndex) Unit(unitID int64) *Unit {

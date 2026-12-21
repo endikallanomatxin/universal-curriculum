@@ -6,6 +6,10 @@ teach. Write a complete microlesson for a learner who has mastered exactly the
 unit's prerequisites. Write canonical curriculum content in English;
 translations are maintained separately.
 
+When possible, introduce the problem before the solution. Let learners use
+what they already know to encounter a limitation or raise a question. Show
+how the new mechanism addresses it before developing the technical details.
+
 Teach the concept directly. Give the intuition needed to understand it and the
 formalism appropriate to the subject. Explain every new term, symbol, and piece
 of notation unless a prerequisite guarantees it. The text must stand on its
@@ -117,8 +121,7 @@ prerequisites:
 3. Is any technique described without being shown sufficiently in action?
 4. Does the unit repeat knowledge already taught elsewhere?
 5. Is reusable knowledge hidden here that should be an independent unit?
-6. Are dependencies genuine conceptual requirements rather than a preferred order?
-7. Do external resources complement rather than replace the text?
+6. Do external resources complement rather than replace the text?
 
 For figures, check agreement with the notation and explanation. Verify
 dimensions, operation compatibility, and numerical properties where
@@ -131,3 +134,19 @@ the visual style, diagram format, and lesson structure that serve the concept.
 
 Content supports Markdown. LaTeX is supported inside Markdown: use `$...$` for
 inline math and `$$...$$` for display math.
+
+## Before finalizing a proposal
+
+Walk through the proposed sequence one unit at a time, including units whose
+prerequisites changed even if their text stayed the same.
+
+- What can the learner now explain or do?
+- What problem makes this concept worth learning at this point?
+- Which prerequisites does this level of understanding require? Which merely
+  describe parts of the subject?
+- Would an earlier mental model help motivate the detailed study?
+- Does any dependency add a disproportionate learning burden through its
+  own prerequisites?
+- Can other branches reuse this knowledge without inheriting unnecessary
+  specialization?
+- Does each step make sense with only the knowledge available so far?

@@ -62,37 +62,63 @@
               </section>
             {{ end }}
 
-            <section class="curriculum-explorer" id="curriculum-explorer" aria-live="polite" hx-get="{{ .RefreshGraphURL }}" hx-trigger="learning-progress-changed from:body" hx-target="this" hx-select="#curriculum-explorer" hx-swap="outerHTML">
-              <nav class="learn-navigation" aria-label="Curriculum navigation">
-                  <div class="learn-navigation__summary">
-                    <div class="learn-navigation__text">
-                      {{ if or .FocusedUnit .FullPath .TargetsOnly }}
-                        <a class="button button--text" href="{{ .OverviewURL }}" {{ template "shell-link-attributes" .OverviewURL }}>Show next steps</a>
-                      {{ end }}
-                      {{ if not .FocusedUnit }}
-                        {{ if .Frontier }}
-                          <p>{{ .ShownAvailableCount }} of {{ .AvailableCount }} available units · {{ .PendingCount }} pending</p>
-                          <p>You can start any of these units now.</p>
-                        {{ else }}
-                          <p>{{ if .TargetsOnly }}Target units only.{{ else if .ExploreAll }}All published curriculum units.{{ else }}All units leading to your targets.{{ end }}</p>
+            <section class="curriculum-explorer" id="curriculum-explorer" data-panel-close-query-link="content" aria-live="polite" hx-get="{{ .RefreshGraphURL }}" hx-trigger="learning-progress-changed from:body" hx-target="this" hx-select="#curriculum-explorer" hx-swap="outerHTML">
+              <nav class="learn-navigation" aria-label="{{ if .TargetsOnly }}Target units only.{{ else }}Curriculum navigation{{ end }}">
+                <div class="learn-navigation__toolbar">
+                  {{ if not .Frontier }}
+                    <a class="button button--text" href="{{ .OverviewURL }}" {{ template "shell-link-attributes" .OverviewURL }}>
+                      <span class="material-symbols-rounded" aria-hidden="true">arrow_back</span>Back to next steps
+                    </a>
+                  {{ end }}
+                  <div class="learn-navigation__tools">
+                    {{ template "unit-navigation-search" .GraphSearch }}
+                    {{ if and (not .Frontier) .Graph.Nodes }}
+                      <button class="button button--text" type="button" popovertarget="learn-graph-settings" aria-label="Graph settings" title="Graph settings">
+                        <span class="material-symbols-rounded" aria-hidden="true">tune</span>
+                      </button>
+                      <div id="learn-graph-settings" popover>
+                        <strong>Graph settings</strong>
+                        <form data-panel-close-query-link="content" action="/learn" method="get" hx-get="/learn" hx-target="#workspace" hx-select="#workspace" hx-swap="outerHTML" hx-replace-url="true">
+                          {{ range $key, $value := .GraphFields }}<input type="hidden" name="{{ $key }}" value="{{ index $value 0 }}">{{ end }}
+                          {{ if and .FocusedUnit (not .TargetsOnly) }}
+                            <label class="learn-graph-range">
+                              Max visible units <output for="graph-limit">{{ .Neighborhood.MaxVisible }}</output>
+                              <input id="graph-limit" name="limit" type="range" min="1" max="30" value="{{ .Neighborhood.MaxVisible }}">
+                            </label>
+                            <label class="learn-graph-option">
+                              <input type="checkbox" name="shared" value="on" {{ if .Neighborhood.SharedConnections }}checked{{ end }}>
+                              <span>Explore shared connections<small>Include units that share a prerequisite or lead to the same next unit.</small></span>
+                            </label>
+                          {{ end }}
+                          <label class="learn-graph-option">
+                            <input type="checkbox" name="dependencies" value="reduced" {{ if not .ShowRedundant }}checked{{ end }}>
+                            <span>Hide redundant dependencies<small>Hide arrows when another path connects the same units.</small></span>
+                          </label>
+                          <input type="hidden" name="settings" value="{{ if and .FocusedUnit (not .TargetsOnly) }}local{{ else }}graph{{ end }}">
+                          <div class="learn-graph-actions">
+                            <a class="button button--text" data-panel-close-query-link="content" href="{{ .GraphDefaultsURL }}" {{ template "shell-link-attributes" .GraphDefaultsURL }}>
+                              <span class="material-symbols-rounded" aria-hidden="true">restart_alt</span>Restore defaults
+                            </a>
+                            <button type="submit" class="button button--solid">Apply</button>
+                          </div>
+                        </form>
+                        {{ if or .FocusedUnit .TargetsOnly }}
+                          <a class="learn-full-graph" href="{{ .FullGraphURL }}" {{ template "shell-link-attributes" .FullGraphURL }}>
+                            <span class="material-symbols-rounded" aria-hidden="true">graph_3</span>Show full graph
+                          </a>
                         {{ end }}
-                      {{ end }}
-                    </div>
-                    <div class="learn-navigation__actions">
-                      {{ if not .FullPath }}
-                        <a class="button button--text" href="{{ .ToggleGraphURL }}" {{ template "shell-link-attributes" .ToggleGraphURL }}>{{ if .ExploreAll }}View entire curriculum{{ else }}View entire path{{ end }}</a>
-                      {{ end }}
-                      {{ if and .TargetsURL (not .TargetsOnly) }}
-                        <a class="button button--text" href="{{ .TargetsURL }}" {{ template "shell-link-attributes" .TargetsURL }}>View targets only</a>
-                      {{ end }}
-                    </div>
+                      </div>
+                    {{ end }}
                   </div>
-                {{ template "unit-navigation-search" .GraphSearch }}
+                </div>
+                {{ if and .Frontier (lt .ShownAvailableCount .AvailableCount) }}
+                  <div><p>Showing {{ .ShownAvailableCount }} of {{ .AvailableCount }} available units</p></div>
+                {{ end }}
               </nav>
               {{ if .Graph.Nodes }}
                 {{ template "curriculum-graph" .GraphView }}
               {{ else }}
-                <div class="empty-state"><span class="material-symbols-rounded" aria-hidden="true">route</span>{{ if and (not .ExploreAll) (not .TargetUnitIDs) }}<h2>No matching targets yet</h2><p>Semantic goals may still be indexing. Check the thresholds or add manual targets.</p>{{ else if and .ShareToken (eq (len .SelectedPath.Units) .RetiredSharedTargets) }}<h2>No available targets</h2><p>The targets in this shared path are no longer published.</p>{{ else if and .Frontier (eq .PendingCount 0) }}<h2>{{ if .ExploreAll }}Curriculum completed{{ else }}Path completed{{ end }}</h2><p>You have completed all units in this view. You can still inspect the complete graph.</p>{{ else }}<h2>This path has no visible units</h2><p>Edit it and select at least one target.</p>{{ end }}</div>
+                <div class="empty-state"><span class="material-symbols-rounded" aria-hidden="true">route</span>{{ if and (not .ExploreAll) (not .TargetUnitIDs) }}<h2>No matching targets yet</h2><p>Semantic goals may still be indexing. Check the thresholds or add manual targets.</p>{{ else if and .ShareToken (eq (len .SelectedPath.Units) .RetiredSharedTargets) }}<h2>No available targets</h2><p>The targets in this shared path are no longer published.</p>{{ else if and .Frontier (eq .PendingCount 0) }}<h2>{{ if .ExploreAll }}Curriculum completed{{ else }}Path completed{{ end }}</h2><p>You have completed all units in this view. <a href="{{ .FullGraphURL }}" {{ template "shell-link-attributes" .FullGraphURL }}>Show full graph</a></p>{{ else }}<h2>This path has no visible units</h2><p>Edit it and select at least one target.</p>{{ end }}</div>
               {{ end }}
             </section>
           </div>

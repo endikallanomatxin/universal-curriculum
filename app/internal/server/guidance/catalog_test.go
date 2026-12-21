@@ -23,7 +23,7 @@ func TestCatalogLoadsCanonicalDocumentation(t *testing.T) {
 	if !unitsOK || !containsAll(units.Content, "self-contained microlesson", "canonical name and content in English", "overlapping alternative", "one shared unit") {
 		t.Fatalf("curriculum unit documentation = %#v", units)
 	}
-	if !dependenciesOK || !containsAll(dependencies.Content, "actual conceptual prerequisite", "explicit unit and dependency", "one shared prerequisite") {
+	if !dependenciesOK || !containsAll(dependencies.Content, "actual conceptual prerequisite", "explicit unit and dependency", "one shared prerequisite", "Never omit or remove a dependency solely because it is transitively redundant") {
 		t.Fatalf("dependency documentation = %#v", dependencies)
 	}
 	proposals, proposalsOK := Find("proposals")

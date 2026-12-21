@@ -6,6 +6,7 @@ import (
 	"testing"
 	"universal-curriculum/internal/domain/curriculum"
 	curriculumgraph "universal-curriculum/internal/domain/curriculum/graph"
+	"universal-curriculum/internal/domain/curriculum/learning"
 )
 
 func TestCurriculumProposalOverviewShowsAffectedUnitsAndImmediateContext(t *testing.T) {
@@ -509,12 +510,14 @@ func TestCurriculumNeighborhoodIncludesForwardCoPrerequisitesButNotUpstreamSibli
 			{ID: 3, Name: "Upstream sibling"},
 			{ID: 4, Name: "Other requirement"},
 			{ID: 5, Name: "Immediate next unit"},
+			{ID: 6, Name: "Later unit"},
 		},
 		Dependencies: []curriculumgraph.UnitDependency{
 			{UnitID: 2, PrerequisiteID: 1},
 			{UnitID: 3, PrerequisiteID: 1},
 			{UnitID: 5, PrerequisiteID: 2},
 			{UnitID: 5, PrerequisiteID: 4},
+			{UnitID: 6, PrerequisiteID: 5},
 		},
 	}
 
@@ -527,7 +530,7 @@ func TestCurriculumNeighborhoodIncludesForwardCoPrerequisitesButNotUpstreamSibli
 	for _, unit := range neighborhood.Units {
 		visible[unit.ID] = true
 	}
-	for _, expected := range []int64{1, 2, 4, 5} {
+	for _, expected := range []int64{1, 2, 4, 5, 6} {
 		if !visible[expected] {
 			t.Fatalf("expected unit %d in neighborhood: %#v", expected, neighborhood.Units)
 		}
@@ -535,6 +538,7 @@ func TestCurriculumNeighborhoodIncludesForwardCoPrerequisitesButNotUpstreamSibli
 	if visible[3] {
 		t.Fatalf("upstream sibling leaked into neighborhood: %#v", neighborhood.Units)
 	}
+
 }
 
 func TestCurriculumNeighborhoodUsesOneUpstreamAndTwoDownstreamLevels(t *testing.T) {
@@ -674,4 +678,104 @@ func TestLayoutPrefersHigherPriorityUnitsWithinDependencyConstraints(t *testing.
 	hints.Order = nil
 	graph.Dependencies = []curriculumgraph.UnitDependency{{PrerequisiteID: 3, UnitID: 1}, {PrerequisiteID: 3, UnitID: 2}}
 	check([]int64{3, 2, 1})
+}
+
+func TestSimplifyLearningGraphPreservesBranchesAndDeclaredPrerequisites(t *testing.T) {
+	edges := []curriculumgraph.UnitDependency{
+		{PrerequisiteID: 1, UnitID: 2},
+		{PrerequisiteID: 1, UnitID: 3},
+		{PrerequisiteID: 2, UnitID: 4},
+		{PrerequisiteID: 3, UnitID: 4},
+		{PrerequisiteID: 4, UnitID: 5},
+		{PrerequisiteID: 6, UnitID: 5},
+		{PrerequisiteID: 1, UnitID: 4},
+		{PrerequisiteID: 1, UnitID: 5},
+		{PrerequisiteID: 3, UnitID: 5},
+	}
+	graph := &curriculumgraph.CurriculumGraph{
+		Units:        []curriculumgraph.Unit{{ID: 5}, {ID: 4}, {ID: 6}, {ID: 1}, {ID: 3}, {ID: 2}},
+		Dependencies: slices.Clone(edges),
+	}
+	view := SimplifyLearningGraph(graph)
+	if !slices.Equal(view.Dependencies, edges[:6]) || len(view.Units) != len(graph.Units) {
+		t.Fatalf("unexpected reduced graph: %+v", view)
+	}
+	path := learning.CurriculumPathFromIndex(curriculumgraph.IndexCurriculumGraph(graph), []int64{4})
+	reduced := ReducedPath(path, curriculumgraph.IndexCurriculumGraph(view))
+	if len(reduced.Units) != 4 || !slices.Equal(reduced.Dependencies, edges[:4]) || !path.HasDependency(4, 1) {
+		t.Fatalf("cached reduction leaked unrelated units or changed the path: %+v", reduced)
+	}
+	targets, _ := LearningTargetGraph(path, map[int64]bool{1: true, 4: true})
+	if !SimplifyLearningGraph(targets).HasDependency(4, 1) {
+		t.Fatal("targets-only view lost the only visible route")
+	}
+	if !slices.Equal(graph.Dependencies, edges) {
+		t.Fatal("simplifying the view changed declared prerequisites")
+	}
+}
+
+func TestLearningNeighborhoodSharesOneBudgetAcrossDepths(t *testing.T) {
+	graph := &curriculumgraph.CurriculumGraph{
+		Units: []curriculumgraph.Unit{{ID: 1}, {ID: 2}, {ID: 3}, {ID: 4}, {ID: 5}, {ID: 6}, {ID: 7}},
+		Dependencies: []curriculumgraph.UnitDependency{
+			{PrerequisiteID: 1, UnitID: 2}, {PrerequisiteID: 2, UnitID: 3},
+			{PrerequisiteID: 3, UnitID: 4}, {PrerequisiteID: 3, UnitID: 5},
+			{PrerequisiteID: 4, UnitID: 6}, {PrerequisiteID: 7, UnitID: 4},
+		},
+	}
+	options := DefaultNeighborhood()
+	options.Priorities = map[int64]float64{1: 1.2, 2: 2, 4: 1.8, 5: 1, 6: 2.1, 7: 2.5}
+	// 2 and 4 open both branches. Distant 6 and shared requirement 7
+	// outrank direct 5, but distance makes 1 less relevant than 5.
+	for _, order := range [][]int64{{3, 2, 4, 6, 7, 5, 1}, {3, 2, 4, 5, 1, 6, 7}} {
+		for size := 1; size <= len(order); size++ {
+			options.MaxVisible = size
+			view, _, _, err := options.Select(curriculumgraph.IndexCurriculumGraph(graph), 3)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(view.Units) != size {
+				t.Fatalf("budget %d: %+v", size, view.Units)
+			}
+			for _, id := range order[:size] {
+				if view.Unit(id) == nil {
+					t.Fatalf("budget %d: missing %d in %+v", size, id, view.Units)
+				}
+			}
+		}
+		options.Priorities = nil
+	}
+}
+
+func TestLearningNeighborhoodPrefersSpecificSharedConnections(t *testing.T) {
+	// 1 shares a broad prerequisite with 6 and 7, a specific one with 8,
+	// and both a prerequisite and a dependent with 9.
+	graph := &curriculumgraph.CurriculumGraph{
+		Units: []curriculumgraph.Unit{{ID: 1}, {ID: 2}, {ID: 3}, {ID: 4}, {ID: 5}, {ID: 6}, {ID: 7}, {ID: 8}, {ID: 9}},
+		Dependencies: []curriculumgraph.UnitDependency{
+			{PrerequisiteID: 2, UnitID: 1}, {PrerequisiteID: 2, UnitID: 6}, {PrerequisiteID: 2, UnitID: 7},
+			{PrerequisiteID: 3, UnitID: 1}, {PrerequisiteID: 3, UnitID: 8},
+			{PrerequisiteID: 4, UnitID: 1}, {PrerequisiteID: 4, UnitID: 9},
+			{PrerequisiteID: 1, UnitID: 5}, {PrerequisiteID: 9, UnitID: 5},
+		},
+	}
+	options := DefaultNeighborhood()
+	for _, size := range []int{6, 7} {
+		options.MaxVisible = size
+		view, _, _, err := options.Select(curriculumgraph.IndexCurriculumGraph(graph), 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(view.Units) != size || view.Unit(9) == nil || (view.Unit(8) != nil) != (size == 7) || view.Unit(6) != nil || view.Unit(7) != nil {
+			t.Fatalf("budget %d: unexpected shared connections %+v", size, view.Units)
+		}
+	}
+	options.SharedConnections = false
+	view, _, boundaries, err := options.Select(curriculumgraph.IndexCurriculumGraph(graph), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(view.Units) != 5 || view.Unit(9) != nil || len(boundaries) == 0 {
+		t.Fatalf("expected only ancestors and descendants: %+v", view.Units)
+	}
 }

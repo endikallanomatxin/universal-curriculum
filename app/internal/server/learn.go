@@ -44,13 +44,17 @@ type learnPageData struct {
 	ShowPathEditor       bool
 	FullPath             bool
 	TargetsOnly          bool
-	TargetsURL           string
 	Frontier             bool
 	AvailableCount       int
 	ShownAvailableCount  int
 	PendingCount         int
 	OverviewURL          string
-	ToggleGraphURL       string
+	FullGraphURL         string
+	ShowRedundant        bool
+	Neighborhood         graphview.NeighborhoodOptions
+	GraphOptions         string
+	GraphFields          url.Values
+	GraphDefaultsURL     string
 	RefreshGraphURL      string
 	GraphURL             string
 }
@@ -74,15 +78,19 @@ func (server *Server) learn(writer http.ResponseWriter, request *http.Request) {
 		http.Error(writer, "Unable to load user", http.StatusInternalServerError)
 		return
 	}
-	published, err := curriculumgraph.GetCurriculumGraph(server.Database)
+	publication, err := server.publishedGraph()
 	if err != nil {
 		log.Printf("load learn curriculum: %v", err)
 		http.Error(writer, "Unable to load curriculum", http.StatusInternalServerError)
 		return
 	}
-	data := learnPageData{EmbeddingsEnabled: server.Config.Embedder != nil,
-		userPageData: page,
-		AllUnits:     published.Units,
+	query := request.URL.Query()
+	data := learnPageData{
+		Neighborhood:      learnNeighborhood(query),
+		ShowRedundant:     query.Get("dependencies") == "all" || (query.Has("settings") && !query.Has("dependencies")),
+		EmbeddingsEnabled: server.Config.Embedder != nil,
+		userPageData:      page,
+		AllUnits:          publication.full.Snapshot().Units,
 	}
 	userID, authenticated := SessionUserID(request)
 	if authenticated {
@@ -171,7 +179,7 @@ func (server *Server) learn(writer http.ResponseWriter, request *http.Request) {
 		return
 	case pathValue == "all":
 		data.ExploreAll, data.ShowGraph = true, true
-		visibleGraph = published
+		visibleGraph = publication.full.Snapshot()
 	case pathValue == "mine":
 		if !authenticated || len(data.Paths) == 0 {
 			http.Error(writer, "Learning paths not found", http.StatusNotFound)
@@ -180,7 +188,7 @@ func (server *Server) learn(writer http.ResponseWriter, request *http.Request) {
 		targetIDs, targetUnitIDs := combinedLearningPathTargets(data.Paths)
 		data.CombinePaths, data.ShowGraph = true, true
 		data.TargetUnitIDs = targetUnitIDs
-		visibleGraph = learning.CurriculumPathSubgraph(published, targetIDs)
+		visibleGraph = learning.CurriculumPathFromIndex(publication.full, targetIDs)
 	default:
 		pathID, parseErr := strconv.ParseInt(pathValue, 10, 64)
 		if parseErr != nil || pathID <= 0 || !authenticated {
@@ -218,7 +226,7 @@ func (server *Server) learn(writer http.ResponseWriter, request *http.Request) {
 			targetIDs = append(targetIDs, unit.ID)
 			data.TargetUnitIDs[unit.ID] = true
 		}
-		visibleGraph = learning.CurriculumPathSubgraph(published, targetIDs)
+		visibleGraph = learning.CurriculumPathFromIndex(publication.full, targetIDs)
 		data.ShowGraph = true
 	}
 	weights := map[int64]float64{}
@@ -275,8 +283,31 @@ func (server *Server) learn(writer http.ResponseWriter, request *http.Request) {
 			return
 		}
 		if authenticated {
-			view := newUnitCompletionView(published, data.CompletionStatuses, data.ContentUnit.ID, page.CSRFToken, request.URL.RequestURI())
+			view := newUnitCompletionView(publication.full, data.CompletionStatuses, data.ContentUnit.ID, page.CSRFToken, request.URL.RequestURI())
 			data.ContentCompletion = &view
+		}
+	}
+	data.Frontier = focusID == nil && !data.FullPath && !data.TargetsOnly
+	var index *curriculumgraph.CurriculumGraphIndex
+	if data.TargetsOnly {
+		// A targets-only view may omit an intermediate prerequisite.
+		if !data.ShowRedundant {
+			visibleGraph = graphview.SimplifyLearningGraph(visibleGraph)
+		}
+	} else {
+		index = publication.full
+		if !data.Frontier && !data.ShowRedundant {
+			index = publication.reduced()
+		}
+		if data.ExploreAll {
+			visibleGraph = index.Snapshot()
+		} else {
+			if index != publication.full {
+				visibleGraph = graphview.ReducedPath(visibleGraph, index)
+			}
+			if data.Frontier || focusID != nil {
+				index = curriculumgraph.IndexCurriculumGraph(visibleGraph)
+			}
 		}
 	}
 	if focusID != nil && data.TargetsOnly {
@@ -286,7 +317,8 @@ func (server *Server) learn(writer http.ResponseWriter, request *http.Request) {
 			return
 		}
 	} else if focusID != nil {
-		visibleGraph, data.FocusedUnit, boundaries, err = graphview.CurriculumNeighborhood(visibleGraph, focusID)
+		data.Neighborhood.Priorities = priorities.ByUnit
+		visibleGraph, data.FocusedUnit, boundaries, err = data.Neighborhood.Select(index, *focusID)
 		if errors.Is(err, graphview.ErrCurriculumUnitNotFound) {
 			http.Error(writer, "Curriculum unit not found", http.StatusNotFound)
 			return
@@ -298,9 +330,8 @@ func (server *Server) learn(writer http.ResponseWriter, request *http.Request) {
 		}
 	}
 	layoutHints := curriculumLayoutHints(request)
-	if focusID == nil && !data.FullPath && !data.TargetsOnly {
-		data.Frontier = true
-		frontier := graphview.LearningFrontier(visibleGraph, data.CompletedUnitIDs, priorities)
+	if data.Frontier {
+		frontier := graphview.LearningFrontier(index, data.CompletedUnitIDs, priorities)
 		visibleGraph, boundaries = frontier.Graph, frontier.Boundaries
 		data.AvailableCount, data.ShownAvailableCount, data.PendingCount = frontier.Available, frontier.Shown, frontier.Pending
 		if len(data.TargetUnitIDs) > 0 {
@@ -325,17 +356,42 @@ func (server *Server) learn(writer http.ResponseWriter, request *http.Request) {
 	} else if data.SelectedPath != nil {
 		pathQuery = strconv.FormatInt(data.SelectedPath.ID, 10)
 	}
-	data.OverviewURL = "/learn?path=" + pathQuery
+	fields := url.Values{}
 	if shareToken != "" {
-		data.OverviewURL = "/learn?share=" + url.QueryEscape(shareToken)
+		fields.Set("share", shareToken)
+	} else {
+		fields.Set("path", pathQuery)
 	}
-	data.ToggleGraphURL = data.OverviewURL
-	if !data.FullPath {
-		data.ToggleGraphURL += "&view=full"
+	data.OverviewURL = "/learn?" + fields.Encode()
+	for _, key := range []string{"unit", "content", "view"} {
+		if value := query.Get(key); value != "" {
+			fields.Set(key, value)
+		}
 	}
-	if !data.ExploreAll {
-		data.TargetsURL = data.OverviewURL + "&view=targets"
+	data.GraphDefaultsURL = "/learn?" + fields.Encode()
+	options := url.Values{}
+	defaults := graphview.DefaultNeighborhood()
+	n := data.Neighborhood
+	if !n.SharedConnections {
+		options.Set("shared", "off")
 	}
+	if n.MaxVisible != defaults.MaxVisible {
+		options.Set("limit", strconv.Itoa(n.MaxVisible))
+	}
+	if data.FocusedUnit == nil || data.TargetsOnly {
+		for key := range options {
+			fields.Set(key, options.Get(key))
+		}
+	}
+	data.GraphFields = fields
+	if data.ShowRedundant {
+		options.Set("dependencies", "all")
+	}
+	if len(options) > 0 {
+		data.GraphOptions = "&" + options.Encode()
+	}
+	data.OverviewURL += data.GraphOptions
+	data.FullGraphURL = data.OverviewURL + "&view=full"
 	data.GraphURL = data.OverviewURL
 	if data.FullPath {
 		data.GraphURL += "&view=full"
@@ -379,6 +435,19 @@ func (server *Server) learn(writer http.ResponseWriter, request *http.Request) {
 	server.render(writer, "learn.html", data)
 }
 
+func learnNeighborhood(query url.Values) graphview.NeighborhoodOptions {
+	n := graphview.DefaultNeighborhood()
+	if value, err := strconv.Atoi(query.Get("limit")); err == nil && value >= 1 && value <= 30 {
+		n.MaxVisible = value
+	}
+	if query.Get("settings") == "local" {
+		n.SharedConnections = query.Has("shared")
+	} else {
+		n.SharedConnections = query.Get("shared") != "off"
+	}
+	return n
+}
+
 func combinedLearningPathTargets(paths []learning.LearningPath) ([]int64, map[int64]bool) {
 	var ids []int64
 	targets := make(map[int64]bool)
@@ -394,9 +463,8 @@ func combinedLearningPathTargets(paths []learning.LearningPath) ([]int64, map[in
 	return ids, targets
 }
 
-func newUnitCompletionView(graph *curriculumgraph.CurriculumGraph, statuses map[int64]learning.UnitCompletionStatus, id int64, csrf, returnURL string) unitCompletionView {
+func newUnitCompletionView(index *curriculumgraph.CurriculumGraphIndex, statuses map[int64]learning.UnitCompletionStatus, id int64, csrf, returnURL string) unitCompletionView {
 	status := statuses[id]
-	index := curriculumgraph.IndexCurriculumGraph(graph)
 	return unitCompletionView{
 		UnitID:       id,
 		CSRFToken:    csrf,
@@ -449,12 +517,12 @@ func (server *Server) setUnitCompletion(writer http.ResponseWriter, request *htt
 	fallback := "/learn?path=all&unit=" + strconv.FormatInt(unitID, 10) + "&content=" + strconv.FormatInt(unitID, 10)
 	returnURL := safeRedirectPath(request.FormValue("return_to"), fallback)
 	if request.Header.Get("HX-Request") == "true" {
-		graph, err := curriculumgraph.GetCurriculumGraph(server.Database)
+		publication, err := server.publishedGraph()
 		if err != nil {
 			http.Error(writer, "Unable to load curriculum", http.StatusInternalServerError)
 			return
 		}
-		unit := graph.Unit(unitID)
+		unit := publication.full.Unit(unitID)
 		if unit == nil {
 			http.Error(writer, "Curriculum unit not found", http.StatusNotFound)
 			return
@@ -464,7 +532,7 @@ func (server *Server) setUnitCompletion(writer http.ResponseWriter, request *htt
 			http.Error(writer, "Unable to load progress", http.StatusInternalServerError)
 			return
 		}
-		view := newUnitCompletionView(graph, statuses, unitID, sessionCSRFToken(request), returnURL)
+		view := newUnitCompletionView(publication.full, statuses, unitID, sessionCSRFToken(request), returnURL)
 		view.Stale = stale
 		writer.Header().Set("HX-Trigger-After-Swap", "learning-progress-changed")
 		server.render(writer, "unit-completion-update", unitCompletionUpdateView{

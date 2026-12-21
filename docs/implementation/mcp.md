@@ -39,6 +39,8 @@ workflow:
   substantially explaining a concept;
 - produce focused, reusable units whose learner-facing content is nevertheless
   a finished microlesson given its genuine prerequisites;
+- preserve direct conceptual prerequisites even when another path supplies them,
+  as reinforced by `set_proposal_dependency`;
 - review every changed unit from that learner perspective before submission;
 - change curriculum only through proposals;
 - use `get_recommendations` rather than independently inferring the next unit;

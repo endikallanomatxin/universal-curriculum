@@ -71,7 +71,7 @@ func TestLearningPathSharingKeepsCopyAndCollaborationSeparate(t *testing.T) {
 		t.Fatal(err)
 	}
 	published := request(http.MethodGet, shareURL, 0, nil, http.StatusOK)
-	if body := published.Body.String(); !strings.Contains(body, "Shared study goals") || !strings.Contains(body, shareURL+"&amp;view=full") {
+	if body := published.Body.String(); !strings.Contains(body, "Shared study goals") || !strings.Contains(body, fmt.Sprintf("%s&amp;unit=%d", shareURL, unit.ID)) {
 		t.Fatal("anonymous visitor cannot navigate the shared path")
 	}
 	targetView := request(http.MethodGet, shareURL+"&view=targets", 0, nil, http.StatusOK)
@@ -80,7 +80,11 @@ func TestLearningPathSharingKeepsCopyAndCollaborationSeparate(t *testing.T) {
 		t.Fatal("target view should keep the shared URL and target mode when opening content")
 	}
 	focusedFullView := request(http.MethodGet, fmt.Sprintf("%s&view=full&unit=%d", shareURL, unit.ID), 0, nil, http.StatusOK)
-	if strings.Count(focusedFullView.Body.String(), "Show next steps") != 1 {
+	if body := focusedFullView.Body.String(); !strings.Contains(body, "Show full graph") ||
+		!strings.Contains(body, `href="`+shareURL+`&amp;view=full"`) {
+		t.Fatal("focused visitors should be able to return to the full shared graph")
+	}
+	if strings.Count(focusedFullView.Body.String(), "Back to next steps") != 1 {
 		t.Fatal("a focused unit in the full path should offer only one way back to next steps")
 	}
 	if published.Header().Get("Referrer-Policy") != "no-referrer" {
