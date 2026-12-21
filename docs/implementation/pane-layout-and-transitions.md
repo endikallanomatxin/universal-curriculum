@@ -135,10 +135,10 @@ client-only `data-open-panel` state only for short-lived auxiliary panels whose
 loss on reload is intentional. If such a server-rendered detail closes locally
 to preserve a custom exit transition, the close must also remove its identifying
 query parameter from the current history entry once the transition completes.
-Navigation links whose server-rendered behavior depends on that open state mark
-the parameter with `data-panel-close-query-link`; the shared close restores
-their closed-state URLs at the same time so the retained DOM cannot reopen the
-detail unintentionally. Closing descendant panes through the mobile breadcrumb
+Navigation links, HTMX refresh targets and GET forms whose behavior depends
+on that open state mark the parameter with `data-panel-close-query-link`.
+The shared close removes it from their URLs and matching hidden form fields
+so the retained DOM cannot reopen the detail unintentionally. Closing descendant panes through the mobile breadcrumb
 trail performs the same query cleanup.
 
 A pane whose internal scroll position represents retained navigation context

@@ -331,6 +331,11 @@
     document.querySelectorAll("[data-panel-close-query-link]").forEach(function (link) {
       const parameters = (link.dataset.panelCloseQueryLink || "").trim().split(/\s+/);
       if (!parameters.includes(queryParameter)) return;
+      if (link.matches("form[method=get]")) {
+        link.querySelectorAll('input[type="hidden"]').forEach(function (input) {
+          if (input.name === queryParameter) input.remove();
+        });
+      }
       ["href", "hx-get"].forEach(function (attribute) {
         const value = link.getAttribute(attribute);
         if (!value) return;

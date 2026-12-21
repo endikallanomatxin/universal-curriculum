@@ -62,7 +62,7 @@
               </section>
             {{ end }}
 
-            <section class="curriculum-explorer" id="curriculum-explorer" aria-live="polite" hx-get="{{ .RefreshGraphURL }}" hx-trigger="learning-progress-changed from:body" hx-target="this" hx-select="#curriculum-explorer" hx-swap="outerHTML">
+            <section class="curriculum-explorer" id="curriculum-explorer" data-panel-close-query-link="content" aria-live="polite" hx-get="{{ .RefreshGraphURL }}" hx-trigger="learning-progress-changed from:body" hx-target="this" hx-select="#curriculum-explorer" hx-swap="outerHTML">
               <nav class="learn-navigation" aria-label="{{ if .TargetsOnly }}Target units only.{{ else }}Curriculum navigation{{ end }}">
                 <div class="learn-navigation__toolbar">
                   {{ if not .Frontier }}
@@ -78,7 +78,7 @@
                       </button>
                       <div id="learn-graph-settings" popover>
                         <strong>Graph settings</strong>
-                        <form action="/learn" method="get" hx-get="/learn" hx-target="#workspace" hx-select="#workspace" hx-swap="outerHTML" hx-replace-url="true">
+                        <form data-panel-close-query-link="content" action="/learn" method="get" hx-get="/learn" hx-target="#workspace" hx-select="#workspace" hx-swap="outerHTML" hx-replace-url="true">
                           {{ range $key, $value := .GraphFields }}<input type="hidden" name="{{ $key }}" value="{{ index $value 0 }}">{{ end }}
                           {{ if and .FocusedUnit (not .TargetsOnly) }}
                             <label class="learn-graph-range">
@@ -96,7 +96,7 @@
                           </label>
                           <input type="hidden" name="settings" value="{{ if and .FocusedUnit (not .TargetsOnly) }}local{{ else }}graph{{ end }}">
                           <div class="learn-graph-actions">
-                            <a class="button button--text" href="{{ .GraphDefaultsURL }}" {{ template "shell-link-attributes" .GraphDefaultsURL }}>
+                            <a class="button button--text" data-panel-close-query-link="content" href="{{ .GraphDefaultsURL }}" {{ template "shell-link-attributes" .GraphDefaultsURL }}>
                               <span class="material-symbols-rounded" aria-hidden="true">restart_alt</span>Restore defaults
                             </a>
                             <button type="submit" class="button button--solid">Apply</button>
